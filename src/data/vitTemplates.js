@@ -10,11 +10,11 @@ export const GRADE_SCALE = [
 ];
 
 export const MDM_SEM4_OPTIONS = [
-  { code: "MDMCS02", name: "Operating Systems & Computer Networks" },
-  { code: "MDMRB02", name: "Machine Vision & Robotic Perception" },
-  { code: "MDMBD02", name: "Financial Basics for Engineers" },
-  { code: "MDMIE02", name: "Startup Planning & Development" },
-  { code: "MDMBI02", name: "Algorithms & Data Structures in Bioinformatics" },
+  { code: "MDMIN01", name: "Innovation" },
+  { code: "MDMBI02", name: "Bioinformatics" },
+  { code: "MDMBD03", name: "Business Development" },
+  { code: "MDMRB04", name: "Robotics" },
+  { code: "MDMCL05", name: "CLDS" },
 ];
 
 export const EXTC_SEM4_BASE = [

@@ -3,7 +3,7 @@ import { signInWithPopup, signOut, onAuthStateChanged } from "firebase/auth";
 import { doc, getDoc, setDoc } from "firebase/firestore";
 import gsap from "gsap";
 import { auth, googleProvider, db } from "./firebase";
-import { buildSem4Subjects, calcSubjectStats, MDM_SEM4_OPTIONS } from "./data/vitTemplates";
+import { buildSem4Subjects, calcSubjectStats } from "./data/vitTemplates";
 import SubjectDrawer from "./components/SubjectDrawer";
 import AttendanceTab from "./components/AttendanceTab";
 import {
@@ -19,6 +19,45 @@ import {
   X,
 } from "lucide-react";
 
+const MDM_LIST = [
+  { code: "MDMIN01", name: "Innovation" },
+  { code: "MDMBI02", name: "Bioinformatics" },
+  { code: "MDMBD03", name: "Business Development" },
+  { code: "MDMRB04", name: "Robotics" },
+  { code: "MDMCL05", name: "CLDS" },
+];
+
+const BRANCH_LIST = ["EXTC", "CMPN", "IT", "ECS", "BIOM"];
+const SEM_LIST = [1, 2, 3, 4, 5, 6, 7, 8];
+const POINTER_PRESETS = [8.0, 8.5, 9.0, 9.5, 10];
+
+function buildUserSubjects(selectedMdm) {
+  const coreSubjects = buildSem4Subjects().filter(
+    (s) => s.mode !== "MDM" && !s.isMdm
+  );
+  if (!selectedMdm) return coreSubjects;
+
+  const found = MDM_LIST.find(
+    (m) => m.name === selectedMdm || m.code === selectedMdm
+  );
+  const mdmSubject = {
+    code: found?.code || "MDM401",
+    name: found?.name || selectedMdm,
+    credits: 4,
+    mode: "MDM",
+    isMdm: true,
+    isaMax: 45,
+    mseMax: 30,
+    eseMax: 50,
+    totalMax: 125,
+    mse1: "",
+    mse2: "",
+    isaDirect: "",
+    ese: "",
+  };
+  return [...coreSubjects, mdmSubject];
+}
+
 export default function App() {
   const [user, setUser] = useState(null);
   const [profile, setProfile] = useState(null);
@@ -27,15 +66,15 @@ export default function App() {
   const [tab, setTab] = useState("marks");
   const [filter, setFilter] = useState("All");
   const [activeCode, setActiveCode] = useState(null);
-  const [darkMode, setDarkMode] = useState(false);
+  const [darkMode, setDarkMode] = useState(true);
 
   // Onboarding state
   const [fullName, setFullName] = useState("");
+  const [sem, setSem] = useState(4);
   const [rollNo, setRollNo] = useState("");
   const [branch, setBranch] = useState("EXTC");
-  const [sem, setSem] = useState(4);
-  const [mdm, setMdm] = useState("MDMCS02");
-  const [targetPointer, setTargetPointer] = useState(9.0);
+  const [targetPointer, setTargetPointer] = useState("9.0");
+  const [mdm, setMdm] = useState(""); // optional (empty = no MDM)
 
   // Edit Profile Modal state
   const [editOpen, setEditOpen] = useState(false);
@@ -44,8 +83,8 @@ export default function App() {
     rollNo: "",
     branch: "EXTC",
     currentSem: 4,
-    mdm: "MDMCS02",
-    targetPointer: 9.0,
+    mdm: "",
+    targetPointer: "9.0",
     resetSubjects: false,
   });
 
@@ -59,7 +98,7 @@ export default function App() {
     const unsub = onAuthStateChanged(auth, async (u) => {
       setUser(u);
       if (u) {
-        setFullName(u.displayName || "");
+        setFullName(u.displayName?.split(" ")[0] || "");
         const snap = await getDoc(doc(db, "users", u.uid));
         if (snap.exists()) {
           const data = snap.data();
@@ -99,7 +138,7 @@ export default function App() {
 
   const handleSaveOnboarding = async (e) => {
     e.preventDefault();
-    const initialSubjects = buildSem4Subjects(mdm);
+    const initialSubjects = buildUserSubjects(mdm);
     const newProfile = {
       uid: user.uid,
       name: fullName.trim() || user.displayName || "Student",
@@ -108,8 +147,8 @@ export default function App() {
       rollNo: rollNo.trim(),
       branch,
       currentSem: Number(sem),
-      mdm,
-      targetPointer: Number(targetPointer),
+      mdm: mdm || "",
+      targetPointer: Number(targetPointer) || 9.0,
       role: "student",
       subjects: initialSubjects,
     };
@@ -124,8 +163,8 @@ export default function App() {
       rollNo: profile.rollNo || "",
       branch: profile.branch || "EXTC",
       currentSem: profile.currentSem || 4,
-      mdm: profile.mdm || "MDMCS02",
-      targetPointer: profile.targetPointer || 9.0,
+      mdm: profile.mdm || "",
+      targetPointer: String(profile.targetPointer ?? "9.0"),
       resetSubjects: false,
     });
     setEditOpen(true);
@@ -134,7 +173,7 @@ export default function App() {
   const handleUpdateProfile = async (e) => {
     e.preventDefault();
     const nextSubjects = editForm.resetSubjects
-      ? buildSem4Subjects(editForm.mdm)
+      ? buildUserSubjects(editForm.mdm)
       : subjects;
 
     const patch = {
@@ -142,8 +181,8 @@ export default function App() {
       rollNo: editForm.rollNo.trim(),
       branch: editForm.branch,
       currentSem: Number(editForm.currentSem),
-      mdm: editForm.mdm,
-      targetPointer: Number(editForm.targetPointer),
+      mdm: editForm.mdm || "",
+      targetPointer: Number(editForm.targetPointer) || 9.0,
       subjects: nextSubjects,
     };
 
@@ -211,95 +250,168 @@ export default function App() {
     );
   }
 
-  // 2. Onboarding Form
+  // 2. Onboarding Form (Name -> Semester -> Roll No -> Target Pointer -> Optional MDM)
   if (!profile) {
     return (
-      <div className="min-h-screen flex items-center justify-center p-4">
+      <div className="min-h-screen flex items-center justify-center p-4 py-8">
         <form
           onSubmit={handleSaveOnboarding}
-          className="w-full max-w-md bg-white dark:bg-[#141414] border border-neutral-200 dark:border-neutral-800 rounded-2xl p-7 space-y-4 shadow-sm"
+          className="w-full max-w-md bg-white dark:bg-[#141414] border border-neutral-200 dark:border-neutral-800 rounded-2xl p-6 sm:p-7 space-y-5 shadow-sm"
         >
           <div>
-            <p className="text-xs font-mono text-neutral-400 uppercase">First-Time Setup</p>
+            <p className="text-xs font-mono text-neutral-400 uppercase">Quick Setup</p>
             <h2 className="text-xl font-bold mt-1">Apni Details Set Karo</h2>
           </div>
 
+          {/* 1. Name */}
           <div>
-            <label className="text-xs font-medium text-neutral-500">Full Name</label>
+            <label className="text-xs font-medium text-neutral-400">
+              Tumhara Naam kya hai?
+            </label>
             <input
               required
+              type="text"
               value={fullName}
               onChange={(e) => setFullName(e.target.value)}
-              placeholder="Apna naam likho"
-              className="mt-1 w-full bg-neutral-50 dark:bg-neutral-900 border border-neutral-300 dark:border-neutral-700 rounded-xl px-3.5 py-2.5 text-sm outline-none focus:border-neutral-900 dark:focus:border-white"
+              placeholder="e.g. Rachit"
+              className="mt-1.5 w-full bg-neutral-50 dark:bg-neutral-900 border border-neutral-300 dark:border-neutral-800 rounded-xl px-3.5 py-2.5 text-sm outline-none focus:border-neutral-900 dark:focus:border-white"
             />
           </div>
 
+          {/* 2. Semester (Custom Pill Buttons — no up/down arrows) */}
           <div>
-            <label className="text-xs font-medium text-neutral-500">Roll Number</label>
-            <input
-              required
-              value={rollNo}
-              onChange={(e) => setRollNo(e.target.value)}
-              placeholder="e.g. 25104B0018"
-              className="mt-1 w-full bg-neutral-50 dark:bg-neutral-900 border border-neutral-300 dark:border-neutral-700 rounded-xl px-3.5 py-2.5 text-sm outline-none focus:border-neutral-900 dark:focus:border-white"
-            />
+            <label className="text-xs font-medium text-neutral-400">Semester</label>
+            <div className="mt-1.5 grid grid-cols-8 gap-1.5">
+              {SEM_LIST.map((s) => (
+                <button
+                  key={s}
+                  type="button"
+                  onClick={() => setSem(s)}
+                  className={`py-2 rounded-xl text-xs font-mono font-semibold border transition cursor-pointer ${
+                    sem === s
+                      ? "bg-neutral-900 dark:bg-white text-white dark:text-neutral-900 border-transparent"
+                      : "bg-neutral-50 dark:bg-neutral-900 text-neutral-500 border-neutral-200 dark:border-neutral-800 hover:border-neutral-400 dark:hover:border-neutral-600"
+                  }`}
+                >
+                  {s}
+                </button>
+              ))}
+            </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
+          {/* 3. Roll No. & Branch */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
-              <label className="text-xs font-medium text-neutral-500">Branch</label>
-              <select
-                value={branch}
-                onChange={(e) => setBranch(e.target.value)}
-                className="mt-1 w-full bg-neutral-50 dark:bg-neutral-900 border border-neutral-300 dark:border-neutral-700 rounded-xl px-3 py-2.5 text-sm"
-              >
-                <option value="EXTC">EXTC</option>
-                <option value="CMPN">CMPN</option>
-                <option value="INFT">IT</option>
-                <option value="ECS">ECS</option>
-                <option value="BIOM">BIOM</option>
-              </select>
-            </div>
-            <div>
-              <label className="text-xs font-medium text-neutral-500">Semester</label>
+              <label className="text-xs font-medium text-neutral-400">Roll Number</label>
               <input
-                type="number"
-                min="1"
-                max="8"
-                value={sem}
-                onChange={(e) => setSem(e.target.value)}
-                className="mt-1 w-full bg-neutral-50 dark:bg-neutral-900 border border-neutral-300 dark:border-neutral-700 rounded-xl px-3.5 py-2.5 text-sm"
+                required
+                type="text"
+                value={rollNo}
+                onChange={(e) => setRollNo(e.target.value)}
+                placeholder="e.g. 25104B0018"
+                className="mt-1.5 w-full bg-neutral-50 dark:bg-neutral-900 border border-neutral-300 dark:border-neutral-800 rounded-xl px-3.5 py-2.5 text-sm outline-none focus:border-neutral-900 dark:focus:border-white"
+              />
+            </div>
+
+            <div>
+              <label className="text-xs font-medium text-neutral-400">Branch</label>
+              <div className="mt-1.5 flex flex-wrap gap-1.5">
+                {BRANCH_LIST.map((b) => (
+                  <button
+                    key={b}
+                    type="button"
+                    onClick={() => setBranch(b)}
+                    className={`px-2.5 py-2 rounded-xl text-xs font-mono font-medium border transition cursor-pointer ${
+                      branch === b
+                        ? "bg-neutral-900 dark:bg-white text-white dark:text-neutral-900 border-transparent"
+                        : "bg-neutral-50 dark:bg-neutral-900 text-neutral-500 border-neutral-200 dark:border-neutral-800"
+                    }`}
+                  >
+                    {b}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+
+          {/* 4. Target Pointer (Custom Presets + Clean Input) */}
+          <div>
+            <div className="flex items-center justify-between">
+              <label className="text-xs font-medium text-neutral-400">Target Pointer</label>
+              <span className="text-xs font-mono text-emerald-500">
+                {Number(targetPointer || 0).toFixed(1)} SGPI
+              </span>
+            </div>
+            <div className="mt-1.5 flex items-center gap-1.5">
+              {POINTER_PRESETS.map((p) => (
+                <button
+                  key={p}
+                  type="button"
+                  onClick={() => setTargetPointer(String(p))}
+                  className={`flex-1 py-2 rounded-xl text-xs font-mono font-semibold border transition cursor-pointer ${
+                    Number(targetPointer) === p
+                      ? "bg-neutral-900 dark:bg-white text-white dark:text-neutral-900 border-transparent"
+                      : "bg-neutral-50 dark:bg-neutral-900 text-neutral-500 border-neutral-200 dark:border-neutral-800"
+                  }`}
+                >
+                  {p}
+                </button>
+              ))}
+              <input
+                type="text"
+                inputMode="decimal"
+                value={targetPointer}
+                onChange={(e) => setTargetPointer(e.target.value)}
+                placeholder="9.2"
+                className="w-16 text-center bg-neutral-50 dark:bg-neutral-900 border border-neutral-300 dark:border-neutral-800 rounded-xl py-2 text-xs font-mono outline-none focus:border-neutral-900 dark:focus:border-white"
               />
             </div>
           </div>
 
+          {/* 5. MDM Elective (Optional) */}
           <div>
-            <label className="text-xs font-medium text-neutral-500">MDM Elective</label>
-            <select
-              value={mdm}
-              onChange={(e) => setMdm(e.target.value)}
-              className="mt-1 w-full bg-neutral-50 dark:bg-neutral-900 border border-neutral-300 dark:border-neutral-700 rounded-xl px-3 py-2.5 text-sm"
-            >
-              {MDM_SEM4_OPTIONS.map((opt) => (
-                <option key={opt.code} value={opt.code}>
-                  {opt.code} — {opt.name}
-                </option>
-              ))}
-            </select>
-          </div>
+            <div className="flex items-center justify-between">
+              <label className="text-xs font-medium text-neutral-400">
+                MDM Elective <span className="text-neutral-500">(Optional)</span>
+              </label>
+              {mdm && (
+                <button
+                  type="button"
+                  onClick={() => setMdm("")}
+                  className="text-[11px] text-neutral-400 hover:text-white underline cursor-pointer"
+                >
+                  Clear
+                </button>
+              )}
+            </div>
 
-          <div>
-            <label className="text-xs font-medium text-neutral-500">Target SGPI</label>
-            <input
-              type="number"
-              step="0.1"
-              min="4"
-              max="10"
-              value={targetPointer}
-              onChange={(e) => setTargetPointer(e.target.value)}
-              className="mt-1 w-full bg-neutral-50 dark:bg-neutral-900 border border-neutral-300 dark:border-neutral-700 rounded-xl px-3.5 py-2.5 text-sm"
-            />
+            <div className="mt-1.5 flex flex-wrap gap-1.5">
+              <button
+                type="button"
+                onClick={() => setMdm("")}
+                className={`px-3 py-2 rounded-xl text-xs font-medium border transition cursor-pointer ${
+                  mdm === ""
+                    ? "bg-neutral-900 dark:bg-white text-white dark:text-neutral-900 border-transparent"
+                    : "bg-neutral-50 dark:bg-neutral-900 text-neutral-500 border-neutral-200 dark:border-neutral-800"
+                }`}
+              >
+                No MDM
+              </button>
+              {MDM_LIST.map((opt) => (
+                <button
+                  key={opt.code}
+                  type="button"
+                  onClick={() => setMdm(opt.name)}
+                  className={`px-3 py-2 rounded-xl text-xs font-medium border transition cursor-pointer ${
+                    mdm === opt.name
+                      ? "bg-neutral-900 dark:bg-white text-white dark:text-neutral-900 border-transparent"
+                      : "bg-neutral-50 dark:bg-neutral-900 text-neutral-500 border-neutral-200 dark:border-neutral-800 hover:border-neutral-400 dark:hover:border-neutral-600"
+                  }`}
+                >
+                  {opt.name}
+                </button>
+              ))}
+            </div>
           </div>
 
           <button
@@ -318,6 +430,8 @@ export default function App() {
     { id: "attendance", label: "Attendance", icon: CalendarCheck },
     { id: "admin", label: "Admin", icon: Shield },
   ];
+
+  const firstName = (profile.name || "Student").trim().split(/\s+/)[0];
 
   // 3. Main Dashboard
   return (
@@ -357,7 +471,7 @@ export default function App() {
             <button
               onClick={openEditProfile}
               className="p-2 rounded-lg text-neutral-500 hover:text-neutral-900 dark:hover:text-white hover:bg-neutral-200/70 dark:hover:bg-neutral-800 transition cursor-pointer"
-              title="Edit Profile & Branch"
+              title="Edit Profile"
             >
               <UserCog size={16} />
             </button>
@@ -379,16 +493,14 @@ export default function App() {
         </div>
       </header>
 
-      <main className="max-w-4xl mx-auto px-4 sm:px-6 pt-7 space-y-6">
+      <main className="max-w-4xl mx-auto px-4 sm:px-6 pt-6 space-y-6">
+        {/* Greeting Header */}
         <div className="flex items-center justify-between gap-2">
           <div>
-            <h1 className="text-2xl font-bold tracking-tight">
-              {tab === "marks" && "Semester Marks"}
-              {tab === "attendance" && "Attendance"}
-              {tab === "admin" && "Admin Panel"}
-            </h1>
-            <p className="text-xs text-neutral-500 mt-0.5">
-              {profile.name} • {profile.rollNo}
+            <h1 className="text-2xl font-bold tracking-tight">Hey, {firstName}</h1>
+            <p className="text-xs font-mono text-neutral-500 mt-0.5">
+              {profile.rollNo} • {profile.branch} Sem {profile.currentSem}
+              {profile.mdm ? ` • ${profile.mdm}` : ""}
             </p>
           </div>
           <button
@@ -530,18 +642,18 @@ export default function App() {
           <div className="bg-white dark:bg-[#141414] border border-neutral-200 dark:border-neutral-800 rounded-2xl p-10 text-center">
             <p className="text-sm font-semibold">Admin Console</p>
             <p className="text-xs text-neutral-500 mt-1">
-              Friends&apos; stats, templates & holiday broadcast — next step mein yahan banayenge.
+              Friends' stats, templates & holiday broadcast — next step mein yahan banayenge.
             </p>
           </div>
         )}
       </main>
 
-      {/* Edit Profile Modal */}
+      {/* Edit Profile Modal (Custom Buttons, No Native Controls) */}
       {editOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-[2px]">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-[2px]">
           <form
             onSubmit={handleUpdateProfile}
-            className="w-full max-w-md bg-white dark:bg-[#141414] border border-neutral-200 dark:border-neutral-800 rounded-2xl p-6 space-y-4 shadow-2xl"
+            className="w-full max-w-md max-h-[90vh] overflow-y-auto bg-white dark:bg-[#141414] border border-neutral-200 dark:border-neutral-800 rounded-2xl p-6 space-y-4 shadow-2xl"
           >
             <div className="flex items-center justify-between">
               <h3 className="text-base font-bold">Edit Student Details</h3>
@@ -555,88 +667,136 @@ export default function App() {
             </div>
 
             <div>
-              <label className="text-xs font-medium text-neutral-500">Full Name</label>
+              <label className="text-xs font-medium text-neutral-400">Name</label>
               <input
                 required
+                type="text"
                 value={editForm.name}
                 onChange={(e) => setEditForm({ ...editForm, name: e.target.value })}
-                className="mt-1 w-full bg-neutral-50 dark:bg-neutral-900 border border-neutral-300 dark:border-neutral-700 rounded-xl px-3.5 py-2 text-sm"
+                className="mt-1 w-full bg-neutral-50 dark:bg-neutral-900 border border-neutral-300 dark:border-neutral-800 rounded-xl px-3.5 py-2 text-sm outline-none"
               />
             </div>
 
             <div>
-              <label className="text-xs font-medium text-neutral-500">Roll Number</label>
-              <input
-                required
-                value={editForm.rollNo}
-                onChange={(e) => setEditForm({ ...editForm, rollNo: e.target.value })}
-                className="mt-1 w-full bg-neutral-50 dark:bg-neutral-900 border border-neutral-300 dark:border-neutral-700 rounded-xl px-3.5 py-2 text-sm"
-              />
+              <label className="text-xs font-medium text-neutral-400">Semester</label>
+              <div className="mt-1.5 grid grid-cols-8 gap-1.5">
+                {SEM_LIST.map((s) => (
+                  <button
+                    key={s}
+                    type="button"
+                    onClick={() => setEditForm({ ...editForm, currentSem: s })}
+                    className={`py-2 rounded-xl text-xs font-mono font-semibold border transition cursor-pointer ${
+                      editForm.currentSem === s
+                        ? "bg-neutral-900 dark:bg-white text-white dark:text-neutral-900 border-transparent"
+                        : "bg-neutral-50 dark:bg-neutral-900 text-neutral-500 border-neutral-200 dark:border-neutral-800"
+                    }`}
+                  >
+                    {s}
+                  </button>
+                ))}
+              </div>
             </div>
 
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
-                <label className="text-xs font-medium text-neutral-500">Branch</label>
-                <select
-                  value={editForm.branch}
-                  onChange={(e) => setEditForm({ ...editForm, branch: e.target.value })}
-                  className="mt-1 w-full bg-neutral-50 dark:bg-neutral-900 border border-neutral-300 dark:border-neutral-700 rounded-xl px-3 py-2 text-sm"
-                >
-                  <option value="EXTC">EXTC</option>
-                  <option value="CMPN">CMPN</option>
-                  <option value="INFT">IT</option>
-                  <option value="ECS">ECS</option>
-                  <option value="BIOM">BIOM</option>
-                </select>
-              </div>
-              <div>
-                <label className="text-xs font-medium text-neutral-500">Semester</label>
+                <label className="text-xs font-medium text-neutral-400">Roll Number</label>
                 <input
-                  type="number"
-                  min="1"
-                  max="8"
-                  value={editForm.currentSem}
-                  onChange={(e) => setEditForm({ ...editForm, currentSem: e.target.value })}
-                  className="mt-1 w-full bg-neutral-50 dark:bg-neutral-900 border border-neutral-300 dark:border-neutral-700 rounded-xl px-3.5 py-2 text-sm"
+                  required
+                  type="text"
+                  value={editForm.rollNo}
+                  onChange={(e) => setEditForm({ ...editForm, rollNo: e.target.value })}
+                  className="mt-1.5 w-full bg-neutral-50 dark:bg-neutral-900 border border-neutral-300 dark:border-neutral-800 rounded-xl px-3.5 py-2 text-sm outline-none"
+                />
+              </div>
+
+              <div>
+                <label className="text-xs font-medium text-neutral-400">Branch</label>
+                <div className="mt-1.5 flex flex-wrap gap-1.5">
+                  {BRANCH_LIST.map((b) => (
+                    <button
+                      key={b}
+                      type="button"
+                      onClick={() => setEditForm({ ...editForm, branch: b })}
+                      className={`px-2.5 py-1.5 rounded-xl text-xs font-mono font-medium border transition cursor-pointer ${
+                        editForm.branch === b
+                          ? "bg-neutral-900 dark:bg-white text-white dark:text-neutral-900 border-transparent"
+                          : "bg-neutral-50 dark:bg-neutral-900 text-neutral-500 border-neutral-200 dark:border-neutral-800"
+                      }`}
+                    >
+                      {b}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+
+            <div>
+              <label className="text-xs font-medium text-neutral-400">Target Pointer</label>
+              <div className="mt-1.5 flex items-center gap-1.5">
+                {POINTER_PRESETS.map((p) => (
+                  <button
+                    key={p}
+                    type="button"
+                    onClick={() => setEditForm({ ...editForm, targetPointer: String(p) })}
+                    className={`flex-1 py-2 rounded-xl text-xs font-mono font-semibold border transition cursor-pointer ${
+                      Number(editForm.targetPointer) === p
+                        ? "bg-neutral-900 dark:bg-white text-white dark:text-neutral-900 border-transparent"
+                        : "bg-neutral-50 dark:bg-neutral-900 text-neutral-500 border-neutral-200 dark:border-neutral-800"
+                    }`}
+                  >
+                    {p}
+                  </button>
+                ))}
+                <input
+                  type="text"
+                  inputMode="decimal"
+                  value={editForm.targetPointer}
+                  onChange={(e) => setEditForm({ ...editForm, targetPointer: e.target.value })}
+                  className="w-16 text-center bg-neutral-50 dark:bg-neutral-900 border border-neutral-300 dark:border-neutral-800 rounded-xl py-2 text-xs font-mono outline-none"
                 />
               </div>
             </div>
 
             <div>
-              <label className="text-xs font-medium text-neutral-500">MDM Elective</label>
-              <select
-                value={editForm.mdm}
-                onChange={(e) => setEditForm({ ...editForm, mdm: e.target.value })}
-                className="mt-1 w-full bg-neutral-50 dark:bg-neutral-900 border border-neutral-300 dark:border-neutral-700 rounded-xl px-3 py-2 text-sm"
-              >
-                {MDM_SEM4_OPTIONS.map((opt) => (
-                  <option key={opt.code} value={opt.code}>
-                    {opt.code} — {opt.name}
-                  </option>
+              <label className="text-xs font-medium text-neutral-400">
+                MDM Elective <span className="text-neutral-500">(Optional)</span>
+              </label>
+              <div className="mt-1.5 flex flex-wrap gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setEditForm({ ...editForm, mdm: "" })}
+                  className={`px-3 py-1.5 rounded-xl text-xs font-medium border transition cursor-pointer ${
+                    editForm.mdm === ""
+                      ? "bg-neutral-900 dark:bg-white text-white dark:text-neutral-900 border-transparent"
+                      : "bg-neutral-50 dark:bg-neutral-900 text-neutral-500 border-neutral-200 dark:border-neutral-800"
+                  }`}
+                >
+                  No MDM
+                </button>
+                {MDM_LIST.map((opt) => (
+                  <button
+                    key={opt.code}
+                    type="button"
+                    onClick={() => setEditForm({ ...editForm, mdm: opt.name })}
+                    className={`px-3 py-1.5 rounded-xl text-xs font-medium border transition cursor-pointer ${
+                      editForm.mdm === opt.name
+                        ? "bg-neutral-900 dark:bg-white text-white dark:text-neutral-900 border-transparent"
+                        : "bg-neutral-50 dark:bg-neutral-900 text-neutral-500 border-neutral-200 dark:border-neutral-800"
+                    }`}
+                  >
+                    {opt.name}
+                  </button>
                 ))}
-              </select>
+              </div>
             </div>
 
-            <div>
-              <label className="text-xs font-medium text-neutral-500">Target SGPI</label>
-              <input
-                type="number"
-                step="0.1"
-                min="4"
-                max="10"
-                value={editForm.targetPointer}
-                onChange={(e) => setEditForm({ ...editForm, targetPointer: e.target.value })}
-                className="mt-1 w-full bg-neutral-50 dark:bg-neutral-900 border border-neutral-300 dark:border-neutral-700 rounded-xl px-3.5 py-2 text-sm"
-              />
-            </div>
-
-            <label className="flex items-center gap-2 text-xs text-neutral-500 cursor-pointer">
+            <label className="flex items-center gap-2 text-xs text-neutral-400 cursor-pointer pt-1">
               <input
                 type="checkbox"
                 checked={editForm.resetSubjects}
                 onChange={(e) => setEditForm({ ...editForm, resetSubjects: e.target.checked })}
               />
-              Reload subject list for selected MDM (clears entered marks)
+              Update subject list for selected MDM (clears entered marks)
             </label>
 
             <div className="flex justify-end gap-2 pt-2">
