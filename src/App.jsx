@@ -4,37 +4,18 @@ import { doc, getDoc, setDoc } from "firebase/firestore";
 import gsap from "gsap";
 import { auth, googleProvider, db } from "./firebase";
 import { buildSem4Subjects, calcSubjectStats, MDM_SEM4_OPTIONS } from "./data/vitTemplates";
-import {
-  AuroraBackdrop,
-  SpotlightCard,
-  AnimatedNumber,
-  SgpiRing,
-} from "./components/MotionPrimitives";
+import SubjectDrawer from "./components/SubjectDrawer";
+import AttendanceTab from "./components/AttendanceTab";
 import {
   LogOut,
-  GraduationCap,
   BookOpen,
   CalendarCheck,
   Shield,
-  Target,
-  Layers,
+  ChevronRight,
+  Sun,
+  Moon,
   ArrowUpRight,
-  Sparkles,
-  CheckCircle2,
-  Flame,
 } from "lucide-react";
-
-const GRADE_GLOW = {
-  O: "bg-emerald-500/15 text-emerald-300 border-emerald-400/40 shadow-[0_0_16px_rgba(16,185,129,0.22)]",
-  A: "bg-cyan-500/15 text-cyan-300 border-cyan-400/40 shadow-[0_0_16px_rgba(34,211,238,0.2)]",
-  B: "bg-blue-500/15 text-blue-300 border-blue-400/40",
-  C: "bg-amber-500/15 text-amber-300 border-amber-400/40",
-  D: "bg-orange-500/15 text-orange-300 border-orange-400/40",
-  E: "bg-rose-500/15 text-rose-300 border-rose-400/40",
-  P: "bg-rose-500/15 text-rose-300 border-rose-400/40",
-  F: "bg-red-500/20 text-red-400 border-red-500/50",
-  "-": "bg-zinc-900 text-zinc-500 border-zinc-800",
-};
 
 export default function App() {
   const [user, setUser] = useState(null);
@@ -43,6 +24,8 @@ export default function App() {
   const [loading, setLoading] = useState(true);
   const [tab, setTab] = useState("marks");
   const [filter, setFilter] = useState("All");
+  const [activeCode, setActiveCode] = useState(null);
+  const [darkMode, setDarkMode] = useState(false);
 
   // Onboarding
   const [rollNo, setRollNo] = useState("");
@@ -51,8 +34,11 @@ export default function App() {
   const [mdm, setMdm] = useState("MDMCS02");
   const [targetPointer, setTargetPointer] = useState(9.0);
 
-  const gridRef = useRef(null);
-  const heroRef = useRef(null);
+  const listRef = useRef(null);
+
+  useEffect(() => {
+    document.documentElement.classList.toggle("dark", darkMode);
+  }, [darkMode]);
 
   useEffect(() => {
     const unsub = onAuthStateChanged(auth, async (u) => {
@@ -75,40 +61,16 @@ export default function App() {
     return () => unsub();
   }, []);
 
-  // GSAP Hero entrance
+  // Subtle row entrance when switching filter
   useEffect(() => {
-    if (!profile || !heroRef.current) return;
-    const ctx = gsap.context(() => {
-      gsap.from(".hero-stagger", {
-        y: 22,
-        opacity: 0,
-        duration: 0.7,
-        stagger: 0.08,
-        ease: "power3.out",
-        clearProps: "transform",
-      });
-    }, heroRef);
-    return () => ctx.revert();
-  }, [profile]);
-
-  // GSAP Subject cards stagger on filter / tab switch
-  useEffect(() => {
-    if (!profile || tab !== "marks" || !gridRef.current) return;
+    if (!listRef.current || tab !== "marks") return;
     const ctx = gsap.context(() => {
       gsap.fromTo(
-        ".subject-card",
-        { y: 20, opacity: 0, scale: 0.98 },
-        {
-          y: 0,
-          opacity: 1,
-          scale: 1,
-          duration: 0.55,
-          stagger: 0.05,
-          ease: "power3.out",
-          clearProps: "transform",
-        }
+        ".sub-row",
+        { opacity: 0, y: 8 },
+        { opacity: 1, y: 0, duration: 0.28, stagger: 0.025, ease: "power2.out" }
       );
-    }, gridRef);
+    }, listRef);
     return () => ctx.revert();
   }, [filter, tab, profile]);
 
@@ -153,10 +115,10 @@ export default function App() {
     .filter((s) => s.points !== null);
   const totalCredits = subjects.reduce((a, b) => a + b.credits, 0);
   const gradedCredits = graded.reduce((a, b) => a + b.credits, 0);
-  const sgpiNum =
+  const sgpi =
     gradedCredits > 0
-      ? graded.reduce((a, b) => a + b.credits * b.points, 0) / gradedCredits
-      : null;
+      ? (graded.reduce((a, b) => a + b.credits * b.points, 0) / gradedCredits).toFixed(2)
+      : "--";
 
   const filteredSubjects = subjects.filter((s) => {
     if (filter === "All") return true;
@@ -166,548 +128,357 @@ export default function App() {
     return true;
   });
 
+  const activeSubject = subjects.find((s) => s.code === activeCode) || null;
+
   if (loading) {
     return (
-      <div className="min-h-screen bg-[#050507] flex items-center justify-center relative">
-        <AuroraBackdrop />
-        <div className="relative z-10 flex items-center gap-3 text-zinc-300 text-sm font-mono">
-          <span className="w-2.5 h-2.5 rounded-full bg-violet-400 animate-ping" />
-          INITIALIZING PEAK...
+      <div className="min-h-screen flex items-center justify-center text-sm text-neutral-500">
+        Loading PEAK...
+      </div>
+    );
+  }
+
+  // 1. Minimal Login
+  if (!user) {
+    return (
+      <div className="min-h-screen flex items-center justify-center p-6">
+        <div className="w-full max-w-sm bg-white dark:bg-[#141414] border border-neutral-200 dark:border-neutral-800 rounded-2xl p-8 shadow-sm">
+          <p className="text-xs font-mono uppercase tracking-widest text-neutral-400">
+            VIT • Academic Tracker
+          </p>
+          <h1 className="text-3xl font-bold tracking-tight mt-2">PEAK</h1>
+          <p className="text-sm text-neutral-500 mt-2 leading-relaxed">
+            Simple marks, 9-pointer calculator aur daily attendance — ek jagah pe.
+          </p>
+          <button
+            onClick={handleLogin}
+            className="mt-7 w-full bg-neutral-900 dark:bg-white text-white dark:text-neutral-900 font-semibold py-3 px-4 rounded-xl text-sm flex items-center justify-center gap-2 hover:opacity-90 active:scale-[0.99] transition cursor-pointer"
+          >
+            Continue with Google <ArrowUpRight size={16} />
+          </button>
         </div>
       </div>
     );
   }
 
-  // 1. Login Screen
-  if (!user) {
-    return (
-      <div className="min-h-screen relative flex items-center justify-center p-6">
-        <AuroraBackdrop />
-        <SpotlightCard borderBeam className="max-w-sm w-full relative z-10">
-          <div className="p-8 text-center">
-            <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-violet-500 via-fuchsia-500 to-cyan-400 flex items-center justify-center mx-auto mb-5 shadow-xl shadow-violet-500/30">
-              <GraduationCap size={28} className="text-white" />
-            </div>
-            <p className="text-[11px] font-mono uppercase tracking-[0.22em] text-shiny">
-              Personal Education & Academic Keeper
-            </p>
-            <h1 className="text-4xl font-extrabold tracking-tight text-white mt-2">PEAK</h1>
-            <p className="text-zinc-400 text-sm mt-3 leading-relaxed">
-              Track MSEs, labs, 9-pointer targets & timetable attendance across laptop and phone.
-            </p>
-            <button
-              onClick={handleLogin}
-              className="mt-7 w-full bg-white hover:bg-zinc-200 active:scale-[0.97] transition-all text-zinc-950 font-bold py-3.5 px-4 rounded-xl cursor-pointer flex items-center justify-center gap-2 text-sm shadow-[0_0_24px_rgba(255,255,255,0.18)]"
-            >
-              Continue with Google <ArrowUpRight size={17} />
-            </button>
-          </div>
-        </SpotlightCard>
-      </div>
-    );
-  }
-
-  // 2. Onboarding Screen
+  // 2. Clean Onboarding
   if (!profile) {
     return (
-      <div className="min-h-screen relative flex items-center justify-center p-4">
-        <AuroraBackdrop />
-        <SpotlightCard borderBeam className="max-w-md w-full relative z-10">
-          <form onSubmit={handleSaveOnboarding} className="p-7 space-y-4">
-            <div>
-              <p className="text-[11px] font-mono uppercase tracking-[0.2em] text-violet-400">
-                Workspace Setup
-              </p>
-              <h2 className="text-2xl font-extrabold text-white mt-1">
-                Welcome, {user.displayName?.split(" ")[0]}
-              </h2>
-              <p className="text-zinc-400 text-sm mt-1">
-                Configure your semester once — courses & credits auto-load.
-              </p>
-            </div>
+      <div className="min-h-screen flex items-center justify-center p-4">
+        <form
+          onSubmit={handleSaveOnboarding}
+          className="w-full max-w-md bg-white dark:bg-[#141414] border border-neutral-200 dark:border-neutral-800 rounded-2xl p-7 space-y-4 shadow-sm"
+        >
+          <div>
+            <p className="text-xs font-mono text-neutral-400 uppercase">Quick Setup</p>
+            <h2 className="text-xl font-bold mt-1">
+              Hi {user.displayName?.split(" ")[0]}, let's set up your sem
+            </h2>
+          </div>
 
-            <div>
-              <label className="text-xs font-medium text-zinc-400">Roll Number</label>
-              <input
-                required
-                value={rollNo}
-                onChange={(e) => setRollNo(e.target.value)}
-                placeholder="e.g. 25104B0018"
-                className="mt-1.5 w-full bg-zinc-950/90 border border-zinc-800 focus:border-violet-500 outline-none rounded-xl px-3.5 py-2.5 text-sm text-white"
-              />
-            </div>
+          <div>
+            <label className="text-xs font-medium text-neutral-500">Roll Number</label>
+            <input
+              required
+              value={rollNo}
+              onChange={(e) => setRollNo(e.target.value)}
+              placeholder="e.g. 25104B0018"
+              className="mt-1 w-full bg-neutral-50 dark:bg-neutral-900 border border-neutral-300 dark:border-neutral-700 rounded-xl px-3.5 py-2.5 text-sm outline-none focus:border-neutral-900 dark:focus:border-white"
+            />
+          </div>
 
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <label className="text-xs font-medium text-zinc-400">Branch</label>
-                <select
-                  value={branch}
-                  onChange={(e) => setBranch(e.target.value)}
-                  className="mt-1.5 w-full bg-zinc-950/90 border border-zinc-800 focus:border-violet-500 outline-none rounded-xl px-3 py-2.5 text-sm text-white"
-                >
-                  <option value="EXTC">EXTC</option>
-                  <option value="CMPN">CMPN</option>
-                  <option value="INFT">IT</option>
-                  <option value="ECS">ECS</option>
-                  <option value="BIOM">BIOM</option>
-                </select>
-              </div>
-              <div>
-                <label className="text-xs font-medium text-zinc-400">Semester</label>
-                <input
-                  type="number"
-                  min="1"
-                  max="8"
-                  value={sem}
-                  onChange={(e) => setSem(e.target.value)}
-                  className="mt-1.5 w-full bg-zinc-950/90 border border-zinc-800 focus:border-violet-500 outline-none rounded-xl px-3.5 py-2.5 text-sm text-white"
-                />
-              </div>
-            </div>
-
+          <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="text-xs font-medium text-zinc-400">MDM Elective (4 Credits)</label>
+              <label className="text-xs font-medium text-neutral-500">Branch</label>
               <select
-                value={mdm}
-                onChange={(e) => setMdm(e.target.value)}
-                className="mt-1.5 w-full bg-zinc-950/90 border border-zinc-800 focus:border-violet-500 outline-none rounded-xl px-3 py-2.5 text-sm text-white"
+                value={branch}
+                onChange={(e) => setBranch(e.target.value)}
+                className="mt-1 w-full bg-neutral-50 dark:bg-neutral-900 border border-neutral-300 dark:border-neutral-700 rounded-xl px-3 py-2.5 text-sm"
               >
-                {MDM_SEM4_OPTIONS.map((opt) => (
-                  <option key={opt.code} value={opt.code}>
-                    {opt.code} — {opt.name}
-                  </option>
-                ))}
+                <option value="EXTC">EXTC</option>
+                <option value="CMPN">CMPN</option>
+                <option value="INFT">IT</option>
+                <option value="ECS">ECS</option>
+                <option value="BIOM">BIOM</option>
               </select>
             </div>
-
             <div>
-              <label className="text-xs font-medium text-zinc-400">Target Pointer (SGPI)</label>
+              <label className="text-xs font-medium text-neutral-500">Semester</label>
               <input
                 type="number"
-                step="0.1"
-                min="4"
-                max="10"
-                value={targetPointer}
-                onChange={(e) => setTargetPointer(e.target.value)}
-                className="mt-1.5 w-full bg-zinc-950/90 border border-zinc-800 focus:border-violet-500 outline-none rounded-xl px-3.5 py-2.5 text-sm text-white"
+                min="1"
+                max="8"
+                value={sem}
+                onChange={(e) => setSem(e.target.value)}
+                className="mt-1 w-full bg-neutral-50 dark:bg-neutral-900 border border-neutral-300 dark:border-neutral-700 rounded-xl px-3.5 py-2.5 text-sm"
               />
             </div>
+          </div>
 
-            <button
-              type="submit"
-              className="w-full bg-white hover:bg-zinc-200 active:scale-[0.98] transition text-zinc-950 font-bold py-3 rounded-xl cursor-pointer text-sm"
+          <div>
+            <label className="text-xs font-medium text-neutral-500">MDM Elective</label>
+            <select
+              value={mdm}
+              onChange={(e) => setMdm(e.target.value)}
+              className="mt-1 w-full bg-neutral-50 dark:bg-neutral-900 border border-neutral-300 dark:border-neutral-700 rounded-xl px-3 py-2.5 text-sm"
             >
-              Launch PEAK
-            </button>
-          </form>
-        </SpotlightCard>
+              {MDM_SEM4_OPTIONS.map((opt) => (
+                <option key={opt.code} value={opt.code}>
+                  {opt.code} — {opt.name}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div>
+            <label className="text-xs font-medium text-neutral-500">Target SGPI</label>
+            <input
+              type="number"
+              step="0.1"
+              min="4"
+              max="10"
+              value={targetPointer}
+              onChange={(e) => setTargetPointer(e.target.value)}
+              className="mt-1 w-full bg-neutral-50 dark:bg-neutral-900 border border-neutral-300 dark:border-neutral-700 rounded-xl px-3.5 py-2.5 text-sm"
+            />
+          </div>
+
+          <button
+            type="submit"
+            className="w-full bg-neutral-900 dark:bg-white text-white dark:text-neutral-900 font-semibold py-3 rounded-xl text-sm cursor-pointer hover:opacity-90 transition"
+          >
+            Open Dashboard
+          </button>
+        </form>
       </div>
     );
   }
 
   const navItems = [
-    { id: "marks", label: "Marks & SGPI", short: "Marks", icon: BookOpen },
-    { id: "attendance", label: "Attendance", short: "Attend", icon: CalendarCheck },
-    { id: "admin", label: "Admin Panel", short: "Admin", icon: Shield },
+    { id: "marks", label: "Marks", icon: BookOpen },
+    { id: "attendance", label: "Attendance", icon: CalendarCheck },
+    { id: "admin", label: "Admin", icon: Shield },
   ];
 
-  // 3. Main Dashboard
+  // 3. Clean Editorial Dashboard
   return (
-    <div className="min-h-screen text-zinc-100 flex relative">
-      <AuroraBackdrop />
-
-      {/* Desktop Glass Sidebar */}
-      <aside className="hidden lg:flex flex-col justify-between w-64 shrink-0 border-r border-white/[0.06] bg-[#07070a]/75 backdrop-blur-2xl p-5 sticky top-0 h-screen z-20">
-        <div>
-          <div className="flex items-center gap-3 px-2 mb-9">
-            <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-violet-500 via-fuchsia-500 to-cyan-400 flex items-center justify-center shadow-lg shadow-violet-500/25">
-              <GraduationCap size={19} className="text-white" />
-            </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <span className="font-extrabold text-lg tracking-tight text-white">PEAK</span>
-                <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-violet-500/15 text-violet-300 border border-violet-500/30">
-                  PRO
-                </span>
-              </div>
-              <p className="text-[10px] font-mono text-zinc-500">VIT • R-2025</p>
-            </div>
+    <div className="min-h-screen pb-24 sm:pb-12">
+      {/* Top Navbar */}
+      <header className="sticky top-0 z-30 bg-[#f7f7f5]/90 dark:bg-[#0e0e0e]/90 backdrop-blur-md border-b border-neutral-200 dark:border-neutral-800">
+        <div className="max-w-4xl mx-auto px-4 sm:px-6 h-14 flex items-center justify-between gap-4">
+          {/* Brand */}
+          <div className="flex items-center gap-2.5">
+            <span className="font-bold text-base tracking-tight">PEAK</span>
+            <span className="text-xs font-mono text-neutral-400 hidden sm:inline">
+              / {profile.branch} Sem {profile.currentSem}
+            </span>
           </div>
 
-          <nav className="space-y-1.5">
+          {/* Desktop Center Nav */}
+          <nav className="hidden sm:flex items-center gap-1 bg-neutral-200/70 dark:bg-neutral-900 p-1 rounded-xl">
             {navItems.map((item) => {
-              const Icon = item.icon;
               const active = tab === item.id;
               return (
                 <button
                   key={item.id}
                   onClick={() => setTab(item.id)}
-                  className={`relative w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-semibold transition-all cursor-pointer ${
+                  className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer ${
                     active
-                      ? "bg-white/[0.08] text-white border border-white/[0.1] shadow-[0_0_20px_rgba(139,92,246,0.12)]"
-                      : "text-zinc-400 hover:text-zinc-100 hover:bg-white/[0.03] border border-transparent"
+                      ? "bg-white dark:bg-neutral-800 text-neutral-900 dark:text-white shadow-xs"
+                      : "text-neutral-500 hover:text-neutral-900 dark:hover:text-neutral-200"
                   }`}
                 >
-                  {active && (
-                    <span className="absolute left-0 top-1/2 -translate-y-1/2 w-1 h-5 rounded-r-full bg-gradient-to-b from-violet-400 to-cyan-400" />
-                  )}
-                  <Icon size={17} className={active ? "text-violet-400" : ""} />
                   {item.label}
                 </button>
               );
             })}
           </nav>
-        </div>
 
-        {/* Profile Footer */}
-        <div className="border-t border-white/[0.07] pt-4 flex items-center gap-3">
-          {profile.photoURL ? (
-            <img
-              src={profile.photoURL}
-              alt=""
-              className="w-9 h-9 rounded-full ring-2 ring-violet-500/40"
-            />
-          ) : (
-            <div className="w-9 h-9 rounded-full bg-zinc-800 flex items-center justify-center text-xs font-bold">
-              {profile.name?.[0]}
-            </div>
-          )}
-          <div className="min-w-0 flex-1">
-            <p className="text-xs font-bold text-white truncate">{profile.name}</p>
-            <p className="text-[11px] font-mono text-zinc-500 truncate">
-              {profile.branch} • Sem {profile.currentSem}
+          {/* Right Actions */}
+          <div className="flex items-center gap-1.5">
+            <button
+              onClick={() => setDarkMode((d) => !d)}
+              className="p-2 rounded-lg text-neutral-500 hover:text-neutral-900 dark:hover:text-white hover:bg-neutral-200/70 dark:hover:bg-neutral-800 transition cursor-pointer"
+              title="Toggle theme"
+            >
+              {darkMode ? <Sun size={16} /> : <Moon size={16} />}
+            </button>
+            <button
+              onClick={() => signOut(auth)}
+              className="p-2 rounded-lg text-neutral-500 hover:text-rose-600 hover:bg-neutral-200/70 dark:hover:bg-neutral-800 transition cursor-pointer"
+              title="Logout"
+            >
+              <LogOut size={16} />
+            </button>
+          </div>
+        </div>
+      </header>
+
+      <main className="max-w-4xl mx-auto px-4 sm:px-6 pt-7 space-y-6">
+        {/* Compact Header + Single Clean KPI Strip */}
+        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2">
+          <div>
+            <h1 className="text-2xl font-bold tracking-tight">
+              {tab === "marks" && "Semester Marks"}
+              {tab === "attendance" && "Attendance"}
+              {tab === "admin" && "Admin Panel"}
+            </h1>
+            <p className="text-xs text-neutral-500 mt-0.5">
+              {profile.name} • {profile.rollNo}
             </p>
           </div>
-          <button
-            onClick={() => signOut(auth)}
-            className="p-2 rounded-lg text-zinc-500 hover:text-rose-400 hover:bg-rose-500/10 transition cursor-pointer"
-            title="Logout"
-          >
-            <LogOut size={16} />
-          </button>
         </div>
-      </aside>
 
-      {/* Main Content */}
-      <div className="flex-1 min-w-0 relative z-10 pb-28 lg:pb-14">
-        {/* Mobile Header */}
-        <header className="lg:hidden sticky top-0 z-20 bg-[#050507]/80 backdrop-blur-2xl border-b border-white/[0.06] px-4 py-3 flex items-center justify-between">
-          <div className="flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded-xl bg-gradient-to-br from-violet-500 to-cyan-400 flex items-center justify-center shadow-md shadow-violet-500/25">
-              <GraduationCap size={16} className="text-white" />
+        {/* Unified KPI Bar (No Heavy Cards) */}
+        {tab === "marks" && (
+          <div className="bg-white dark:bg-[#141414] border border-neutral-200 dark:border-neutral-800 rounded-2xl grid grid-cols-3 divide-x divide-neutral-200 dark:divide-neutral-800">
+            <div className="p-4 sm:px-6">
+              <p className="text-[11px] font-medium text-neutral-500">Current SGPI</p>
+              <p className="text-2xl sm:text-3xl font-bold tabular-nums mt-1">{sgpi}</p>
             </div>
-            <div>
-              <h1 className="font-extrabold text-sm tracking-tight text-white leading-none">PEAK</h1>
-              <p className="text-[11px] font-mono text-zinc-400 mt-0.5">
-                {profile.branch} S{profile.currentSem} • {profile.rollNo}
+            <div className="p-4 sm:px-6">
+              <p className="text-[11px] font-medium text-neutral-500">Target</p>
+              <p className="text-2xl sm:text-3xl font-bold tabular-nums mt-1 text-emerald-600 dark:text-emerald-400">
+                {Number(profile.targetPointer).toFixed(1)}
+              </p>
+            </div>
+            <div className="p-4 sm:px-6">
+              <p className="text-[11px] font-medium text-neutral-500">Graded</p>
+              <p className="text-2xl sm:text-3xl font-bold tabular-nums mt-1">
+                {gradedCredits}
+                <span className="text-sm font-normal text-neutral-400">/{totalCredits} cr</span>
               </p>
             </div>
           </div>
-          <button
-            onClick={() => signOut(auth)}
-            className="p-2 rounded-xl bg-white/[0.04] border border-white/[0.08] text-zinc-400 hover:text-white cursor-pointer"
-          >
-            <LogOut size={15} />
-          </button>
-        </header>
+        )}
 
-        <main ref={heroRef} className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-9 pt-7 space-y-7">
-          {/* Editorial Header */}
-          <div className="hero-stagger flex flex-col sm:flex-row sm:items-end justify-between gap-3">
-            <div>
-              <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white/[0.04] border border-white/[0.08] text-[11px] font-mono text-zinc-300 mb-2">
-                <Sparkles size={12} className="text-violet-400" />
-                <span>
-                  {profile.branch} • SEMESTER {profile.currentSem}
-                </span>
+        {/* MARKS TAB — Clean Scannable List */}
+        {tab === "marks" && (
+          <div className="space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5 overflow-x-auto">
+                {["All", "Theory", "Labs", "Projects"].map((f) => (
+                  <button
+                    key={f}
+                    onClick={() => setFilter(f)}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-medium transition cursor-pointer ${
+                      filter === f
+                        ? "bg-neutral-900 dark:bg-white text-white dark:text-neutral-900"
+                        : "text-neutral-500 hover:bg-neutral-200/70 dark:hover:bg-neutral-800"
+                    }`}
+                  >
+                    {f}
+                  </button>
+                ))}
               </div>
-              <h2 className="text-3xl sm:text-4xl font-extrabold tracking-tight text-white">
-                {tab === "marks" && "Academic Command"}
-                {tab === "attendance" && "Attendance Radar"}
-                {tab === "admin" && "Admin Console"}
-              </h2>
+              <span className="text-xs text-neutral-400 hidden sm:inline">
+                Click any subject to enter marks
+              </span>
             </div>
 
-            <div className="flex items-center gap-2 text-xs font-mono bg-white/[0.03] border border-white/[0.07] px-3.5 py-2 rounded-xl self-start sm:self-auto">
-              <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-              <span className="text-zinc-400">SYNCED</span>
-              <span className="text-zinc-600">|</span>
-              <span className="text-zinc-200">{profile.rollNo}</span>
-            </div>
-          </div>
-
-          {/* Bento Hero Row */}
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-            {/* Hero Card 1: Border-Beam SGPI */}
-            <SpotlightCard borderBeam className="hero-stagger">
-              <div className="p-5 flex items-center justify-between gap-4">
-                <div>
-                  <p className="text-xs font-medium text-zinc-400">Live SGPI</p>
-                  <div className="mt-2 flex items-baseline gap-1.5">
-                    <AnimatedNumber
-                      value={sgpiNum}
-                      decimals={2}
-                      fallback="--"
-                      className="text-4xl font-extrabold tracking-tight text-white"
-                    />
-                    <span className="text-xs font-mono text-zinc-500">/ 10</span>
-                  </div>
-                  <p className="text-[11px] font-mono text-zinc-500 mt-2">
-                    {gradedCredits}/{totalCredits} credits graded
-                  </p>
-                </div>
-                <SgpiRing value={sgpiNum} />
-              </div>
-            </SpotlightCard>
-
-            {/* Hero Card 2: Target Pointer */}
-            <SpotlightCard
-              spotlightColor="rgba(16, 185, 129, 0.16)"
-              className="hero-stagger"
+            {/* Single Clean Container for All Subjects */}
+            <div
+              ref={listRef}
+              className="bg-white dark:bg-[#141414] border border-neutral-200 dark:border-neutral-800 rounded-2xl divide-y divide-neutral-200/80 dark:divide-neutral-800/80 overflow-hidden"
             >
-              <div className="p-5 flex flex-col justify-between h-full">
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-medium text-zinc-400">Target Pointer</span>
-                  <div className="w-8 h-8 rounded-lg bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center">
-                    <Target size={15} className="text-emerald-400" />
-                  </div>
-                </div>
-                <div className="mt-3 flex items-center gap-3">
-                  <AnimatedNumber
-                    value={profile.targetPointer}
-                    decimals={1}
-                    className="text-4xl font-extrabold tracking-tight text-emerald-400"
-                  />
-                  {sgpiNum !== null && (
-                    <span
-                      className={`inline-flex items-center gap-1 text-[11px] font-semibold px-2.5 py-1 rounded-full border ${
-                        sgpiNum >= profile.targetPointer
-                          ? "bg-emerald-500/15 text-emerald-300 border-emerald-500/30"
-                          : "bg-amber-500/15 text-amber-300 border-amber-500/30"
-                      }`}
-                    >
-                      {sgpiNum >= profile.targetPointer ? (
-                        <>
-                          <CheckCircle2 size={12} /> Crushing it
-                        </>
-                      ) : (
-                        <>
-                          <Flame size={12} /> Push ESE
-                        </>
-                      )}
-                    </span>
-                  )}
-                </div>
-                <p className="text-[11px] text-zinc-500 mt-2">
-                  Need ≥75% for A (9) • ≥80% for O (10)
-                </p>
-              </div>
-            </SpotlightCard>
+              {filteredSubjects.map((sub) => {
+                const st = calcSubjectStats(sub);
+                const hasInternal =
+                  sub.isaDirect !== "" || sub.mse1 !== "" || sub.mse2 !== "";
 
-            {/* Hero Card 3: Credits */}
-            <SpotlightCard
-              spotlightColor="rgba(34, 211, 238, 0.16)"
-              className="hero-stagger"
-            >
-              <div className="p-5 flex flex-col justify-between h-full">
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-medium text-zinc-400">Semester Load</span>
-                  <div className="w-8 h-8 rounded-lg bg-cyan-500/10 border border-cyan-500/20 flex items-center justify-center">
-                    <Layers size={15} className="text-cyan-400" />
-                  </div>
-                </div>
-                <div className="mt-3 flex items-baseline gap-2">
-                  <AnimatedNumber
-                    value={totalCredits}
-                    decimals={0}
-                    className="text-4xl font-extrabold tracking-tight text-white"
-                  />
-                  <span className="text-xs font-mono text-zinc-500">CREDITS</span>
-                </div>
-                <p className="text-[11px] text-zinc-500 mt-2">
-                  {subjects.length} courses • MDM: <span className="text-zinc-300">{profile.mdm}</span>
-                </p>
-              </div>
-            </SpotlightCard>
-          </div>
+                return (
+                  <button
+                    key={sub.code}
+                    onClick={() => setActiveCode(sub.code)}
+                    className="sub-row w-full text-left px-4 sm:px-5 py-3.5 hover:bg-neutral-50 dark:hover:bg-neutral-900/70 active:bg-neutral-100 dark:active:bg-neutral-900 transition flex items-center justify-between gap-4 cursor-pointer group"
+                  >
+                    {/* Left: Course Info */}
+                    <div className="min-w-0 flex-1">
+                      <p className="text-sm font-semibold text-neutral-900 dark:text-neutral-100 truncate">
+                        {sub.name}
+                      </p>
+                      <p className="text-xs font-mono text-neutral-400 mt-0.5">
+                        {sub.code} · {sub.credits} Cr · {sub.mode}
+                      </p>
+                    </div>
 
-          {/* MARKS TAB */}
-          {tab === "marks" && (
-            <div className="space-y-5">
-              {/* Filter Bar */}
-              <div className="hero-stagger flex items-center justify-between gap-3 flex-wrap">
-                <div className="inline-flex p-1 rounded-full bg-white/[0.04] border border-white/[0.08]">
-                  {["All", "Theory", "Labs", "Projects"].map((f) => (
-                    <button
-                      key={f}
-                      onClick={() => setFilter(f)}
-                      className={`px-4 py-1.5 rounded-full text-xs font-semibold transition-all cursor-pointer ${
-                        filter === f
-                          ? "bg-white text-zinc-950 shadow-sm"
-                          : "text-zinc-400 hover:text-white"
-                      }`}
-                    >
-                      {f}
-                    </button>
-                  ))}
-                </div>
-                <span className="text-xs font-mono text-zinc-500">
-                  Showing {filteredSubjects.length} of {subjects.length} courses
-                </span>
-              </div>
-
-              {/* Spotlight Bento Grid */}
-              <div ref={gridRef} className="grid grid-cols-1 xl:grid-cols-2 gap-4">
-                {filteredSubjects.map((sub) => {
-                  const st = calcSubjectStats(sub);
-                  const hasInternal =
-                    sub.isaDirect !== "" || sub.mse1 !== "" || sub.mse2 !== "";
-                  const barWidth = Math.min(100, Math.max(0, st.pct));
-
-                  return (
-                    <SpotlightCard
-                      key={sub.code}
-                      className="subject-card"
-                      spotlightColor={
-                        st.grade === "O"
-                          ? "rgba(16, 185, 129, 0.16)"
-                          : st.grade === "A"
-                          ? "rgba(34, 211, 238, 0.16)"
-                          : "rgba(139, 92, 246, 0.15)"
-                      }
-                    >
-                      <div className="p-5 flex flex-col justify-between gap-4 h-full">
-                        {/* Header */}
-                        <div className="flex items-start justify-between gap-3">
-                          <div className="min-w-0">
-                            <div className="flex items-center gap-2">
-                              <span className="text-[11px] font-mono font-semibold text-violet-300 bg-violet-500/15 border border-violet-500/25 px-2 py-0.5 rounded-md">
-                                {sub.code}
-                              </span>
-                              <span className="text-[11px] font-mono text-zinc-500">
-                                {sub.credits} CR • {sub.mode.toUpperCase()}
-                              </span>
-                            </div>
-                            <h3 className="font-bold text-base text-white mt-2 truncate">
-                              {sub.name}
-                            </h3>
-                          </div>
-
-                          <div
-                            className={`shrink-0 px-3 py-1 rounded-xl border text-xs font-mono font-bold transition-all ${
-                              GRADE_GLOW[st.grade] || GRADE_GLOW["-"]
-                            }`}
-                          >
-                            {st.grade === "-" ? "PENDING" : `${st.grade} • ${st.pct}%`}
-                          </div>
-                        </div>
-
-                        {/* Score Inputs */}
-                        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-                          {sub.mseMax > 0 && (
-                            <>
-                              <ScoreBox
-                                label="MSE 1"
-                                max={sub.mseMax}
-                                value={sub.mse1}
-                                onChange={(v) => updateMark(sub.code, "mse1", v)}
-                              />
-                              <ScoreBox
-                                label="MSE 2"
-                                max={sub.mseMax}
-                                value={sub.mse2}
-                                onChange={(v) => updateMark(sub.code, "mse2", v)}
-                              />
-                            </>
-                          )}
-                          <ScoreBox
-                            label="ISA"
-                            max={sub.isaMax}
-                            value={sub.isaDirect}
-                            onChange={(v) => updateMark(sub.code, "isaDirect", v)}
-                          />
-                          <ScoreBox
-                            label="ESE"
-                            max={sub.eseMax}
-                            value={sub.ese}
-                            accent="emerald"
-                            onChange={(v) => updateMark(sub.code, "ese", v)}
-                          />
-                        </div>
-
-                        {/* Progress + 9-Pointer Radar */}
-                        <div className="space-y-2.5 pt-1">
-                          <div className="h-1.5 w-full bg-white/[0.06] rounded-full overflow-hidden">
-                            <div
-                              className="h-full rounded-full bg-gradient-to-r from-violet-500 via-cyan-400 to-emerald-400 transition-all duration-500"
-                              style={{ width: `${barWidth}%` }}
-                            />
-                          </div>
-
-                          <div className="flex items-center justify-between text-[11px] font-mono flex-wrap gap-2">
-                            <span className="text-zinc-500">
-                              INT{" "}
-                              <strong className="text-zinc-200">
-                                {st.internalTotal}/{sub.isaMax + sub.mseMax}
-                              </strong>
-                            </span>
-
-                            {!hasInternal ? (
-                              <span className="text-zinc-600">Enter internals for ESE target</span>
-                            ) : (
-                              <div className="flex items-center gap-3">
-                                <span className="text-cyan-400">
-                                  9-PT:{" "}
-                                  <strong>
-                                    {st.needForA === null ? "—" : `${st.needForA}/${sub.eseMax}`}
-                                  </strong>
-                                </span>
-                                <span className="text-emerald-400">
-                                  10-PT:{" "}
-                                  <strong>
-                                    {st.needForO === null ? "—" : `${st.needForO}/${sub.eseMax}`}
-                                  </strong>
-                                </span>
-                              </div>
-                            )}
-                          </div>
-                        </div>
+                    {/* Middle: Internal & 9-Pt Target */}
+                    <div className="hidden sm:flex items-center gap-6 text-xs font-mono shrink-0">
+                      <div className="text-right">
+                        <span className="text-neutral-400 block text-[10px]">INTERNAL</span>
+                        <span className="font-medium text-neutral-700 dark:text-neutral-300">
+                          {hasInternal ? `${st.internalTotal}/${sub.isaMax + sub.mseMax}` : "—"}
+                        </span>
                       </div>
-                    </SpotlightCard>
-                  );
-                })}
-              </div>
+                      <div className="text-right w-24">
+                        <span className="text-neutral-400 block text-[10px]">FOR 9-PT (A)</span>
+                        <span className="font-medium text-neutral-700 dark:text-neutral-300">
+                          {!hasInternal
+                            ? "—"
+                            : st.needForA === null
+                            ? "Impossible"
+                            : `${st.needForA}/${sub.eseMax} ESE`}
+                        </span>
+                      </div>
+                    </div>
+
+                    {/* Right: Grade Badge + Chevron */}
+                    <div className="flex items-center gap-2.5 shrink-0">
+                      <span
+                        className={`text-xs font-mono font-semibold px-2.5 py-1 rounded-md border ${
+                          st.grade === "O"
+                            ? "bg-emerald-50 dark:bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border-emerald-200 dark:border-emerald-500/30"
+                            : st.grade === "A"
+                            ? "bg-blue-50 dark:bg-blue-500/10 text-blue-700 dark:text-blue-400 border-blue-200 dark:border-blue-500/30"
+                            : st.grade === "-"
+                            ? "bg-neutral-100 dark:bg-neutral-800 text-neutral-400 border-transparent"
+                            : "bg-amber-50 dark:bg-amber-500/10 text-amber-700 dark:text-amber-400 border-amber-200 dark:border-amber-500/30"
+                        }`}
+                      >
+                        {st.grade === "-" ? "Edit" : `${st.grade} · ${st.pct}%`}
+                      </span>
+                      <ChevronRight
+                        size={16}
+                        className="text-neutral-400 group-hover:translate-x-0.5 transition-transform"
+                      />
+                    </div>
+                  </button>
+                );
+              })}
             </div>
-          )}
+          </div>
+        )}
 
-          {tab === "attendance" && (
-            <SpotlightCard>
-              <div className="p-12 text-center">
-                <CalendarCheck size={34} className="mx-auto text-violet-400 mb-3" />
-                <h3 className="font-bold text-lg text-white">Attendance & Timetable</h3>
-                <p className="text-zinc-400 text-sm mt-1">
-                  Next step: weekly timetable builder + 1-tap Present / Absent / Holiday tracker.
-                </p>
-              </div>
-            </SpotlightCard>
-          )}
+        {/* ATTENDANCE TAB */}
+        {tab === "attendance" && (
+          <AttendanceTab
+            uid={user.uid}
+            subjects={subjects}
+            profile={profile}
+            onProfilePatch={(patch) => setProfile((prev) => ({ ...prev, ...patch }))}
+          />
+        )}
 
-          {tab === "admin" && (
-            <SpotlightCard>
-              <div className="p-12 text-center">
-                <Shield size={34} className="mx-auto text-violet-400 mb-3" />
-                <h3 className="font-bold text-lg text-white">Admin Console</h3>
-                <p className="text-zinc-400 text-sm mt-1">
-                  Friends' profiles, live stats, branch templates & college holiday broadcasts.
-                </p>
-              </div>
-            </SpotlightCard>
-          )}
-        </main>
-      </div>
+        {/* ADMIN TAB */}
+        {tab === "admin" && (
+          <div className="bg-white dark:bg-[#141414] border border-neutral-200 dark:border-neutral-800 rounded-2xl p-10 text-center">
+            <p className="text-sm font-semibold">Admin Console</p>
+            <p className="text-xs text-neutral-500 mt-1">
+              Friends' stats, templates & holiday broadcast — next step mein yahan banayenge.
+            </p>
+          </div>
+        )}
+      </main>
 
-      {/* Mobile Floating Glass Dock */}
-      <nav className="lg:hidden fixed bottom-5 left-1/2 -translate-x-1/2 z-30 bg-[#0b0b10]/85 backdrop-blur-2xl border border-white/[0.1] rounded-full p-1.5 flex items-center gap-1 shadow-[0_12px_40px_rgba(0,0,0,0.7)]">
+      {/* GSAP Subject Slide-Over Drawer */}
+      <SubjectDrawer
+        subject={activeSubject}
+        onClose={() => setActiveCode(null)}
+        onUpdate={updateMark}
+      />
+
+      {/* Clean Flat Mobile Bottom Bar */}
+      <nav className="sm:hidden fixed bottom-0 inset-x-0 z-30 bg-white/95 dark:bg-[#141414]/95 backdrop-blur-md border-t border-neutral-200 dark:border-neutral-800 flex justify-around py-2">
         {navItems.map((item) => {
           const Icon = item.icon;
           const active = tab === item.id;
@@ -715,14 +486,12 @@ export default function App() {
             <button
               key={item.id}
               onClick={() => setTab(item.id)}
-              className={`flex items-center gap-2 px-4 py-2.5 rounded-full text-xs font-bold transition-all duration-300 cursor-pointer ${
-                active
-                  ? "bg-white text-zinc-950 shadow-md scale-105"
-                  : "text-zinc-400 hover:text-white"
+              className={`flex flex-col items-center gap-0.5 px-4 py-1 text-[11px] font-medium cursor-pointer ${
+                active ? "text-neutral-900 dark:text-white" : "text-neutral-400"
               }`}
             >
-              <Icon size={16} />
-              {active && <span>{item.short}</span>}
+              <Icon size={18} />
+              <span>{item.label}</span>
             </button>
           );
         })}
@@ -730,29 +499,3 @@ export default function App() {
     </div>
   );
 }
-
-function ScoreBox({ label, max, value, onChange, accent = "violet" }) {
-  const focusRing =
-    accent === "emerald"
-      ? "focus-within:border-emerald-400/70 focus-within:shadow-[0_0_16px_rgba(16,185,129,0.15)]"
-      : "focus-within:border-violet-400/70 focus-within:shadow-[0_0_16px_rgba(139,92,246,0.15)]";
-
-  return (
-    <div
-      className={`bg-black/50 border border-white/[0.07] rounded-xl px-3 py-2 transition-all ${focusRing}`}
-    >
-      <div className="flex justify-between text-[10px] font-mono text-zinc-500">
-        <span>{label}</span>
-        <span>/{max}</span>
-      </div>
-      <input
-        type="number"
-        placeholder="—"
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        className="w-full bg-transparent text-sm font-bold tabular-nums text-white outline-none mt-0.5 placeholder:text-zinc-700"
-      />
-    </div>
-  );
-}
-
