@@ -1,17 +1,24 @@
-export const APP_VERSION = "v2.1.0";
+export const APP_VERSION = "v2.1.1";
 export const APP_RELEASE_DATE = "2026-12-16";
 
 export const VERSION_HISTORY = [
   {
+    version: "v2.1.1",
+    date: "2026-12-16",
+    changes: [
+      "Replaced masked blur layers with stacked native backdrop-filter bands so top and bottom progressive blur renders reliably across Chrome and Android",
+      "Fixed main tab headers scrolling naturally into the top blur instead of sticking over cards",
+      "Switched Bug Report submission to the activated FormSubmit token and removed unnecessary helper text from the report sheet",
+    ],
+  },
+  {
     version: "v2.1.0",
     date: "2026-12-16",
     changes: [
-      "Fixed sticky collapsing header and scroll tracking by switching root overflow to clip so progressive blur and header morph run at full speed",
-      "Rebuilt top and reverse bottom progressive blur with GPU-composited multi-stage layers so scrolling content visibly softens toward both edges",
-      "Tuned the About the Creator card live aurora and silk wave loop to a noticeably smoother, livelier pace",
-      "Added an in-app Report a Bug sheet in Profile that delivers issue reports directly to the developer's inbox with instant confirmation",
-      "Enabled native high-refresh-rate GPU compositing (60Hz / 90Hz / 120Hz) across GSAP animations and scroll motion",
-      "Locked clean default preferences (Dark mode, Reduced Motion off, Home start screen, Touch Haptics on, Home 9-Pointer Hints on) with a Reset to Defaults option",
+      "Tuned the About the Creator card live aurora and silk wave loop to a livelier pace",
+      "Added an in-app Report a Bug sheet with instant confirmation",
+      "Enabled native high-refresh-rate GPU compositing (60Hz / 90Hz / 120Hz)",
+      "Locked clean default preferences with a Reset to Defaults option",
     ],
   },
   {
@@ -27,7 +34,6 @@ export const VERSION_HISTORY = [
     date: "2026-12-16",
     changes: [
       "Added a confirmation bottom sheet before signing out to prevent accidental logouts",
-      "Added top and reverse bottom progressive blur behind the status bar and bottom navigation capsule",
       "Updated the About the Creator card with NotRachittt branding and a chill open-source bio",
       "Audited all screens, sheets, and prompts to keep the entire app in clean English",
     ],
@@ -37,7 +43,6 @@ export const VERSION_HISTORY = [
     date: "2026-12-16",
     changes: [
       "Introduced a dedicated Settings screen with Dark & Light Liquid Glass theme toggle and live mode indicator",
-      "Added systematic scroll-driven collapsing headers across all tabs and Settings",
       "Built native history-synced back navigation with smooth reverse transitions",
       "Added JSON Backup Export and an in-app Release History sheet",
     ],
