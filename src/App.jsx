@@ -890,22 +890,30 @@ export default function App() {
     return (
       <div className="min-h-screen relative flex items-center justify-center p-6">
         <div className="liquid-ambient" />
-        <div className="relative z-10 w-full max-w-sm glass-card rounded-[32px] p-8">
-          <p className="text-[11px] font-mono uppercase tracking-[0.2em] text-theme-sub">
-            PEAK · {APP_VERSION}
-          </p>
-          <h1 className="font-display text-4xl font-bold tracking-tight text-theme mt-3">
-            Academic Keeper
-          </h1>
-          <p className="text-sm text-theme-sub mt-2.5 leading-relaxed">
-            Marks, 9-pointer radar & daily attendance — clean, fast, and stress-free.
-          </p>
-          <button
-            onClick={handleLogin}
-            className="mt-8 w-full btn-primary font-semibold py-3.5 px-4 rounded-full text-sm flex items-center justify-center gap-2 active:scale-[0.98] transition cursor-pointer"
-          >
-            Continue with Google <ArrowUpRight size={16} />
-          </button>
+        <div className="relative z-10 w-full max-w-sm glass-card rounded-[32px] p-8 overflow-hidden">
+          <div className="card-orb-1 pointer-events-none absolute -top-12 -right-10 w-36 h-36 rounded-full bg-white/[0.06] blur-2xl" />
+
+          <div className="relative z-10">
+            <div className="inline-flex items-center gap-2 text-[11px] font-mono uppercase tracking-[0.2em] text-theme-sub">
+              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+              <span>{APP_VERSION}</span>
+            </div>
+
+            <h1 className="font-display text-4xl font-bold tracking-tight text-theme mt-3.5">
+              Hit your PEAK.
+            </h1>
+
+            <p className="text-sm text-theme-sub mt-2.5 leading-relaxed">
+              Skip smart, lock in that 9+, and keep your semester on autopilot.
+            </p>
+
+            <button
+              onClick={handleLogin}
+              className="mt-8 w-full btn-primary font-semibold py-3.5 px-4 rounded-full text-sm flex items-center justify-center gap-2 active:scale-[0.98] transition cursor-pointer"
+            >
+              Continue with Google <ArrowUpRight size={16} />
+            </button>
+          </div>
         </div>
       </div>
     );

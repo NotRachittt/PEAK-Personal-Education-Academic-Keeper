@@ -1,7 +1,15 @@
-export const APP_VERSION = "v2.0.1";
+export const APP_VERSION = "v2.0.2";
 export const APP_RELEASE_DATE = "2026-12-16";
 
 export const VERSION_HISTORY = [
+{
+    version: "v2.0.2",
+    date: "2026-12-16",
+    changes: [
+      "Refreshed the login screen copy and browser title with a sharper, student-first vibe",
+      "Added a subtle ambient glow and live version pulse to the sign-in card",
+    ],
+  },
   {
     version: "v2.0.1",
     date: "2026-12-16",
