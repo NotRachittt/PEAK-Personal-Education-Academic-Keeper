@@ -1,4 +1,4 @@
-export const APP_VERSION = "v2.1.2";
+export const APP_VERSION = "v2.1.3";
 export const APP_RELEASE_DATE = "2026-12-16";
 
 export const VERSION_HISTORY = [
