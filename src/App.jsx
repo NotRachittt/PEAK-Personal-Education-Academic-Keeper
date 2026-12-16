@@ -10,7 +10,7 @@ import { doc, getDoc, setDoc, deleteDoc } from "firebase/firestore";
 import gsap from "gsap";
 import { auth, googleProvider, db } from "./firebase";
 import { buildSem4Subjects, calcSubjectStats } from "./data/vitTemplates";
-import { APP_VERSION } from "./version";
+import { APP_VERSION, VERSION_HISTORY } from "./version";
 import SubjectDrawer from "./components/SubjectDrawer";
 import AttendanceTab from "./components/AttendanceTab";
 import {
@@ -19,15 +19,24 @@ import {
   CalendarCheck,
   User,
   ChevronRight,
+  ChevronLeft,
   ArrowUpRight,
   Pencil,
   Search,
   Shield,
   LogOut,
   UserCog,
-  QrCode,
   Trash2,
   AlertTriangle,
+  Settings,
+  Sun,
+  Moon,
+  Download,
+  Sparkles,
+  Smartphone,
+  Eye,
+  Compass,
+  SlidersHorizontal,
 } from "lucide-react";
 
 const MDM_LIST = [
@@ -53,6 +62,24 @@ const CREATOR_GITHUB_URL =
   "https://github.com/NotRachittt/PEAK-Personal-Education-Academic-Keeper";
 const CREATOR_INSTAGRAM_URL = "https://instagram.com/not.rachittt";
 
+const DEFAULT_PREFS = {
+  theme: "dark", // default always dark
+  reducedMotion: false,
+  haptics: true,
+  showHomeTargets: true,
+  defaultTab: "home",
+};
+
+function loadPrefs() {
+  try {
+    const raw = localStorage.getItem("peak_prefs_v2");
+    if (!raw) return DEFAULT_PREFS;
+    return { ...DEFAULT_PREFS, ...JSON.parse(raw) };
+  } catch {
+    return DEFAULT_PREFS;
+  }
+}
+
 function GithubIcon() {
   return (
     <svg viewBox="0 0 24 24" className="w-4 h-4 fill-current shrink-0" aria-hidden="true">
@@ -75,6 +102,21 @@ function InstagramIcon() {
       <circle cx="12" cy="12" r="4.2" />
       <circle cx="17.5" cy="6.5" r="0.9" className="fill-current stroke-none" />
     </svg>
+  );
+}
+
+function PeakToggle({ checked, onChange, label }) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={checked}
+      aria-label={label}
+      onClick={onChange}
+      className={`peak-switch cursor-pointer ${checked ? "is-on" : ""}`}
+    >
+      <span className="peak-switch-thumb" />
+    </button>
   );
 }
 
@@ -114,15 +156,22 @@ function buildUserSubjects(selectedMdm) {
 }
 
 export default function App() {
+  const [prefs, setPrefs] = useState(loadPrefs);
   const [user, setUser] = useState(null);
   const [profile, setProfile] = useState(null);
   const [subjects, setSubjects] = useState([]);
   const [loading, setLoading] = useState(true);
+
   const [tab, setTab] = useState("home");
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [changelogOpen, setChangelogOpen] = useState(false);
+  const [navMotion, setNavMotion] = useState("fade"); // "fade" | "forward" | "back"
+
   const [filter, setFilter] = useState("All");
   const [searchQuery, setSearchQuery] = useState("");
   const [activeCode, setActiveCode] = useState(null);
   const [idFlipped, setIdFlipped] = useState(false);
+  const [exportToast, setExportToast] = useState("");
 
   // Onboarding
   const [fullName, setFullName] = useState("");
@@ -151,11 +200,51 @@ export default function App() {
   const [deleteError, setDeleteError] = useState("");
 
   const viewRef = useRef(null);
+  const headerShellRef = useRef(null);
   const navPillRef = useRef(null);
   const navMountedRef = useRef(false);
   const accountBackdropRef = useRef(null);
   const accountSheetRef = useRef(null);
+  const changelogBackdropRef = useRef(null);
+  const changelogSheetRef = useRef(null);
 
+  // History navigation refs
+  const historyReadyRef = useRef(false);
+  const pendingTabAfterBackRef = useRef(null);
+
+  const vibrateTap = () => {
+    if (prefs.haptics && typeof navigator !== "undefined" && navigator.vibrate) {
+      navigator.vibrate(8);
+    }
+  };
+
+  const updatePref = (key, value) => {
+    vibrateTap();
+    setPrefs((prev) => {
+      const next = { ...prev, [key]: value };
+      try {
+        localStorage.setItem("peak_prefs_v2", JSON.stringify(next));
+      } catch {
+        // ignore storage quota
+      }
+      return next;
+    });
+  };
+
+  // Apply Dark / Light Theme + Reduced Motion + Mobile Status Bar theme-color
+  useEffect(() => {
+    const isLight = prefs.theme === "light";
+    document.documentElement.classList.toggle("light", isLight);
+    document.documentElement.classList.toggle("dark", !isLight);
+    document.documentElement.classList.toggle("reduced-motion", prefs.reducedMotion);
+
+    const meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) {
+      meta.setAttribute("content", isLight ? "#f2f4f8" : "#040406");
+    }
+  }, [prefs.theme, prefs.reducedMotion]);
+
+  // Auth & Profile Listener
   useEffect(() => {
     const unsub = onAuthStateChanged(auth, async (u) => {
       setUser(u);
@@ -172,32 +261,154 @@ export default function App() {
       } else {
         setProfile(null);
         setSubjects([]);
+        historyReadyRef.current = false;
       }
       setLoading(false);
     });
     return () => unsub();
   }, []);
 
-  // Soothing GSAP Page Transition on Tab Switch
+  // Initialize Clean History Stack (Depth 0 = Home -> Hardware Back Minimises App)
+  useEffect(() => {
+    if (!profile || historyReadyRef.current) return;
+    historyReadyRef.current = true;
+
+    const startTab = prefs.defaultTab || "home";
+    window.history.replaceState(
+      { peak: true, depth: 0, tab: "home", settings: false, overlay: null },
+      ""
+    );
+
+    if (startTab !== "home") {
+      window.history.pushState(
+        { peak: true, depth: 1, tab: startTab, settings: false, overlay: null },
+        ""
+      );
+      setTab(startTab);
+    } else {
+      setTab("home");
+    }
+  }, [profile]);
+
+  // Native Hardware / Gesture Back Handler
+  useEffect(() => {
+    const handlePopState = (e) => {
+      const st = e.state;
+      if (!st || !st.peak) return;
+
+      // If user tapped another nav tab while inside Settings, swap cleanly at depth 1
+      if (pendingTabAfterBackRef.current) {
+        const targetTab = pendingTabAfterBackRef.current;
+        pendingTabAfterBackRef.current = null;
+        window.history.replaceState(
+          { peak: true, depth: 1, tab: targetTab, settings: false, overlay: null },
+          ""
+        );
+        setNavMotion("fade");
+        setSettingsOpen(false);
+        setAccountOpen(false);
+        setChangelogOpen(false);
+        setActiveCode(null);
+        setTab(targetTab);
+        return;
+      }
+
+      setNavMotion("back");
+      setTab(st.tab || "home");
+      setSettingsOpen(Boolean(st.settings));
+      setActiveCode(st.overlay === "subject" ? st.subjectCode || null : null);
+      setAccountOpen(st.overlay === "account");
+      setChangelogOpen(st.overlay === "changelog");
+
+      if (st.overlay !== "account") {
+        setDeleteStep(false);
+        setDeleteConfirmText("");
+        setDeleteError("");
+      }
+    };
+
+    window.addEventListener("popstate", handlePopState);
+    return () => window.removeEventListener("popstate", handlePopState);
+  }, []);
+
+  // Scroll-Driven Systematic Collapsing Header (Zero React Re-renders — 60/120fps)
+  useEffect(() => {
+    if (!profile) return;
+    let rafId = 0;
+
+    const syncScroll = () => {
+      rafId = 0;
+      const p = Math.min(1, Math.max(0, window.scrollY / 64));
+      if (headerShellRef.current) {
+        headerShellRef.current.style.setProperty("--scroll-p", p.toFixed(4));
+      }
+    };
+
+    const onScroll = () => {
+      if (!rafId) rafId = window.requestAnimationFrame(syncScroll);
+    };
+
+    // Reset header to expanded on screen switch
+    window.scrollTo({ top: 0, behavior: "instant" });
+    syncScroll();
+
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => {
+      window.removeEventListener("scroll", onScroll);
+      if (rafId) window.cancelAnimationFrame(rafId);
+    };
+  }, [tab, settingsOpen, profile]);
+
+  // Smooth Directional Screen Transitions (Forward / Back / Tab)
   useEffect(() => {
     if (!viewRef.current || !profile) return;
+    if (prefs.reducedMotion) return;
+
     const ctx = gsap.context(() => {
-      gsap.fromTo(
-        ".soothe-enter",
-        { opacity: 0, y: 14, scale: 0.99 },
-        {
-          opacity: 1,
-          y: 0,
-          scale: 1,
-          duration: 0.48,
-          stagger: 0.055,
-          ease: "power3.out",
-          clearProps: "transform",
-        }
-      );
+      if (navMotion === "forward") {
+        gsap.fromTo(
+          ".screen-stage",
+          { opacity: 0, x: 26, scale: 0.99 },
+          {
+            opacity: 1,
+            x: 0,
+            scale: 1,
+            duration: 0.42,
+            ease: "power3.out",
+            clearProps: "transform",
+          }
+        );
+      } else if (navMotion === "back") {
+        gsap.fromTo(
+          ".screen-stage",
+          { opacity: 0, x: -24, scale: 0.99 },
+          {
+            opacity: 1,
+            x: 0,
+            scale: 1,
+            duration: 0.38,
+            ease: "power3.out",
+            clearProps: "transform",
+          }
+        );
+      } else {
+        gsap.fromTo(
+          ".soothe-enter",
+          { opacity: 0, y: 12 },
+          {
+            opacity: 1,
+            y: 0,
+            duration: 0.4,
+            stagger: 0.045,
+            ease: "power3.out",
+            clearProps: "transform",
+          }
+        );
+      }
     }, viewRef);
+
     return () => ctx.revert();
-  }, [tab, profile]);
+  }, [tab, settingsOpen, profile, navMotion, prefs.reducedMotion]);
 
   // Liquid Glass Swiping Capsule Indicator Animation
   const activeNavIndex = NAV_ITEMS.findIndex((n) => n.id === tab);
@@ -212,52 +423,256 @@ export default function App() {
     gsap.killTweensOf(navPillRef.current);
     gsap.to(navPillRef.current, {
       xPercent: activeNavIndex * 100,
-      duration: 0.55,
+      duration: prefs.reducedMotion ? 0.18 : 0.52,
       ease: "power3.out",
     });
-    gsap.fromTo(
-      navPillRef.current,
-      { scaleX: 1.18, scaleY: 0.9 },
-      { scaleX: 1, scaleY: 1, duration: 0.62, ease: "elastic.out(1, 0.72)" }
-    );
-  }, [activeNavIndex, profile]);
 
-  // Soothing GSAP entrance for Account Details Sheet
+    if (!prefs.reducedMotion) {
+      gsap.fromTo(
+        navPillRef.current,
+        { scaleX: 1.18, scaleY: 0.9 },
+        { scaleX: 1, scaleY: 1, duration: 0.58, ease: "elastic.out(1, 0.72)" }
+      );
+    }
+  }, [activeNavIndex, profile, prefs.reducedMotion]);
+
+  // Account Sheet GSAP Entrance
   useEffect(() => {
     if (!accountOpen) return;
     if (accountBackdropRef.current) {
       gsap.fromTo(
         accountBackdropRef.current,
         { opacity: 0 },
-        { opacity: 1, duration: 0.3, ease: "power2.out" }
+        { opacity: 1, duration: 0.28, ease: "power2.out" }
       );
     }
     if (accountSheetRef.current) {
       gsap.fromTo(
         accountSheetRef.current,
-        { y: "100%", opacity: 0.85 },
-        { y: "0%", opacity: 1, duration: 0.48, ease: "expo.out" }
+        { y: "100%", opacity: 0.9 },
+        { y: "0%", opacity: 1, duration: 0.44, ease: "expo.out" }
       );
     }
   }, [accountOpen]);
 
-  const closeAccountSheet = () => {
-    if (!accountSheetRef.current) {
-      setAccountOpen(false);
+  // Changelog Sheet GSAP Entrance
+  useEffect(() => {
+    if (!changelogOpen) return;
+    if (changelogBackdropRef.current) {
+      gsap.fromTo(
+        changelogBackdropRef.current,
+        { opacity: 0 },
+        { opacity: 1, duration: 0.28, ease: "power2.out" }
+      );
+    }
+    if (changelogSheetRef.current) {
+      gsap.fromTo(
+        changelogSheetRef.current,
+        { y: "100%", opacity: 0.9 },
+        { y: "0%", opacity: 1, duration: 0.44, ease: "expo.out" }
+      );
+    }
+  }, [changelogOpen]);
+
+  // --- HISTORY-SYNCED NAVIGATION ACTIONS ---
+  const navigateToTab = (nextTab) => {
+    vibrateTap();
+
+    // Tapping active tab scrolls smoothly back to top
+    if (tab === nextTab && !settingsOpen) {
+      window.scrollTo({ top: 0, behavior: "smooth" });
       return;
     }
-    gsap.to(accountBackdropRef.current, { opacity: 0, duration: 0.24 });
-    gsap.to(accountSheetRef.current, {
-      y: "100%",
-      duration: 0.32,
-      ease: "power3.in",
-      onComplete: () => {
+
+    if (settingsOpen) {
+      if (nextTab === "home") {
+        window.history.go(-2);
+      } else if (nextTab === "profile") {
+        window.history.back();
+      } else {
+        pendingTabAfterBackRef.current = nextTab;
+        window.history.back();
+      }
+      return;
+    }
+
+    if (tab === "home" && nextTab !== "home") {
+      window.history.pushState(
+        { peak: true, depth: 1, tab: nextTab, settings: false, overlay: null },
+        ""
+      );
+      setNavMotion("fade");
+      setTab(nextTab);
+    } else if (tab !== "home" && nextTab === "home") {
+      window.history.back();
+    } else {
+      window.history.replaceState(
+        { peak: true, depth: 1, tab: nextTab, settings: false, overlay: null },
+        ""
+      );
+      setNavMotion("fade");
+      setTab(nextTab);
+    }
+  };
+
+  const openSettings = () => {
+    vibrateTap();
+    window.history.pushState(
+      { peak: true, depth: 2, tab: "profile", settings: true, overlay: null },
+      ""
+    );
+    setNavMotion("forward");
+    setSettingsOpen(true);
+  };
+
+  const closeSettings = () => {
+    vibrateTap();
+    if (window.history.state?.settings) {
+      window.history.back();
+    } else {
+      setNavMotion("back");
+      setSettingsOpen(false);
+    }
+  };
+
+  const openSubjectSheet = (code) => {
+    vibrateTap();
+    const curDepth = window.history.state?.depth ?? (tab === "home" ? 0 : 1);
+    window.history.pushState(
+      {
+        peak: true,
+        depth: curDepth + 1,
+        tab,
+        settings: settingsOpen,
+        overlay: "subject",
+        subjectCode: code,
+      },
+      ""
+    );
+    setActiveCode(code);
+  };
+
+  const closeSubjectSheet = () => {
+    if (window.history.state?.overlay === "subject") {
+      window.history.back();
+    } else {
+      setActiveCode(null);
+    }
+  };
+
+  const openAccountDetails = () => {
+    vibrateTap();
+    const savedTarget = Number(profile.targetPointer ?? 9.0);
+    const matchesPreset = POINTER_PRESETS.some((p) => p === savedTarget);
+
+    setEditCustomPointer(matchesPreset ? "" : String(savedTarget));
+    setEditForm({
+      name: profile.name || "",
+      rollNo: profile.rollNo || "",
+      branch: profile.branch || "EXTC",
+      currentSem: profile.currentSem || 4,
+      mdm: profile.mdm || "",
+      targetPointer: String(savedTarget),
+      resetSubjects: false,
+    });
+    setDeleteStep(false);
+    setDeleteConfirmText("");
+    setDeleteError("");
+
+    const curDepth = window.history.state?.depth ?? (settingsOpen ? 2 : 1);
+    window.history.pushState(
+      {
+        peak: true,
+        depth: curDepth + 1,
+        tab,
+        settings: settingsOpen,
+        overlay: "account",
+      },
+      ""
+    );
+    setAccountOpen(true);
+  };
+
+  const closeAccountSheet = () => {
+    const finish = () => {
+      if (window.history.state?.overlay === "account") {
+        window.history.back();
+      } else {
         setAccountOpen(false);
         setDeleteStep(false);
         setDeleteConfirmText("");
         setDeleteError("");
-      },
+      }
+    };
+
+    if (!accountSheetRef.current) {
+      finish();
+      return;
+    }
+    gsap.to(accountBackdropRef.current, { opacity: 0, duration: 0.22 });
+    gsap.to(accountSheetRef.current, {
+      y: "100%",
+      duration: 0.3,
+      ease: "power3.in",
+      onComplete: finish,
     });
+  };
+
+  const openChangelog = () => {
+    vibrateTap();
+    const curDepth = window.history.state?.depth ?? (settingsOpen ? 2 : 1);
+    window.history.pushState(
+      {
+        peak: true,
+        depth: curDepth + 1,
+        tab,
+        settings: settingsOpen,
+        overlay: "changelog",
+      },
+      ""
+    );
+    setChangelogOpen(true);
+  };
+
+  const closeChangelog = () => {
+    const finish = () => {
+      if (window.history.state?.overlay === "changelog") {
+        window.history.back();
+      } else {
+        setChangelogOpen(false);
+      }
+    };
+    if (!changelogSheetRef.current) {
+      finish();
+      return;
+    }
+    gsap.to(changelogBackdropRef.current, { opacity: 0, duration: 0.2 });
+    gsap.to(changelogSheetRef.current, {
+      y: "100%",
+      duration: 0.28,
+      ease: "power3.in",
+      onComplete: finish,
+    });
+  };
+
+  const handleExportBackup = () => {
+    vibrateTap();
+    const payload = {
+      exportedAt: new Date().toISOString(),
+      appVersion: APP_VERSION,
+      profile,
+    };
+    const blob = new Blob([JSON.stringify(payload, null, 2)], {
+      type: "application/json",
+    });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `PEAK-backup-${new Date().toISOString().split("T")[0]}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+    setExportToast("Backup downloaded");
+    setTimeout(() => setExportToast(""), 2400);
   };
 
   const handleLogin = async () => {
@@ -287,26 +702,6 @@ export default function App() {
     await setDoc(doc(db, "users", user.uid), newProfile);
     setProfile(newProfile);
     setSubjects(initialSubjects);
-  };
-
-  const openAccountDetails = () => {
-    const savedTarget = Number(profile.targetPointer ?? 9.0);
-    const matchesPreset = POINTER_PRESETS.some((p) => p === savedTarget);
-
-    setEditCustomPointer(matchesPreset ? "" : String(savedTarget));
-    setEditForm({
-      name: profile.name || "",
-      rollNo: profile.rollNo || "",
-      branch: profile.branch || "EXTC",
-      currentSem: profile.currentSem || 4,
-      mdm: profile.mdm || "",
-      targetPointer: String(savedTarget),
-      resetSubjects: false,
-    });
-    setDeleteStep(false);
-    setDeleteConfirmText("");
-    setDeleteError("");
-    setAccountOpen(true);
   };
 
   const handleUpdateProfile = async (e) => {
@@ -360,6 +755,7 @@ export default function App() {
       }
 
       setAccountOpen(false);
+      setSettingsOpen(false);
       setDeleteStep(false);
       setDeleteConfirmText("");
       setProfile(null);
@@ -408,12 +804,13 @@ export default function App() {
   });
 
   const activeSubject = subjects.find((s) => s.code === activeCode) || null;
+  const isDark = prefs.theme !== "light";
 
   if (loading) {
     return (
       <div className="min-h-screen flex items-center justify-center relative">
         <div className="liquid-ambient" />
-        <span className="relative z-10 text-xs font-mono text-zinc-400">
+        <span className="relative z-10 text-xs font-mono text-theme-sub">
           Loading PEAK {APP_VERSION}...
         </span>
       </div>
@@ -426,18 +823,18 @@ export default function App() {
       <div className="min-h-screen relative flex items-center justify-center p-6">
         <div className="liquid-ambient" />
         <div className="relative z-10 w-full max-w-sm glass-card rounded-[32px] p-8">
-          <p className="text-[11px] font-mono uppercase tracking-[0.2em] text-zinc-400">
+          <p className="text-[11px] font-mono uppercase tracking-[0.2em] text-theme-sub">
             PEAK · {APP_VERSION}
           </p>
-          <h1 className="font-display text-4xl font-bold tracking-tight text-white mt-3">
+          <h1 className="font-display text-4xl font-bold tracking-tight text-theme mt-3">
             Academic Keeper
           </h1>
-          <p className="text-sm text-zinc-400 mt-2.5 leading-relaxed">
+          <p className="text-sm text-theme-sub mt-2.5 leading-relaxed">
             Marks, 9-pointer radar & daily attendance — clean and fluid.
           </p>
           <button
             onClick={handleLogin}
-            className="mt-8 w-full bg-white text-black font-semibold py-3.5 px-4 rounded-full text-sm flex items-center justify-center gap-2 active:scale-[0.98] transition cursor-pointer shadow-[0_8px_28px_rgba(255,255,255,0.16)]"
+            className="mt-8 w-full btn-primary font-semibold py-3.5 px-4 rounded-full text-sm flex items-center justify-center gap-2 active:scale-[0.98] transition cursor-pointer"
           >
             Continue with Google <ArrowUpRight size={16} />
           </button>
@@ -456,40 +853,40 @@ export default function App() {
           className="relative z-10 w-full max-w-md glass-card rounded-[32px] p-6 sm:p-7 space-y-5"
         >
           <div>
-            <p className="text-[11px] font-mono text-zinc-400 uppercase tracking-wider">
+            <p className="text-[11px] font-mono text-theme-sub uppercase tracking-wider">
               Setup · {APP_VERSION}
             </p>
-            <h2 className="font-display text-2xl font-bold text-white mt-1">
+            <h2 className="font-display text-2xl font-bold text-theme mt-1">
               Set Up Your Profile
             </h2>
           </div>
 
           <div className="space-y-1.5">
-            <label className="text-xs text-zinc-400">Your Name</label>
+            <label className="text-xs text-theme-sub">Your Name</label>
             <input
               required
               type="text"
               value={fullName}
               onChange={(e) => setFullName(e.target.value)}
               placeholder="e.g. Rachit"
-              className="w-full glass-input rounded-2xl px-4 py-3 text-sm text-white outline-none"
+              className="w-full glass-input rounded-2xl px-4 py-3 text-sm text-theme outline-none"
             />
           </div>
 
           <div className="space-y-1.5">
-            <label className="text-xs text-zinc-400">Roll Number</label>
+            <label className="text-xs text-theme-sub">Roll Number</label>
             <input
               required
               type="text"
               value={rollNo}
               onChange={(e) => setRollNo(e.target.value)}
               placeholder="e.g. 25104B0018"
-              className="w-full glass-input rounded-2xl px-4 py-3 text-sm text-white outline-none"
+              className="w-full glass-input rounded-2xl px-4 py-3 text-sm text-theme outline-none"
             />
           </div>
 
           <div className="space-y-2">
-            <label className="text-xs text-zinc-400">Branch</label>
+            <label className="text-xs text-theme-sub">Branch</label>
             <div className="grid grid-cols-5 gap-1.5">
               {BRANCH_LIST.map((b) => (
                 <button
@@ -497,7 +894,7 @@ export default function App() {
                   type="button"
                   onClick={() => setBranch(b)}
                   className={`py-2.5 rounded-xl text-xs font-mono font-semibold transition-all duration-200 cursor-pointer ${
-                    branch === b ? "bg-white text-black" : "glass-input text-zinc-400"
+                    branch === b ? "btn-primary" : "glass-input text-theme-sub"
                   }`}
                 >
                   {b}
@@ -507,7 +904,7 @@ export default function App() {
           </div>
 
           <div className="space-y-2">
-            <label className="text-xs text-zinc-400">Semester</label>
+            <label className="text-xs text-theme-sub">Semester</label>
             <div className="grid grid-cols-8 gap-1.5">
               {SEM_LIST.map((s) => (
                 <button
@@ -515,7 +912,7 @@ export default function App() {
                   type="button"
                   onClick={() => setSem(s)}
                   className={`py-2.5 rounded-xl text-xs font-mono font-semibold transition-all duration-200 cursor-pointer ${
-                    sem === s ? "bg-white text-black" : "glass-input text-zinc-400"
+                    sem === s ? "btn-primary" : "glass-input text-theme-sub"
                   }`}
                 >
                   {s}
@@ -526,8 +923,8 @@ export default function App() {
 
           <div className="space-y-2">
             <div className="flex items-center justify-between text-xs">
-              <span className="text-zinc-400">Target Pointer</span>
-              <span className="font-mono text-emerald-400">
+              <span className="text-theme-sub">Target Pointer</span>
+              <span className="font-mono text-emerald-500">
                 {formatPointer(targetPointer)} SGPI
               </span>
             </div>
@@ -543,7 +940,7 @@ export default function App() {
                       setCustomPointer("");
                     }}
                     className={`py-2.5 rounded-xl text-xs font-mono font-semibold transition-all duration-200 cursor-pointer ${
-                      isSelected ? "bg-white text-black" : "glass-input text-zinc-400"
+                      isSelected ? "btn-primary" : "glass-input text-theme-sub"
                     }`}
                   >
                     {p}
@@ -552,7 +949,7 @@ export default function App() {
               })}
             </div>
             <div className="glass-input rounded-2xl px-4 py-2.5 flex items-center justify-between gap-3">
-              <span className="text-[11px] text-zinc-400 shrink-0">Custom SGPI</span>
+              <span className="text-[11px] text-theme-sub shrink-0">Custom SGPI</span>
               <input
                 type="text"
                 inputMode="decimal"
@@ -565,21 +962,21 @@ export default function App() {
                   }
                 }}
                 placeholder="e.g. 9.25"
-                className="w-full text-right bg-transparent text-xs font-mono text-white placeholder:text-zinc-600 outline-none"
+                className="w-full text-right bg-transparent text-xs font-mono text-theme placeholder:opacity-40 outline-none"
               />
             </div>
           </div>
 
           <div className="space-y-2">
-            <label className="text-xs text-zinc-400">
-              MDM Elective <span className="text-zinc-500">(Optional)</span>
+            <label className="text-xs text-theme-sub">
+              MDM Elective <span className="text-theme-muted">(Optional)</span>
             </label>
             <div className="flex flex-wrap gap-1.5">
               <button
                 type="button"
                 onClick={() => setMdm("")}
                 className={`px-3.5 py-2 rounded-full text-xs font-semibold transition-all duration-200 cursor-pointer ${
-                  mdm === "" ? "bg-white text-black" : "glass-input text-zinc-400"
+                  mdm === "" ? "btn-primary" : "glass-input text-theme-sub"
                 }`}
               >
                 No MDM
@@ -590,9 +987,7 @@ export default function App() {
                   type="button"
                   onClick={() => setMdm(opt.name)}
                   className={`px-3.5 py-2 rounded-full text-xs font-semibold transition-all duration-200 cursor-pointer ${
-                    mdm === opt.name
-                      ? "bg-white text-black"
-                      : "glass-input text-zinc-400"
+                    mdm === opt.name ? "btn-primary" : "glass-input text-theme-sub"
                   }`}
                 >
                   {opt.name}
@@ -603,7 +998,7 @@ export default function App() {
 
           <button
             type="submit"
-            className="w-full bg-white text-black font-semibold py-3.5 rounded-full text-sm cursor-pointer active:scale-[0.98] transition shadow-[0_8px_24px_rgba(255,255,255,0.14)]"
+            className="w-full btn-primary font-semibold py-3.5 rounded-full text-sm cursor-pointer active:scale-[0.98] transition"
           >
             Open Dashboard
           </button>
@@ -616,91 +1011,489 @@ export default function App() {
   const shortUid = (profile.uid || "00000000").slice(0, 10).toUpperCase();
   const tickerLabel = `${firstName.toUpperCase()}'S CARD`;
 
+  // Header metadata per active screen
+  const headerTitle = settingsOpen
+    ? "Settings"
+    : tab === "home"
+    ? "Home"
+    : tab === "marks"
+    ? "Marks"
+    : tab === "attendance"
+    ? "Attendance"
+    : `Hello, ${firstName}`;
+
+  const headerSubtitle = settingsOpen
+    ? "Appearance, preferences & backup"
+    : tab === "home"
+    ? `Hello again, ${firstName}`
+    : tab === "marks"
+    ? `${subjects.length} courses · VIT MU 10-pt scale`
+    : tab === "attendance"
+    ? "Daily check-in & 75% radar"
+    : "Your live academic pass & account";
+
   // 3. Main Liquid Glass App Shell
   return (
-    <div className="min-h-screen text-white pb-28 relative">
+    <div className="min-h-screen text-theme pb-28 relative">
       <div className="liquid-ambient" />
 
-      <main ref={viewRef} className="relative z-10 max-w-md mx-auto px-4 pt-5 space-y-5">
-        {/* Minimal Top Header */}
-        <header className="flex items-center justify-between py-1">
-          <button
-            onClick={() => setTab("home")}
-            className="glass-card rounded-full px-3.5 py-1.5 text-xs font-medium text-zinc-200 tracking-wide cursor-pointer active:scale-[0.97] transition"
-          >
-            {profile.branch} <span className="text-zinc-500 mx-1">·</span> Sem{" "}
-            {profile.currentSem}
-          </button>
+      {/* Progressive Multi-Layer Top Blur (Under Phone Status Bar) */}
+      <div className="top-progressive-blur" aria-hidden="true">
+        <div className="top-blur-layer top-blur-3" />
+        <div className="top-blur-layer top-blur-2" />
+        <div className="top-blur-layer top-blur-1" />
+        <div className="top-blur-scrim" />
+      </div>
 
-          <button
-            onClick={() => setTab("profile")}
-            className="w-9 h-9 rounded-full overflow-hidden glass-card flex items-center justify-center text-xs font-bold cursor-pointer active:scale-95 transition"
-          >
-            {profile.photoURL ? (
-              <img src={profile.photoURL} alt="" className="w-full h-full object-cover" />
-            ) : (
-              firstName[0]
-            )}
-          </button>
-        </header>
-
-        {/* TAB 1: HOME */}
-        {tab === "home" && (
-          <div className="space-y-4">
-            <div className="soothe-enter pt-1">
-              <h1 className="font-display text-3xl font-bold tracking-tight">Home</h1>
-              <p className="text-xs text-zinc-400 mt-0.5">
-                Hello again, {firstName}
-              </p>
-            </div>
-
-            <div
-              onClick={() => setTab("marks")}
-              className="soothe-enter glass-card rounded-[26px] p-5 space-y-3 cursor-pointer active:scale-[0.99] transition-transform duration-300"
+      {/* Scroll-Driven Systematic Collapsing Sticky Header */}
+      <div
+        ref={headerShellRef}
+        className="collapsing-header-shell sticky top-0 z-30 max-w-md mx-auto px-4"
+      >
+        <div className="relative h-12 flex items-center justify-between">
+          {settingsOpen ? (
+            <button
+              onClick={closeSettings}
+              aria-label="Go back"
+              className="relative z-20 w-9 h-9 rounded-full glass-card flex items-center justify-center text-theme active:scale-90 transition cursor-pointer"
             >
-              <div className="flex items-center justify-between">
-                <div className="flex items-baseline gap-1">
-                  <span className="font-display text-5xl font-bold tabular-nums tracking-tight">
-                    {sgpiStr ? sgpiStr.split(".")[0] : "--"}
-                  </span>
-                  {sgpiStr && (
-                    <span className="font-display text-2xl font-bold text-zinc-400">
-                      .{sgpiStr.split(".")[1]}
-                    </span>
-                  )}
-                </div>
+              <ChevronLeft size={19} />
+            </button>
+          ) : (
+            <button
+              onClick={() => navigateToTab("home")}
+              className="collapsing-top-pill relative z-20 glass-card rounded-full px-3.5 py-1.5 text-xs font-medium text-theme tracking-wide cursor-pointer active:scale-[0.97]"
+            >
+              {profile.branch} <span className="text-theme-muted mx-1">·</span> Sem{" "}
+              {profile.currentSem}
+            </button>
+          )}
 
-                <div className="text-right">
-                  <p className="text-xs text-zinc-400 leading-tight">
-                    Current
-                    <br />
-                    SGPI
-                  </p>
-                  <p className="text-[11px] font-mono text-emerald-400 mt-1">
-                    Target {formatPointer(profile.targetPointer)}
-                  </p>
+          {/* Morphing Title: Large Below Header -> Smoothly Shrinks & Slides into Top Bar */}
+          <h1
+            className={`pointer-events-none absolute left-0 top-1.5 z-10 font-display text-[32px] leading-none font-bold tracking-tight text-theme whitespace-nowrap ${
+              settingsOpen ? "collapsing-title-settings" : "collapsing-title-main"
+            }`}
+          >
+            {headerTitle}
+          </h1>
+
+          {/* Right Top Action */}
+          {settingsOpen ? (
+            <button
+              onClick={() => updatePref("theme", isDark ? "light" : "dark")}
+              aria-label="Quick toggle theme"
+              className="relative z-20 w-9 h-9 rounded-full glass-card flex items-center justify-center text-theme active:scale-90 transition cursor-pointer"
+            >
+              {isDark ? <Moon size={16} /> : <Sun size={16} />}
+            </button>
+          ) : tab === "profile" ? (
+            <div className="relative z-20 glass-card rounded-full px-2.5 py-1 flex items-center gap-1.5">
+              <span className="relative flex h-2 w-2">
+                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
+                <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500" />
+              </span>
+              <span className="text-[10px] font-mono text-theme-sub tracking-wider">
+                SYNCED
+              </span>
+            </div>
+          ) : (
+            <button
+              onClick={() => navigateToTab("profile")}
+              className="relative z-20 w-9 h-9 rounded-full overflow-hidden glass-card flex items-center justify-center text-xs font-bold cursor-pointer active:scale-95 transition"
+            >
+              {profile.photoURL ? (
+                <img
+                  src={profile.photoURL}
+                  alt=""
+                  className="w-full h-full object-cover"
+                />
+              ) : (
+                firstName[0]
+              )}
+            </button>
+          )}
+        </div>
+      </div>
+
+      {/* Main Content Stage */}
+      <main ref={viewRef} className="relative z-10 max-w-md mx-auto px-4 pt-11">
+        <div className="screen-stage space-y-5">
+          {/* Subtitle (Fades gently out as header collapses) */}
+          <p className="collapsing-subtitle text-xs text-theme-sub -mt-1">
+            {headerSubtitle}
+          </p>
+
+          {/* =================================================
+              SETTINGS SCREEN (Opened from Profile -> Settings)
+              ================================================= */}
+          {settingsOpen && (
+            <div className="space-y-5 pb-4">
+              {/* APPEARANCE SECTION */}
+              <div className="soothe-enter space-y-2">
+                <p className="text-xs font-medium text-theme-sub px-1">Appearance</p>
+
+                <div className="glass-card rounded-[24px] divide-y divide-[var(--divider)] overflow-hidden">
+                  {/* Theme Toggle with Clear Live Status Label */}
+                  <div className="px-4 py-4 flex items-center justify-between gap-3">
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div className="w-9 h-9 rounded-full glass-input flex items-center justify-center shrink-0 text-theme">
+                        {isDark ? <Moon size={16} /> : <Sun size={16} />}
+                      </div>
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2">
+                          <span className="text-sm font-semibold text-theme">Theme</span>
+                          <span className="text-[10px] font-mono px-2 py-0.5 rounded-full glass-input text-theme-sub">
+                            {isDark ? "Dark Mode" : "Light Mode"}
+                          </span>
+                        </div>
+                        <p className="text-[11px] text-theme-sub mt-0.5">
+                          {isDark
+                            ? "Current theme: Dark mode is active"
+                            : "Current theme: Light mode is active"}
+                        </p>
+                      </div>
+                    </div>
+
+                    <PeakToggle
+                      checked={!isDark}
+                      onChange={() => updatePref("theme", isDark ? "light" : "dark")}
+                      label="Toggle light and dark theme"
+                    />
+                  </div>
+
+                  {/* Reduced Motion */}
+                  <div className="px-4 py-4 flex items-center justify-between gap-3">
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div className="w-9 h-9 rounded-full glass-input flex items-center justify-center shrink-0 text-theme">
+                        <SlidersHorizontal size={16} />
+                      </div>
+                      <div className="min-w-0">
+                        <span className="text-sm font-semibold text-theme block">
+                          Reduced Motion
+                        </span>
+                        <p className="text-[11px] text-theme-sub mt-0.5">
+                          {prefs.reducedMotion
+                            ? "Minimal animations for battery & speed"
+                            : "Full fluid liquid-glass motion active"}
+                        </p>
+                      </div>
+                    </div>
+
+                    <PeakToggle
+                      checked={prefs.reducedMotion}
+                      onChange={() => updatePref("reducedMotion", !prefs.reducedMotion)}
+                      label="Toggle reduced motion"
+                    />
+                  </div>
                 </div>
               </div>
 
-              <div className="pt-2.5 border-t border-white/[0.06] flex items-center justify-between text-xs text-zinc-300">
-                <span>View Marks & 9-Pointer Radar</span>
-                <ChevronRight size={15} className="text-zinc-400" />
+              {/* APP BEHAVIOUR SECTION */}
+              <div className="soothe-enter space-y-2">
+                <p className="text-xs font-medium text-theme-sub px-1">App Behaviour</p>
+
+                <div className="glass-card rounded-[24px] divide-y divide-[var(--divider)] overflow-hidden">
+                  {/* Show 9-Pointer Radar Hints on Home */}
+                  <div className="px-4 py-4 flex items-center justify-between gap-3">
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div className="w-9 h-9 rounded-full glass-input flex items-center justify-center shrink-0 text-theme">
+                        <Eye size={16} />
+                      </div>
+                      <div className="min-w-0">
+                        <span className="text-sm font-semibold text-theme block">
+                          Home 9-Pointer Hints
+                        </span>
+                        <p className="text-[11px] text-theme-sub mt-0.5">
+                          Show needed ESE marks right on Home cards
+                        </p>
+                      </div>
+                    </div>
+
+                    <PeakToggle
+                      checked={prefs.showHomeTargets}
+                      onChange={() =>
+                        updatePref("showHomeTargets", !prefs.showHomeTargets)
+                      }
+                      label="Toggle 9-pointer hints on Home"
+                    />
+                  </div>
+
+                  {/* Haptic Feedback */}
+                  <div className="px-4 py-4 flex items-center justify-between gap-3">
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div className="w-9 h-9 rounded-full glass-input flex items-center justify-center shrink-0 text-theme">
+                        <Smartphone size={16} />
+                      </div>
+                      <div className="min-w-0">
+                        <span className="text-sm font-semibold text-theme block">
+                          Touch Haptics
+                        </span>
+                        <p className="text-[11px] text-theme-sub mt-0.5">
+                          Subtle tap vibration on supported phones
+                        </p>
+                      </div>
+                    </div>
+
+                    <PeakToggle
+                      checked={prefs.haptics}
+                      onChange={() => updatePref("haptics", !prefs.haptics)}
+                      label="Toggle touch haptics"
+                    />
+                  </div>
+
+                  {/* Default Landing Tab */}
+                  <div className="px-4 py-4 space-y-2.5">
+                    <div className="flex items-center gap-3">
+                      <div className="w-9 h-9 rounded-full glass-input flex items-center justify-center shrink-0 text-theme">
+                        <Compass size={16} />
+                      </div>
+                      <div>
+                        <span className="text-sm font-semibold text-theme block">
+                          Start Screen
+                        </span>
+                        <p className="text-[11px] text-theme-sub mt-0.5">
+                          Tab shown when PEAK opens
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-3 gap-1.5 pt-0.5">
+                      {[
+                        { id: "home", label: "Home" },
+                        { id: "marks", label: "Marks" },
+                        { id: "attendance", label: "Attendance" },
+                      ].map((opt) => (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() => updatePref("defaultTab", opt.id)}
+                          className={`py-2 rounded-xl text-xs font-semibold cursor-pointer transition-all ${
+                            prefs.defaultTab === opt.id
+                              ? "btn-primary"
+                              : "glass-input text-theme-sub"
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              {/* ACCOUNT & DATA SECTION */}
+              <div className="soothe-enter space-y-2">
+                <p className="text-xs font-medium text-theme-sub px-1">
+                  Account & Data
+                </p>
+
+                <div className="glass-card rounded-[24px] divide-y divide-[var(--divider)] overflow-hidden">
+                  <button
+                    onClick={openAccountDetails}
+                    className="w-full px-4 py-4 flex items-center justify-between gap-3 glass-card-interactive transition cursor-pointer"
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div className="w-9 h-9 rounded-full glass-input flex items-center justify-center shrink-0 text-theme">
+                        <UserCog size={16} />
+                      </div>
+                      <div className="text-left min-w-0">
+                        <span className="text-sm font-semibold text-theme block">
+                          Account Details
+                        </span>
+                        <span className="text-[11px] text-theme-sub">
+                          Edit profile, semester, MDM or delete account
+                        </span>
+                      </div>
+                    </div>
+                    <ChevronRight size={16} className="text-theme-muted shrink-0" />
+                  </button>
+
+                  <button
+                    onClick={handleExportBackup}
+                    className="w-full px-4 py-4 flex items-center justify-between gap-3 glass-card-interactive transition cursor-pointer"
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div className="w-9 h-9 rounded-full glass-input flex items-center justify-center shrink-0 text-theme">
+                        <Download size={16} />
+                      </div>
+                      <div className="text-left min-w-0">
+                        <span className="text-sm font-semibold text-theme block">
+                          Export User Data
+                        </span>
+                        <span className="text-[11px] text-theme-sub">
+                          {exportToast || "Download marks & attendance as JSON"}
+                        </span>
+                      </div>
+                    </div>
+                    <ChevronRight size={16} className="text-theme-muted shrink-0" />
+                  </button>
+
+                  <button
+                    onClick={openChangelog}
+                    className="w-full px-4 py-4 flex items-center justify-between gap-3 glass-card-interactive transition cursor-pointer"
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div className="w-9 h-9 rounded-full glass-input flex items-center justify-center shrink-0 text-theme">
+                        <Sparkles size={16} />
+                      </div>
+                      <div className="text-left min-w-0">
+                        <span className="text-sm font-semibold text-theme block">
+                          What's New in {APP_VERSION}
+                        </span>
+                        <span className="text-[11px] text-theme-sub">
+                          View release history & updates
+                        </span>
+                      </div>
+                    </div>
+                    <ChevronRight size={16} className="text-theme-muted shrink-0" />
+                  </button>
+                </div>
               </div>
             </div>
+          )}
 
-            <div className="soothe-enter space-y-2.5 pt-1">
-              <div className="flex items-center justify-between px-1">
-                <h2 className="font-display text-base font-semibold">Your Courses</h2>
-                <button
-                  onClick={() => setTab("marks")}
-                  className="text-xs text-zinc-400 hover:text-white flex items-center gap-0.5 cursor-pointer transition"
-                >
-                  See all <ChevronRight size={14} />
-                </button>
+          {/* =================================================
+              TAB 1: HOME
+              ================================================= */}
+          {!settingsOpen && tab === "home" && (
+            <div className="space-y-4">
+              <div
+                onClick={() => navigateToTab("marks")}
+                className="soothe-enter glass-card glass-card-interactive rounded-[26px] p-5 space-y-3 cursor-pointer active:scale-[0.99]"
+              >
+                <div className="flex items-center justify-between">
+                  <div className="flex items-baseline gap-1">
+                    <span className="font-display text-5xl font-bold tabular-nums tracking-tight text-theme">
+                      {sgpiStr ? sgpiStr.split(".")[0] : "--"}
+                    </span>
+                    {sgpiStr && (
+                      <span className="font-display text-2xl font-bold text-theme-sub">
+                        .{sgpiStr.split(".")[1]}
+                      </span>
+                    )}
+                  </div>
+
+                  <div className="text-right">
+                    <p className="text-xs text-theme-sub leading-tight">
+                      Current
+                      <br />
+                      SGPI
+                    </p>
+                    <p className="text-[11px] font-mono text-emerald-500 mt-1">
+                      Target {formatPointer(profile.targetPointer)}
+                    </p>
+                  </div>
+                </div>
+
+                <div className="pt-2.5 border-t border-theme flex items-center justify-between text-xs text-theme-sub">
+                  <span>View Marks & 9-Pointer Radar</span>
+                  <ChevronRight size={15} className="text-theme-muted" />
+                </div>
               </div>
 
-              <div className="space-y-2">
-                {subjects.map((sub) => {
+              <div className="soothe-enter space-y-2.5 pt-1">
+                <div className="flex items-center justify-between px-1">
+                  <h2 className="font-display text-base font-semibold text-theme">
+                    Your Courses
+                  </h2>
+                  <button
+                    onClick={() => navigateToTab("marks")}
+                    className="text-xs text-theme-sub hover:text-theme flex items-center gap-0.5 cursor-pointer transition"
+                  >
+                    See all <ChevronRight size={14} />
+                  </button>
+                </div>
+
+                <div className="space-y-2">
+                  {subjects.map((sub) => {
+                    const st = calcSubjectStats(sub);
+                    const hasInt =
+                      sub.isaDirect !== "" || sub.mse1 !== "" || sub.mse2 !== "";
+
+                    return (
+                      <button
+                        key={sub.code}
+                        onClick={() => openSubjectSheet(sub.code)}
+                        className="w-full text-left glass-card glass-card-interactive active:scale-[0.985] rounded-2xl px-4 py-3.5 flex items-center justify-between gap-3 cursor-pointer"
+                      >
+                        <div className="min-w-0">
+                          <p className="text-[11px] font-mono text-theme-sub">
+                            {sub.code} · {sub.credits} Cr
+                          </p>
+                          <p className="text-sm font-semibold text-theme truncate mt-0.5">
+                            {sub.name}
+                          </p>
+                        </div>
+
+                        <div className="text-right shrink-0">
+                          {st.grade !== "-" ? (
+                            <span
+                              className={`text-xs font-mono font-semibold px-2.5 py-1 rounded-full ${
+                                st.grade === "O"
+                                  ? "bg-emerald-500/15 text-emerald-500 border border-emerald-500/20"
+                                  : st.grade === "A"
+                                  ? "bg-sky-500/15 text-sky-500 border border-sky-500/20"
+                                  : "glass-input text-theme-sub"
+                              }`}
+                            >
+                              {st.grade} · {st.pct}%
+                            </span>
+                          ) : prefs.showHomeTargets &&
+                            hasInt &&
+                            st.needForA !== null ? (
+                            <span className="text-[11px] font-mono text-theme-sub">
+                              Need {st.needForA}/{sub.eseMax}
+                            </span>
+                          ) : (
+                            <ChevronRight size={16} className="text-theme-muted" />
+                          )}
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* =================================================
+              TAB 2: MARKS
+              ================================================= */}
+          {!settingsOpen && tab === "marks" && (
+            <div className="space-y-4">
+              <div className="soothe-enter glass-card rounded-full px-4 py-2.5 flex items-center gap-2.5">
+                <Search size={16} className="text-theme-sub shrink-0" />
+                <input
+                  type="text"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder="Search subjects or course code..."
+                  className="w-full bg-transparent text-xs text-theme placeholder:text-theme-muted outline-none"
+                />
+              </div>
+
+              <div className="soothe-enter flex gap-1.5 overflow-x-auto">
+                {["All", "Theory", "Labs", "Projects"].map((f) => (
+                  <button
+                    key={f}
+                    onClick={() => {
+                      vibrateTap();
+                      setFilter(f);
+                    }}
+                    className={`px-3.5 py-1.5 rounded-full text-xs font-semibold cursor-pointer transition-all duration-300 shrink-0 ${
+                      filter === f
+                        ? "btn-primary"
+                        : "glass-card text-theme-sub hover:text-theme"
+                    }`}
+                  >
+                    {f}
+                  </button>
+                ))}
+              </div>
+
+              <div className="soothe-enter space-y-2">
+                {filteredSubjects.map((sub) => {
                   const st = calcSubjectStats(sub);
                   const hasInt =
                     sub.isaDirect !== "" || sub.mse1 !== "" || sub.mse2 !== "";
@@ -708,141 +1501,53 @@ export default function App() {
                   return (
                     <button
                       key={sub.code}
-                      onClick={() => setActiveCode(sub.code)}
-                      className="w-full text-left glass-card hover:bg-white/[0.075] active:scale-[0.985] rounded-2xl px-4 py-3.5 transition-all duration-300 flex items-center justify-between gap-3 cursor-pointer"
+                      onClick={() => openSubjectSheet(sub.code)}
+                      className="w-full text-left glass-card glass-card-interactive active:scale-[0.985] rounded-2xl p-4 flex items-center justify-between gap-3 cursor-pointer"
                     >
                       <div className="min-w-0">
-                        <p className="text-[11px] font-mono text-zinc-400">
-                          {sub.code} · {sub.credits} Cr
+                        <p className="text-[11px] font-mono text-theme-sub">
+                          {sub.code} · {sub.credits} Cr · {sub.mode}
                         </p>
-                        <p className="text-sm font-semibold text-white truncate mt-0.5">
+                        <p className="text-sm font-semibold text-theme truncate mt-0.5">
                           {sub.name}
+                        </p>
+                        <p className="text-[11px] font-mono text-theme-sub mt-1">
+                          {hasInt
+                            ? `Int: ${st.internalTotal}/${sub.isaMax + sub.mseMax}${
+                                st.needForA !== null
+                                  ? ` · 9-Pt ESE: ${st.needForA}/${sub.eseMax}`
+                                  : ""
+                              }`
+                            : "Tap to add marks"}
                         </p>
                       </div>
 
-                      <div className="text-right shrink-0">
-                        {st.grade !== "-" ? (
-                          <span
-                            className={`text-xs font-mono font-semibold px-2.5 py-1 rounded-full ${
-                              st.grade === "O"
-                                ? "bg-emerald-400/15 text-emerald-300 border border-emerald-400/20"
-                                : st.grade === "A"
-                                ? "bg-sky-400/15 text-sky-300 border border-sky-400/20"
-                                : "bg-white/10 text-zinc-200"
-                            }`}
-                          >
-                            {st.grade} · {st.pct}%
-                          </span>
-                        ) : hasInt && st.needForA !== null ? (
-                          <span className="text-[11px] font-mono text-zinc-400">
-                            Need {st.needForA}/{sub.eseMax}
-                          </span>
-                        ) : (
-                          <ChevronRight size={16} className="text-zinc-500" />
-                        )}
+                      <div className="shrink-0">
+                        <span
+                          className={`text-xs font-mono font-semibold px-3 py-1.5 rounded-full ${
+                            st.grade === "O"
+                              ? "bg-emerald-500/15 text-emerald-500"
+                              : st.grade === "A"
+                              ? "bg-sky-500/15 text-sky-500"
+                              : st.grade === "-"
+                              ? "glass-input text-theme-sub"
+                              : "bg-amber-500/15 text-amber-500"
+                          }`}
+                        >
+                          {st.grade === "-" ? "Edit" : `${st.grade} · ${st.pct}%`}
+                        </span>
                       </div>
                     </button>
                   );
                 })}
               </div>
             </div>
-          </div>
-        )}
+          )}
 
-        {/* TAB 2: MARKS */}
-        {tab === "marks" && (
-          <div className="space-y-4">
-            <div className="soothe-enter">
-              <h1 className="font-display text-3xl font-bold tracking-tight">Marks</h1>
-            </div>
-
-            <div className="soothe-enter glass-card rounded-full px-4 py-2.5 flex items-center gap-2.5">
-              <Search size={16} className="text-zinc-400 shrink-0" />
-              <input
-                type="text"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search subjects or course code..."
-                className="w-full bg-transparent text-xs text-white placeholder:text-zinc-500 outline-none"
-              />
-            </div>
-
-            <div className="soothe-enter flex gap-1.5 overflow-x-auto">
-              {["All", "Theory", "Labs", "Projects"].map((f) => (
-                <button
-                  key={f}
-                  onClick={() => setFilter(f)}
-                  className={`px-3.5 py-1.5 rounded-full text-xs font-semibold cursor-pointer transition-all duration-300 shrink-0 ${
-                    filter === f
-                      ? "bg-white text-black shadow-[0_4px_14px_rgba(255,255,255,0.16)]"
-                      : "glass-card text-zinc-400 hover:text-white"
-                  }`}
-                >
-                  {f}
-                </button>
-              ))}
-            </div>
-
-            <div className="soothe-enter space-y-2">
-              {filteredSubjects.map((sub) => {
-                const st = calcSubjectStats(sub);
-                const hasInt =
-                  sub.isaDirect !== "" || sub.mse1 !== "" || sub.mse2 !== "";
-
-                return (
-                  <button
-                    key={sub.code}
-                    onClick={() => setActiveCode(sub.code)}
-                    className="w-full text-left glass-card hover:bg-white/[0.075] active:scale-[0.985] rounded-2xl p-4 transition-all duration-300 flex items-center justify-between gap-3 cursor-pointer"
-                  >
-                    <div className="min-w-0">
-                      <p className="text-[11px] font-mono text-zinc-400">
-                        {sub.code} · {sub.credits} Cr · {sub.mode}
-                      </p>
-                      <p className="text-sm font-semibold text-white truncate mt-0.5">
-                        {sub.name}
-                      </p>
-                      <p className="text-[11px] font-mono text-zinc-400 mt-1">
-                        {hasInt
-                          ? `Int: ${st.internalTotal}/${sub.isaMax + sub.mseMax}${
-                              st.needForA !== null
-                                ? ` · 9-Pt ESE: ${st.needForA}/${sub.eseMax}`
-                                : ""
-                            }`
-                          : "Tap to add marks"}
-                      </p>
-                    </div>
-
-                    <div className="shrink-0">
-                      <span
-                        className={`text-xs font-mono font-semibold px-3 py-1.5 rounded-full ${
-                          st.grade === "O"
-                            ? "bg-emerald-400/15 text-emerald-300"
-                            : st.grade === "A"
-                            ? "bg-sky-400/15 text-sky-300"
-                            : st.grade === "-"
-                            ? "glass-input text-zinc-400"
-                            : "bg-amber-400/15 text-amber-300"
-                        }`}
-                      >
-                        {st.grade === "-" ? "Edit" : `${st.grade} · ${st.pct}%`}
-                      </span>
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-        )}
-
-        {/* TAB 3: ATTENDANCE */}
-        {tab === "attendance" && (
-          <div className="space-y-4">
-            <div className="soothe-enter">
-              <h1 className="font-display text-3xl font-bold tracking-tight">
-                Attendance
-              </h1>
-            </div>
+          {/* =================================================
+              TAB 3: ATTENDANCE
+              ================================================= */}
+          {!settingsOpen && tab === "attendance" && (
             <div className="soothe-enter">
               <AttendanceTab
                 uid={user.uid}
@@ -851,301 +1556,321 @@ export default function App() {
                 onProfilePatch={(patch) => setProfile((prev) => ({ ...prev, ...patch }))}
               />
             </div>
-          </div>
-        )}
+          )}
 
-        {/* TAB 4: PROFILE (LIVE ID CARD + VERTICAL BROADCAST + CREATOR SECTION) */}
-        {tab === "profile" && (
-          <div className="space-y-4">
-            <div className="soothe-enter pt-1 flex items-center justify-between">
-              <div>
-                <h1 className="font-display text-2xl font-bold tracking-tight">
-                  Hello again, {firstName}
-                </h1>
-                <p className="text-[11px] text-zinc-500 mt-0.5">
-                  Your live academic pass & account
-                </p>
-              </div>
-              <div className="glass-input rounded-full px-2.5 py-1 flex items-center gap-1.5">
-                <span className="relative flex h-2 w-2">
-                  <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
-                  <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-400" />
-                </span>
-                <span className="text-[10px] font-mono text-zinc-300 tracking-wider">
-                  SYNCED
-                </span>
-              </div>
-            </div>
+          {/* =================================================
+              TAB 4: PROFILE (LIVE ID CARD + SETTINGS + CREATOR)
+              ================================================= */}
+          {!settingsOpen && tab === "profile" && (
+            <div className="space-y-4">
+              {/* 3D 180-Degree Flip Card with Live Sheen & Vertical Broadcast Strip */}
+              <div
+                onClick={() => {
+                  vibrateTap();
+                  setIdFlipped((f) => !f);
+                }}
+                className="soothe-enter flip-scene cursor-pointer select-none"
+              >
+                <div className={`flip-card ${idFlipped ? "is-flipped" : ""}`}>
+                  {/* FRONT FACE */}
+                  <div className="flip-face id-card-live relative rounded-[26px] overflow-hidden flex min-h-[196px]">
+                    <div className="card-orb-1 pointer-events-none absolute -top-12 -left-10 w-36 h-36 rounded-full bg-white/[0.06] blur-2xl" />
+                    <div className="card-orb-2 pointer-events-none absolute -bottom-14 right-10 w-36 h-36 rounded-full bg-sky-400/[0.08] blur-2xl" />
+                    <div className="card-sheen" />
 
-            {/* 3D 180-Degree Flip Card with Live Sheen, Drifting Orbs & Vertical Broadcast Strip */}
-            <div
-              onClick={() => setIdFlipped((f) => !f)}
-              className="soothe-enter flip-scene cursor-pointer select-none"
-            >
-              <div className={`flip-card ${idFlipped ? "is-flipped" : ""}`}>
-                {/* FRONT FACE */}
-                <div className="flip-face id-card-live relative rounded-[26px] overflow-hidden flex min-h-[196px]">
-                  {/* Drifting Soft Ambient Glows */}
-                  <div className="card-orb-1 pointer-events-none absolute -top-12 -left-10 w-36 h-36 rounded-full bg-white/[0.06] blur-2xl" />
-                  <div className="card-orb-2 pointer-events-none absolute -bottom-14 right-10 w-36 h-36 rounded-full bg-sky-300/[0.07] blur-2xl" />
-                  {/* Periodic Liquid-Glass Shimmer */}
-                  <div className="card-sheen" />
+                    <div className="relative z-10 flex-1 p-5 flex flex-col justify-between min-w-0">
+                      <div className="flex items-center justify-between gap-2 text-[10px] font-mono text-theme-sub">
+                        <span className="flex items-center gap-2 truncate">
+                          <span className="inline-block w-1.5 h-1.5 rounded-full bg-emerald-500 shadow-[0_0_8px_rgba(16,185,129,0.8)]" />
+                          USR#{shortUid}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            openAccountDetails();
+                          }}
+                          className="p-1.5 -mr-1 rounded-full text-theme-sub hover:text-theme glass-card-interactive transition cursor-pointer"
+                          title="Account Details"
+                        >
+                          <Pencil size={12} />
+                        </button>
+                      </div>
 
-                  <div className="relative z-10 flex-1 p-5 flex flex-col justify-between min-w-0">
-                    <div className="flex items-center justify-between gap-2 text-[10px] font-mono text-zinc-400">
-                      <span className="flex items-center gap-2 truncate">
-                        <span className="inline-block w-1.5 h-1.5 rounded-full bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.85)]" />
-                        USR#{shortUid}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          openAccountDetails();
-                        }}
-                        className="p-1.5 -mr-1 rounded-full text-zinc-400 hover:text-white hover:bg-white/10 transition cursor-pointer"
-                        title="Account Details"
-                      >
-                        <Pencil size={12} />
-                      </button>
+                      <div className="flex items-center gap-4 my-3">
+                        <div className="relative shrink-0">
+                          <div className="w-16 h-16 rounded-full glass-input overflow-hidden flex items-center justify-center text-xl font-bold">
+                            {profile.photoURL ? (
+                              <img
+                                src={profile.photoURL}
+                                alt=""
+                                className="w-full h-full object-cover"
+                              />
+                            ) : (
+                              firstName[0]
+                            )}
+                          </div>
+                          <span
+                            className="absolute bottom-0.5 right-0.5 w-3.5 h-3.5 rounded-full flex items-center justify-center"
+                            style={{ backgroundColor: "var(--bg-app)" }}
+                          >
+                            <span className="w-2 h-2 rounded-full bg-emerald-500" />
+                          </span>
+                        </div>
+
+                        <div className="min-w-0">
+                          <p className="text-[10px] font-mono uppercase tracking-[0.18em] text-theme-sub">
+                            STUDENT PASS
+                          </p>
+                          <h2 className="font-display text-xl font-bold text-theme truncate mt-0.5">
+                            {profile.name}
+                          </h2>
+                          <div className="flex flex-wrap items-center gap-1.5 mt-1.5">
+                            <span className="text-[10px] font-mono px-2 py-0.5 rounded-full glass-input text-theme">
+                              {profile.rollNo}
+                            </span>
+                            <span className="text-[10px] font-mono px-2 py-0.5 rounded-full glass-input text-theme-sub">
+                              {profile.branch} · S{profile.currentSem}
+                            </span>
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center justify-between text-[10px] font-mono text-theme-muted">
+                        <span>TARGET {formatPointer(profile.targetPointer)} SGPI</span>
+                        <span className="text-theme-sub">Tap to flip ↻</span>
+                      </div>
                     </div>
 
-                    <div className="flex items-center gap-4 my-3">
-                      <div className="relative shrink-0">
-                        <div className="w-16 h-16 rounded-full bg-white/10 overflow-hidden ring-2 ring-white/15 flex items-center justify-center text-xl font-bold shadow-[0_0_24px_rgba(255,255,255,0.08)]">
-                          {profile.photoURL ? (
-                            <img
-                              src={profile.photoURL}
-                              alt=""
-                              className="w-full h-full object-cover"
-                            />
-                          ) : (
-                            firstName[0]
-                          )}
+                    {/* Right Vertical Live Broadcast Strip */}
+                    <div
+                      className="relative z-10 w-9 shrink-0 border-l border-dashed border-theme overflow-hidden"
+                      style={{ background: "var(--id-strip-bg)" }}
+                    >
+                      <div className="absolute inset-0 flex justify-center overflow-hidden">
+                        <div className="vertical-ticker-track">
+                          {[0, 1].map((dup) => (
+                            <div key={dup} className="flex flex-col items-center">
+                              {[0, 1, 2, 3].map((idx) => (
+                                <span
+                                  key={`${dup}-${idx}`}
+                                  className="vertical-card-text text-[10px] font-mono tracking-[0.2em] text-theme-sub whitespace-nowrap py-3"
+                                >
+                                  {tickerLabel} <span className="opacity-40">•</span>
+                                </span>
+                              ))}
+                            </div>
+                          ))}
                         </div>
-                        <span className="absolute bottom-0.5 right-0.5 w-3.5 h-3.5 rounded-full bg-[#09090d] flex items-center justify-center">
-                          <span className="w-2 h-2 rounded-full bg-emerald-400" />
+                      </div>
+                      <div
+                        className="pointer-events-none absolute top-0 inset-x-0 h-5"
+                        style={{
+                          background:
+                            "linear-gradient(to bottom, var(--id-strip-fade), transparent)",
+                        }}
+                      />
+                      <div
+                        className="pointer-events-none absolute bottom-0 inset-x-0 h-5"
+                        style={{
+                          background:
+                            "linear-gradient(to top, var(--id-strip-fade), transparent)",
+                        }}
+                      />
+                    </div>
+                  </div>
+
+                  {/* BACK FACE (Live Scanning Barcode Pass) */}
+                  <div className="flip-face flip-back absolute inset-0 id-card-live rounded-[26px] overflow-hidden flex">
+                    <div className="card-orb-2 pointer-events-none absolute -top-10 -right-10 w-36 h-36 rounded-full bg-emerald-400/[0.08] blur-2xl" />
+
+                    <div className="relative z-10 flex-1 p-5 flex flex-col justify-between items-center text-center">
+                      <div className="w-full flex items-center justify-between text-[10px] font-mono text-theme-sub">
+                        <span>PEAK PASS</span>
+                        <span className="flex items-center gap-1.5 text-emerald-500">
+                          <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                          VERIFIED
                         </span>
                       </div>
 
-                      <div className="min-w-0">
-                        <p className="text-[10px] font-mono uppercase tracking-[0.18em] text-zinc-400">
-                          STUDENT PASS
-                        </p>
-                        <h2 className="font-display text-xl font-bold text-white truncate mt-0.5">
-                          {profile.name}
-                        </h2>
-                        <div className="flex flex-wrap items-center gap-1.5 mt-1.5">
-                          <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-white/[0.06] text-zinc-200 border border-white/[0.06]">
-                            {profile.rollNo}
-                          </span>
-                          <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-white/[0.06] text-zinc-300 border border-white/[0.06]">
-                            {profile.branch} · S{profile.currentSem}
-                          </span>
-                        </div>
-                      </div>
-                    </div>
+                      <div
+                        className="relative px-4 py-3.5 rounded-2xl border border-theme w-full flex flex-col items-center overflow-hidden"
+                        style={{ background: "var(--barcode-box-bg)" }}
+                      >
+                        <div className="barcode-scan-line top-2.5" />
 
-                    <div className="flex items-center justify-between text-[10px] font-mono text-zinc-500">
-                      <span>TARGET {formatPointer(profile.targetPointer)} SGPI</span>
-                      <span className="text-zinc-400">Tap to flip ↻</span>
-                    </div>
-                  </div>
-
-                  {/* Right Vertical Live Broadcast Strip (Seamless Loop — Single "{Name}'s CARD") */}
-                  <div className="relative z-10 w-9 shrink-0 border-l border-dashed border-white/[0.1] bg-black/25 overflow-hidden">
-                    <div className="absolute inset-0 flex justify-center overflow-hidden">
-                      <div className="vertical-ticker-track">
-                        {[0, 1].map((dup) => (
-                          <div key={dup} className="flex flex-col items-center">
-                            {[0, 1, 2, 3].map((idx) => (
+                        <div className="flex items-center gap-[3px] h-11">
+                          {[3, 1, 2, 4, 1, 2, 3, 1, 4, 2, 1, 3, 2, 1, 4, 2, 3, 1, 2].map(
+                            (w, idx) => (
                               <span
-                                key={`${dup}-${idx}`}
-                                className="vertical-card-text text-[10px] font-mono tracking-[0.2em] text-zinc-300/80 whitespace-nowrap py-3"
-                              >
-                                {tickerLabel} <span className="text-zinc-600">•</span>
-                              </span>
-                            ))}
-                          </div>
-                        ))}
+                                key={idx}
+                                className="h-full rounded-[1px]"
+                                style={{
+                                  width: `${w}px`,
+                                  backgroundColor: "var(--barcode-bar)",
+                                }}
+                              />
+                            )
+                          )}
+                        </div>
+                        <span className="text-[10px] font-mono tracking-[0.22em] text-theme-sub mt-2">
+                          {profile.rollNo || "VIT-PEAK"}
+                        </span>
                       </div>
-                    </div>
-                    {/* Subtle Top & Bottom Fade Masks inside Strip */}
-                    <div className="pointer-events-none absolute top-0 inset-x-0 h-5 bg-gradient-to-b from-[#0d0d12] to-transparent" />
-                    <div className="pointer-events-none absolute bottom-0 inset-x-0 h-5 bg-gradient-to-t from-[#0d0d12] to-transparent" />
-                  </div>
-                </div>
 
-                {/* BACK FACE (Live Scanning Barcode Pass) */}
-                <div className="flip-face flip-back absolute inset-0 id-card-live rounded-[26px] overflow-hidden flex">
-                  <div className="card-orb-2 pointer-events-none absolute -top-10 -right-10 w-36 h-36 rounded-full bg-emerald-400/[0.06] blur-2xl" />
-
-                  <div className="relative z-10 flex-1 p-5 flex flex-col justify-between items-center text-center">
-                    <div className="w-full flex items-center justify-between text-[10px] font-mono text-zinc-400">
-                      <span>PEAK PASS</span>
-                      <span className="flex items-center gap-1.5 text-emerald-400">
-                        <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
-                        VERIFIED
-                      </span>
-                    </div>
-
-                    <div className="relative px-4 py-3.5 rounded-2xl bg-black/45 border border-white/[0.07] w-full flex flex-col items-center overflow-hidden">
-                      {/* Animated Live Laser Scan Line */}
-                      <div className="barcode-scan-line top-2.5" />
-
-                      <div className="flex items-center gap-[3px] h-11">
-                        {[3, 1, 2, 4, 1, 2, 3, 1, 4, 2, 1, 3, 2, 1, 4, 2, 3, 1, 2].map(
-                          (w, idx) => (
-                            <span
-                              key={idx}
-                              className="bg-white/95 h-full rounded-[1px]"
-                              style={{ width: `${w}px` }}
-                            />
-                          )
-                        )}
+                      <div className="w-full flex items-center justify-between text-[10px] font-mono text-theme-sub">
+                        <span>TARGET {formatPointer(profile.targetPointer)}</span>
+                        <span>{profile.mdm || "NO MDM"}</span>
                       </div>
-                      <span className="text-[10px] font-mono tracking-[0.22em] text-zinc-300 mt-2">
-                        {profile.rollNo || "VIT-PEAK"}
-                      </span>
-                    </div>
-
-                    <div className="w-full flex items-center justify-between text-[10px] font-mono text-zinc-400">
-                      <span>TARGET {formatPointer(profile.targetPointer)}</span>
-                      <span>{profile.mdm || "NO MDM"}</span>
                     </div>
                   </div>
                 </div>
               </div>
-            </div>
 
-            {/* Account & Preferences */}
-            <div className="soothe-enter space-y-2 pt-1">
-              <p className="text-xs text-zinc-400 px-1">Account & Preferences</p>
+              {/* Settings & Account Section (Mochy Style — Redundant Flip Button Removed) */}
+              <div className="soothe-enter space-y-2 pt-1">
+                <p className="text-xs text-theme-sub px-1">Settings & Account</p>
 
-              <button
-                onClick={openAccountDetails}
-                className="w-full glass-card hover:bg-white/[0.075] active:scale-[0.99] rounded-2xl px-4 py-4 flex items-center justify-between transition-all duration-300 cursor-pointer"
-              >
-                <div className="flex items-center gap-3">
-                  <UserCog size={18} className="text-zinc-200" />
-                  <div className="text-left">
-                    <span className="text-sm font-semibold block">Account Details</span>
-                    <span className="text-[11px] text-zinc-400">
-                      Edit info, branch, MDM or delete account
+                <button
+                  onClick={openSettings}
+                  className="w-full glass-card glass-card-interactive active:scale-[0.99] rounded-2xl px-4 py-4 flex items-center justify-between cursor-pointer"
+                >
+                  <div className="flex items-center gap-3">
+                    <Settings size={18} className="text-theme" />
+                    <div className="text-left">
+                      <span className="text-sm font-semibold text-theme block">
+                        Open Settings
+                      </span>
+                      <span className="text-[11px] text-theme-sub">
+                        {isDark ? "Dark mode" : "Light mode"} · Preferences & backup
+                      </span>
+                    </div>
+                  </div>
+                  <ChevronRight size={16} className="text-theme-muted" />
+                </button>
+
+                <button
+                  onClick={openAccountDetails}
+                  className="w-full glass-card glass-card-interactive active:scale-[0.99] rounded-2xl px-4 py-4 flex items-center justify-between cursor-pointer"
+                >
+                  <div className="flex items-center gap-3">
+                    <UserCog size={18} className="text-theme" />
+                    <div className="text-left">
+                      <span className="text-sm font-semibold text-theme block">
+                        Account Details
+                      </span>
+                      <span className="text-[11px] text-theme-sub">
+                        Edit info, branch, MDM or delete account
+                      </span>
+                    </div>
+                  </div>
+                  <ChevronRight size={16} className="text-theme-muted" />
+                </button>
+
+                <div className="w-full glass-card rounded-2xl px-4 py-4 flex items-center justify-between opacity-65">
+                  <div className="flex items-center gap-3">
+                    <Shield size={18} className="text-theme-sub" />
+                    <span className="text-sm font-semibold text-theme">
+                      Admin Console
                     </span>
                   </div>
-                </div>
-                <ChevronRight size={16} className="text-zinc-400" />
-              </button>
-
-              <button
-                onClick={() => setIdFlipped((f) => !f)}
-                className="w-full glass-card hover:bg-white/[0.075] active:scale-[0.99] rounded-2xl px-4 py-4 flex items-center justify-between transition-all duration-300 cursor-pointer"
-              >
-                <div className="flex items-center gap-3">
-                  <QrCode size={18} className="text-zinc-200" />
-                  <span className="text-sm font-semibold">Flip Student ID Card</span>
-                </div>
-                <ChevronRight size={16} className="text-zinc-400" />
-              </button>
-
-              <div className="w-full glass-card rounded-2xl px-4 py-4 flex items-center justify-between opacity-65">
-                <div className="flex items-center gap-3">
-                  <Shield size={18} className="text-zinc-400" />
-                  <span className="text-sm font-semibold">Admin Console</span>
-                </div>
-                <span className="text-[10px] font-mono px-2.5 py-0.5 rounded-full bg-white/10 text-zinc-300">
-                  NEXT
-                </span>
-              </div>
-
-              <button
-                onClick={() => signOut(auth)}
-                className="w-full glass-card hover:bg-rose-500/15 active:scale-[0.99] rounded-2xl px-4 py-4 flex items-center justify-between transition-all duration-300 cursor-pointer text-rose-400"
-              >
-                <div className="flex items-center gap-3">
-                  <LogOut size={18} />
-                  <span className="text-sm font-semibold">Sign Out</span>
-                </div>
-              </button>
-            </div>
-
-            {/* Creator / About Section */}
-            <div className="soothe-enter space-y-2 pt-1">
-              <p className="text-xs text-zinc-400 px-1">About the Creator</p>
-
-              <div className="relative overflow-hidden glass-card rounded-[24px] p-4 space-y-3.5">
-                <div className="card-orb-1 pointer-events-none absolute -top-10 -right-10 w-28 h-28 rounded-full bg-white/[0.05] blur-2xl" />
-
-                <div className="relative z-10 flex items-center justify-between gap-3">
-                  <div>
-                    <p className="text-[10px] font-mono uppercase tracking-[0.18em] text-zinc-400">
-                      CRAFTED BY
-                    </p>
-                    <h3 className="font-display text-base font-bold text-white mt-0.5">
-                      Rachit
-                    </h3>
-                    <p className="text-[11px] text-zinc-400 mt-0.5">
-                      Open-source academic tracker built for students.
-                    </p>
-                  </div>
-                  <span className="text-[10px] font-mono px-2.5 py-1 rounded-full glass-input text-zinc-300 shrink-0">
-                    @NotRachittt
+                  <span className="text-[10px] font-mono px-2.5 py-0.5 rounded-full glass-input text-theme-sub">
+                    NEXT
                   </span>
                 </div>
 
-                <div className="relative z-10 grid grid-cols-2 gap-2">
-                  <a
-                    href={CREATOR_GITHUB_URL}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="glass-input hover:bg-white/[0.08] active:scale-[0.98] rounded-2xl px-3.5 py-3 flex items-center justify-between gap-2 transition-all duration-200"
-                  >
-                    <div className="flex items-center gap-2 min-w-0">
-                      <GithubIcon />
-                      <div className="min-w-0">
-                        <span className="text-xs font-semibold text-white block truncate">
-                          GitHub Repo
-                        </span>
-                        <span className="text-[10px] font-mono text-zinc-400 block truncate">
-                          Source code
-                        </span>
-                      </div>
-                    </div>
-                    <ArrowUpRight size={14} className="text-zinc-400 shrink-0" />
-                  </a>
+                <button
+                  onClick={() => signOut(auth)}
+                  className="w-full glass-card hover:bg-rose-500/15 active:scale-[0.99] rounded-2xl px-4 py-4 flex items-center justify-between cursor-pointer text-rose-500"
+                >
+                  <div className="flex items-center gap-3">
+                    <LogOut size={18} />
+                    <span className="text-sm font-semibold">Sign Out</span>
+                  </div>
+                </button>
+              </div>
 
-                  <a
-                    href={CREATOR_INSTAGRAM_URL}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="glass-input hover:bg-white/[0.08] active:scale-[0.98] rounded-2xl px-3.5 py-3 flex items-center justify-between gap-2 transition-all duration-200"
-                  >
-                    <div className="flex items-center gap-2 min-w-0">
-                      <InstagramIcon />
-                      <div className="min-w-0">
-                        <span className="text-xs font-semibold text-white block truncate">
-                          Instagram
-                        </span>
-                        <span className="text-[10px] font-mono text-zinc-400 block truncate">
-                          @not.rachittt
-                        </span>
-                      </div>
+              {/* About the Creator */}
+              <div className="soothe-enter space-y-2 pt-1">
+                <p className="text-xs text-theme-sub px-1">About the Creator</p>
+
+                <div className="relative overflow-hidden glass-card rounded-[24px] p-4 space-y-3.5">
+                  <div className="card-orb-1 pointer-events-none absolute -top-10 -right-10 w-28 h-28 rounded-full bg-white/[0.06] blur-2xl" />
+
+                  <div className="relative z-10 flex items-center justify-between gap-3">
+                    <div>
+                      <p className="text-[10px] font-mono uppercase tracking-[0.18em] text-theme-sub">
+                        CRAFTED BY
+                      </p>
+                      <h3 className="font-display text-base font-bold text-theme mt-0.5">
+                        Rachit
+                      </h3>
+                      <p className="text-[11px] text-theme-sub mt-0.5">
+                        Open-source academic tracker built for students.
+                      </p>
                     </div>
-                    <ArrowUpRight size={14} className="text-zinc-400 shrink-0" />
-                  </a>
+                    <span className="text-[10px] font-mono px-2.5 py-1 rounded-full glass-input text-theme-sub shrink-0">
+                      @NotRachittt
+                    </span>
+                  </div>
+
+                  <div className="relative z-10 grid grid-cols-2 gap-2">
+                    <a
+                      href={CREATOR_GITHUB_URL}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="glass-input hover:opacity-90 active:scale-[0.98] rounded-2xl px-3.5 py-3 flex items-center justify-between gap-2 transition-all duration-200 text-theme"
+                    >
+                      <div className="flex items-center gap-2 min-w-0">
+                        <GithubIcon />
+                        <div className="min-w-0">
+                          <span className="text-xs font-semibold block truncate">
+                            GitHub Repo
+                          </span>
+                          <span className="text-[10px] font-mono text-theme-sub block truncate">
+                            Source code
+                          </span>
+                        </div>
+                      </div>
+                      <ArrowUpRight size={14} className="text-theme-muted shrink-0" />
+                    </a>
+
+                    <a
+                      href={CREATOR_INSTAGRAM_URL}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="glass-input hover:opacity-90 active:scale-[0.98] rounded-2xl px-3.5 py-3 flex items-center justify-between gap-2 transition-all duration-200 text-theme"
+                    >
+                      <div className="flex items-center gap-2 min-w-0">
+                        <InstagramIcon />
+                        <div className="min-w-0">
+                          <span className="text-xs font-semibold block truncate">
+                            Instagram
+                          </span>
+                          <span className="text-[10px] font-mono text-theme-sub block truncate">
+                            @not.rachittt
+                          </span>
+                        </div>
+                      </div>
+                      <ArrowUpRight size={14} className="text-theme-muted shrink-0" />
+                    </a>
+                  </div>
+                </div>
+
+                {/* Clean Version Badge (Tap to view Changelog) */}
+                <div className="pt-3 text-center">
+                  <button
+                    type="button"
+                    onClick={openChangelog}
+                    className="inline-block text-[11px] font-mono text-theme-muted hover:text-theme px-3.5 py-1 rounded-full glass-input cursor-pointer transition"
+                  >
+                    PEAK {APP_VERSION}
+                  </button>
                 </div>
               </div>
-
-              {/* Clean Version Badge (No build subtitle) */}
-              <div className="pt-3 text-center">
-                <span className="inline-block text-[11px] font-mono text-zinc-500 px-3.5 py-1 rounded-full glass-input">
-                  PEAK {APP_VERSION}
-                </span>
-              </div>
             </div>
-          </div>
-        )}
+          )}
+        </div>
       </main>
 
       {/* Floating Frosted Liquid Glass Capsule Bottom Nav */}
@@ -1164,10 +1889,10 @@ export default function App() {
               return (
                 <button
                   key={item.id}
-                  onClick={() => setTab(item.id)}
+                  onClick={() => navigateToTab(item.id)}
                   aria-label={item.label}
                   className={`relative z-10 h-12 rounded-full flex items-center justify-center transition-colors duration-300 cursor-pointer ${
-                    active ? "text-white" : "text-zinc-400 hover:text-zinc-200"
+                    active ? "text-theme" : "text-theme-muted hover:text-theme-sub"
                   }`}
                 >
                   <Icon
@@ -1190,7 +1915,8 @@ export default function App() {
           <div
             ref={accountBackdropRef}
             onClick={closeAccountSheet}
-            className="fixed inset-0 bg-black/65 backdrop-blur-md"
+            className="fixed inset-0 backdrop-blur-md"
+            style={{ background: "var(--backdrop-scrim)" }}
           />
 
           <div
@@ -1198,41 +1924,43 @@ export default function App() {
             className="glass-sheet relative z-10 w-full max-w-md max-h-[88vh] overflow-y-auto rounded-t-[32px] p-6 pb-8 space-y-6"
           >
             <div className="flex justify-center">
-              <div className="w-11 h-1 rounded-full bg-white/15" />
+              <div className="w-11 h-1 rounded-full bg-current opacity-20" />
             </div>
 
             <div className="text-center">
-              <h3 className="font-display text-xl font-bold">Account Details</h3>
-              <p className="text-[11px] font-mono text-zinc-400 mt-0.5">
+              <h3 className="font-display text-xl font-bold text-theme">
+                Account Details
+              </h3>
+              <p className="text-[11px] font-mono text-theme-sub mt-0.5">
                 {profile.email}
               </p>
             </div>
 
             <form onSubmit={handleUpdateProfile} className="space-y-5">
               <div className="space-y-1.5">
-                <label className="text-xs text-zinc-400">Name</label>
+                <label className="text-xs text-theme-sub">Name</label>
                 <input
                   required
                   type="text"
                   value={editForm.name}
                   onChange={(e) => setEditForm({ ...editForm, name: e.target.value })}
-                  className="w-full glass-input rounded-2xl px-4 py-3 text-sm text-white outline-none"
+                  className="w-full glass-input rounded-2xl px-4 py-3 text-sm text-theme outline-none"
                 />
               </div>
 
               <div className="space-y-1.5">
-                <label className="text-xs text-zinc-400">Roll Number</label>
+                <label className="text-xs text-theme-sub">Roll Number</label>
                 <input
                   required
                   type="text"
                   value={editForm.rollNo}
                   onChange={(e) => setEditForm({ ...editForm, rollNo: e.target.value })}
-                  className="w-full glass-input rounded-2xl px-4 py-3 text-sm text-white outline-none"
+                  className="w-full glass-input rounded-2xl px-4 py-3 text-sm text-theme outline-none"
                 />
               </div>
 
               <div className="space-y-2">
-                <label className="text-xs text-zinc-400">Branch</label>
+                <label className="text-xs text-theme-sub">Branch</label>
                 <div className="grid grid-cols-5 gap-1.5">
                   {BRANCH_LIST.map((b) => (
                     <button
@@ -1241,8 +1969,8 @@ export default function App() {
                       onClick={() => setEditForm({ ...editForm, branch: b })}
                       className={`py-2.5 rounded-xl text-xs font-mono font-semibold cursor-pointer transition-all ${
                         editForm.branch === b
-                          ? "bg-white text-black"
-                          : "glass-input text-zinc-400"
+                          ? "btn-primary"
+                          : "glass-input text-theme-sub"
                       }`}
                     >
                       {b}
@@ -1252,7 +1980,7 @@ export default function App() {
               </div>
 
               <div className="space-y-2">
-                <label className="text-xs text-zinc-400">Semester</label>
+                <label className="text-xs text-theme-sub">Semester</label>
                 <div className="grid grid-cols-8 gap-1.5">
                   {SEM_LIST.map((s) => (
                     <button
@@ -1261,8 +1989,8 @@ export default function App() {
                       onClick={() => setEditForm({ ...editForm, currentSem: s })}
                       className={`py-2.5 rounded-xl text-xs font-mono font-semibold cursor-pointer transition-all ${
                         editForm.currentSem === s
-                          ? "bg-white text-black"
-                          : "glass-input text-zinc-400"
+                          ? "btn-primary"
+                          : "glass-input text-theme-sub"
                       }`}
                     >
                       {s}
@@ -1273,8 +2001,8 @@ export default function App() {
 
               <div className="space-y-2">
                 <div className="flex items-center justify-between text-xs">
-                  <span className="text-zinc-400">Target Pointer</span>
-                  <span className="font-mono text-emerald-400">
+                  <span className="text-theme-sub">Target Pointer</span>
+                  <span className="font-mono text-emerald-500">
                     {formatPointer(editForm.targetPointer)} SGPI
                   </span>
                 </div>
@@ -1292,9 +2020,7 @@ export default function App() {
                           setEditCustomPointer("");
                         }}
                         className={`py-2.5 rounded-xl text-xs font-mono font-semibold cursor-pointer transition-all ${
-                          isSelected
-                            ? "bg-white text-black"
-                            : "glass-input text-zinc-400"
+                          isSelected ? "btn-primary" : "glass-input text-theme-sub"
                         }`}
                       >
                         {p}
@@ -1304,7 +2030,9 @@ export default function App() {
                 </div>
 
                 <div className="glass-input rounded-2xl px-4 py-2.5 flex items-center justify-between gap-3">
-                  <span className="text-[11px] text-zinc-400 shrink-0">Custom SGPI</span>
+                  <span className="text-[11px] text-theme-sub shrink-0">
+                    Custom SGPI
+                  </span>
                   <input
                     type="text"
                     inputMode="decimal"
@@ -1317,23 +2045,21 @@ export default function App() {
                       }
                     }}
                     placeholder="e.g. 9.25"
-                    className="w-full text-right bg-transparent text-xs font-mono text-white placeholder:text-zinc-600 outline-none"
+                    className="w-full text-right bg-transparent text-xs font-mono text-theme placeholder:opacity-40 outline-none"
                   />
                 </div>
               </div>
 
               <div className="space-y-2">
-                <label className="text-xs text-zinc-400">
-                  MDM Elective <span className="text-zinc-500">(Optional)</span>
+                <label className="text-xs text-theme-sub">
+                  MDM Elective <span className="text-theme-muted">(Optional)</span>
                 </label>
                 <div className="flex flex-wrap gap-1.5">
                   <button
                     type="button"
                     onClick={() => setEditForm({ ...editForm, mdm: "" })}
                     className={`px-3.5 py-2 rounded-full text-xs font-semibold cursor-pointer transition ${
-                      editForm.mdm === ""
-                        ? "bg-white text-black"
-                        : "glass-input text-zinc-400"
+                      editForm.mdm === "" ? "btn-primary" : "glass-input text-theme-sub"
                     }`}
                   >
                     No MDM
@@ -1345,8 +2071,8 @@ export default function App() {
                       onClick={() => setEditForm({ ...editForm, mdm: opt.name })}
                       className={`px-3.5 py-2 rounded-full text-xs font-semibold cursor-pointer transition ${
                         editForm.mdm === opt.name
-                          ? "bg-white text-black"
-                          : "glass-input text-zinc-400"
+                          ? "btn-primary"
+                          : "glass-input text-theme-sub"
                       }`}
                     >
                       {opt.name}
@@ -1355,7 +2081,7 @@ export default function App() {
                 </div>
               </div>
 
-              <label className="flex items-start gap-2.5 text-xs text-zinc-400 cursor-pointer pt-1">
+              <label className="flex items-start gap-2.5 text-xs text-theme-sub cursor-pointer pt-1">
                 <input
                   type="checkbox"
                   checked={editForm.resetSubjects}
@@ -1371,13 +2097,13 @@ export default function App() {
                 <button
                   type="button"
                   onClick={closeAccountSheet}
-                  className="py-3.5 rounded-full glass-input text-zinc-300 text-sm font-semibold cursor-pointer"
+                  className="py-3.5 rounded-full glass-input text-theme-sub text-sm font-semibold cursor-pointer"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  className="py-3.5 rounded-full bg-white text-black text-sm font-semibold cursor-pointer active:scale-[0.98] transition"
+                  className="py-3.5 rounded-full btn-primary text-sm font-semibold cursor-pointer active:scale-[0.98] transition"
                 >
                   Save Changes
                 </button>
@@ -1385,8 +2111,8 @@ export default function App() {
             </form>
 
             {/* Danger Zone */}
-            <div className="pt-5 border-t border-white/[0.06] space-y-3">
-              <div className="flex items-center gap-2 text-rose-400 text-xs font-semibold">
+            <div className="pt-5 border-t border-theme space-y-3">
+              <div className="flex items-center gap-2 text-rose-500 text-xs font-semibold">
                 <AlertTriangle size={14} />
                 <span>Danger Zone</span>
               </div>
@@ -1395,19 +2121,19 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => setDeleteStep(true)}
-                  className="w-full py-3 rounded-2xl bg-rose-500/10 border border-rose-500/20 text-rose-400 text-xs font-semibold flex items-center justify-center gap-2 hover:bg-rose-500/15 transition cursor-pointer"
+                  className="w-full py-3 rounded-2xl bg-rose-500/10 border border-rose-500/20 text-rose-500 text-xs font-semibold flex items-center justify-center gap-2 hover:bg-rose-500/15 transition cursor-pointer"
                 >
                   <Trash2 size={14} />
                   Delete Account Permanently
                 </button>
               ) : (
                 <div className="p-4 rounded-2xl bg-rose-500/10 border border-rose-500/25 space-y-3">
-                  <p className="text-xs text-rose-200/90 leading-relaxed">
+                  <p className="text-xs text-theme-sub leading-relaxed">
                     This action cannot be undone and will{" "}
-                    <strong className="text-white">permanently erase all your data</strong>{" "}
+                    <strong className="text-theme">permanently erase all your data</strong>{" "}
                     — including your profile, marks, timetable, and attendance. Please
                     think carefully before proceeding. Type{" "}
-                    <strong className="font-mono text-white">DELETE</strong> below to
+                    <strong className="font-mono text-theme">DELETE</strong> below to
                     confirm:
                   </p>
                   <input
@@ -1415,10 +2141,10 @@ export default function App() {
                     value={deleteConfirmText}
                     onChange={(e) => setDeleteConfirmText(e.target.value)}
                     placeholder="Type DELETE to confirm"
-                    className="w-full glass-input rounded-xl px-3.5 py-2.5 text-xs font-mono text-white outline-none"
+                    className="w-full glass-input rounded-xl px-3.5 py-2.5 text-xs font-mono text-theme outline-none"
                   />
                   {deleteError && (
-                    <p className="text-[11px] text-rose-300">{deleteError}</p>
+                    <p className="text-[11px] text-rose-500">{deleteError}</p>
                   )}
                   <div className="grid grid-cols-2 gap-2">
                     <button
@@ -1428,7 +2154,7 @@ export default function App() {
                         setDeleteConfirmText("");
                         setDeleteError("");
                       }}
-                      className="py-2.5 rounded-full glass-input text-xs text-zinc-300 font-semibold cursor-pointer"
+                      className="py-2.5 rounded-full glass-input text-xs text-theme-sub font-semibold cursor-pointer"
                     >
                       Keep Account
                     </button>
@@ -1451,10 +2177,70 @@ export default function App() {
         </div>
       )}
 
+      {/* What's New / Version Changelog Sheet */}
+      {changelogOpen && (
+        <div className="fixed inset-0 z-50 flex items-end justify-center">
+          <div
+            ref={changelogBackdropRef}
+            onClick={closeChangelog}
+            className="fixed inset-0 backdrop-blur-md"
+            style={{ background: "var(--backdrop-scrim)" }}
+          />
+          <div
+            ref={changelogSheetRef}
+            className="glass-sheet relative z-10 w-full max-w-md max-h-[82vh] flex flex-col rounded-t-[32px] overflow-hidden"
+          >
+            <div className="flex justify-center pt-3.5 pb-2">
+              <div className="w-11 h-1 rounded-full bg-current opacity-20" />
+            </div>
+
+            <div className="px-6 pb-4 text-center">
+              <h3 className="font-display text-xl font-bold text-theme">
+                Release History
+              </h3>
+              <p className="text-[11px] font-mono text-theme-sub mt-0.5">
+                PEAK {APP_VERSION}
+              </p>
+            </div>
+
+            <div className="px-5 pb-4 space-y-3 overflow-y-auto flex-1">
+              {VERSION_HISTORY.map((rel) => (
+                <div key={rel.version} className="glass-card rounded-2xl p-4 space-y-2">
+                  <div className="flex items-center justify-between">
+                    <span className="font-mono text-xs font-bold text-theme">
+                      {rel.version}
+                    </span>
+                    <span className="font-mono text-[10px] text-theme-muted">
+                      {rel.date}
+                    </span>
+                  </div>
+                  <ul className="space-y-1.5 text-xs text-theme-sub list-disc pl-4">
+                    {rel.changes.map((c, idx) => (
+                      <li key={idx} className="leading-relaxed">
+                        {c}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              ))}
+            </div>
+
+            <div className="p-4 pt-2">
+              <button
+                onClick={closeChangelog}
+                className="w-full py-3.5 rounded-full btn-primary font-semibold text-sm cursor-pointer active:scale-[0.98] transition"
+              >
+                Done
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Subject Marks Bottom Sheet */}
       <SubjectDrawer
         subject={activeSubject}
-        onClose={() => setActiveCode(null)}
+        onClose={closeSubjectSheet}
         onUpdate={updateMark}
       />
     </div>
