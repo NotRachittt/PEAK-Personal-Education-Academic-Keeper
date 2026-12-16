@@ -57,7 +57,7 @@
     #040406;
 }
 
-/* Soft Low-Contrast Glass Card (dimmed borders, smooth 60fps scrolling under frosted nav) */
+/* Soft Low-Contrast Glass Card */
 .glass-card {
   background: linear-gradient(
     145deg,
@@ -156,4 +156,125 @@
 
 .vertical-card-text {
   writing-mode: vertical-rl;
+}
+
+/* Premium Live Student ID Card Surface */
+.id-card-live {
+  background: linear-gradient(
+    135deg,
+    rgba(255, 255, 255, 0.07) 0%,
+    rgba(255, 255, 255, 0.025) 48%,
+    rgba(160, 195, 255, 0.055) 100%
+  );
+  border: 1px solid rgba(255, 255, 255, 0.075);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.09),
+    0 14px 36px rgba(0, 0, 0, 0.5);
+}
+
+/* Seamless Vertical Broadcast Ticker on ID Card Strip */
+.vertical-ticker-track {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  animation: verticalBroadcast 12s linear infinite;
+  will-change: transform;
+}
+
+@keyframes verticalBroadcast {
+  0% {
+    transform: translateY(0%);
+  }
+  100% {
+    transform: translateY(-50%);
+  }
+}
+
+/* Slow Liquid-Glass Shimmer Sweep across ID Card */
+.card-sheen {
+  position: absolute;
+  inset: -40% -60%;
+  pointer-events: none;
+  background: linear-gradient(
+    112deg,
+    transparent 38%,
+    rgba(255, 255, 255, 0.065) 49%,
+    rgba(255, 255, 255, 0.015) 54%,
+    transparent 64%
+  );
+  transform: translateX(-65%);
+  animation: cardSheenSweep 7.5s ease-in-out infinite;
+  will-change: transform;
+}
+
+@keyframes cardSheenSweep {
+  0%,
+  18% {
+    transform: translateX(-65%);
+  }
+  52%,
+  100% {
+    transform: translateX(65%);
+  }
+}
+
+/* Drifting Soft Ambient Orbs inside Live Cards */
+.card-orb-1 {
+  animation: orbFloatA 9s ease-in-out infinite alternate;
+  will-change: transform;
+}
+
+.card-orb-2 {
+  animation: orbFloatB 11s ease-in-out infinite alternate;
+  will-change: transform;
+}
+
+@keyframes orbFloatA {
+  0% {
+    transform: translate(0px, 0px) scale(1);
+  }
+  100% {
+    transform: translate(26px, 14px) scale(1.15);
+  }
+}
+
+@keyframes orbFloatB {
+  0% {
+    transform: translate(0px, 0px) scale(1);
+  }
+  100% {
+    transform: translate(-22px, -16px) scale(1.12);
+  }
+}
+
+/* Live Barcode Scanner Beam on Back of ID Card */
+.barcode-scan-line {
+  position: absolute;
+  left: 10%;
+  right: 10%;
+  height: 1.5px;
+  border-radius: 999px;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    rgba(52, 211, 153, 0.9),
+    transparent
+  );
+  box-shadow: 0 0 10px rgba(52, 211, 153, 0.75);
+  animation: barcodeScan 2.6s ease-in-out infinite alternate;
+  will-change: transform;
+}
+
+@keyframes barcodeScan {
+  0% {
+    transform: translateY(4px);
+    opacity: 0.55;
+  }
+  50% {
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(40px);
+    opacity: 0.55;
+  }
 }

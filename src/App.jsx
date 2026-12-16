@@ -10,7 +10,7 @@ import { doc, getDoc, setDoc, deleteDoc } from "firebase/firestore";
 import gsap from "gsap";
 import { auth, googleProvider, db } from "./firebase";
 import { buildSem4Subjects, calcSubjectStats } from "./data/vitTemplates";
-import { APP_VERSION, APP_BUILD_NAME } from "./version";
+import { APP_VERSION } from "./version";
 import SubjectDrawer from "./components/SubjectDrawer";
 import AttendanceTab from "./components/AttendanceTab";
 import {
@@ -48,6 +48,35 @@ const NAV_ITEMS = [
   { id: "attendance", icon: CalendarCheck, label: "Attendance" },
   { id: "profile", icon: User, label: "Profile" },
 ];
+
+const CREATOR_GITHUB_URL =
+  "https://github.com/NotRachittt/PEAK-Personal-Education-Academic-Keeper";
+const CREATOR_INSTAGRAM_URL = "https://instagram.com/not.rachittt";
+
+function GithubIcon() {
+  return (
+    <svg viewBox="0 0 24 24" className="w-4 h-4 fill-current shrink-0" aria-hidden="true">
+      <path d="M12 .5C5.65.5.5 5.65.5 12c0 5.08 3.29 9.39 7.86 10.91.58.1.79-.25.79-.56 0-.28-.01-1.02-.02-2-3.2.7-3.87-1.54-3.87-1.54-.52-1.33-1.28-1.69-1.28-1.69-1.05-.72.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.77 2.7 1.26 3.36.96.1-.75.4-1.26.73-1.55-2.55-.29-5.23-1.28-5.23-5.68 0-1.26.45-2.28 1.19-3.09-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.17 1.18a11.05 11.05 0 0 1 5.78 0c2.2-1.49 3.17-1.18 3.17-1.18.63 1.59.23 2.76.11 3.05.74.81 1.19 1.83 1.19 3.09 0 4.41-2.69 5.39-5.25 5.67.41.36.78 1.07.78 2.15 0 1.55-.01 2.8-.01 3.18 0 .31.21.67.8.56A11.51 11.51 0 0 0 23.5 12C23.5 5.65 18.35.5 12 .5z" />
+    </svg>
+  );
+}
+
+function InstagramIcon() {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      className="w-4 h-4 stroke-current fill-none shrink-0"
+      strokeWidth="1.9"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <rect x="2.5" y="2.5" width="19" height="19" rx="5" />
+      <circle cx="12" cy="12" r="4.2" />
+      <circle cx="17.5" cy="6.5" r="0.9" className="fill-current stroke-none" />
+    </svg>
+  );
+}
 
 function formatPointer(val) {
   const n = Number(val);
@@ -404,7 +433,7 @@ export default function App() {
             Academic Keeper
           </h1>
           <p className="text-sm text-zinc-400 mt-2.5 leading-relaxed">
-            Marks, 9-pointer radar aur daily attendance — clean & fluid.
+            Marks, 9-pointer radar & daily attendance — clean and fluid.
           </p>
           <button
             onClick={handleLogin}
@@ -417,7 +446,7 @@ export default function App() {
     );
   }
 
-  // 2. Onboarding Screen (Clean Vertical Layout)
+  // 2. Onboarding Screen
   if (!profile) {
     return (
       <div className="min-h-screen relative flex items-center justify-center p-4 py-10">
@@ -585,6 +614,7 @@ export default function App() {
 
   const firstName = (profile.name || "Student").trim().split(/\s+/)[0];
   const shortUid = (profile.uid || "00000000").slice(0, 10).toUpperCase();
+  const tickerLabel = `${firstName.toUpperCase()}'S CARD`;
 
   // 3. Main Liquid Glass App Shell
   return (
@@ -592,7 +622,7 @@ export default function App() {
       <div className="liquid-ambient" />
 
       <main ref={viewRef} className="relative z-10 max-w-md mx-auto px-4 pt-5 space-y-5">
-        {/* Minimal Top Header (Branch · Sem + Avatar) */}
+        {/* Minimal Top Header */}
         <header className="flex items-center justify-between py-1">
           <button
             onClick={() => setTab("home")}
@@ -624,7 +654,6 @@ export default function App() {
               </p>
             </div>
 
-            {/* Big SGPI Card */}
             <div
               onClick={() => setTab("marks")}
               className="soothe-enter glass-card rounded-[26px] p-5 space-y-3 cursor-pointer active:scale-[0.99] transition-transform duration-300"
@@ -659,7 +688,6 @@ export default function App() {
               </div>
             </div>
 
-            {/* Courses List */}
             <div className="soothe-enter space-y-2.5 pt-1">
               <div className="flex items-center justify-between px-1">
                 <h2 className="font-display text-base font-semibold">Your Courses</h2>
@@ -826,33 +854,56 @@ export default function App() {
           </div>
         )}
 
-        {/* TAB 4: PROFILE + 1-SECOND 3D 180° FLIP ID CARD + ACCOUNT DETAILS */}
+        {/* TAB 4: PROFILE (LIVE ID CARD + VERTICAL BROADCAST + CREATOR SECTION) */}
         {tab === "profile" && (
           <div className="space-y-4">
-            <div className="soothe-enter pt-1">
-              <h1 className="font-display text-2xl font-bold tracking-tight">
-                Hello again, {firstName}
-              </h1>
+            <div className="soothe-enter pt-1 flex items-center justify-between">
+              <div>
+                <h1 className="font-display text-2xl font-bold tracking-tight">
+                  Hello again, {firstName}
+                </h1>
+                <p className="text-[11px] text-zinc-500 mt-0.5">
+                  Your live academic pass & account
+                </p>
+              </div>
+              <div className="glass-input rounded-full px-2.5 py-1 flex items-center gap-1.5">
+                <span className="relative flex h-2 w-2">
+                  <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
+                  <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-400" />
+                </span>
+                <span className="text-[10px] font-mono text-zinc-300 tracking-wider">
+                  SYNCED
+                </span>
+              </div>
             </div>
 
-            {/* 3D 180-Degree Flip Card (1 full second) */}
+            {/* 3D 180-Degree Flip Card with Live Sheen, Drifting Orbs & Vertical Broadcast Strip */}
             <div
               onClick={() => setIdFlipped((f) => !f)}
               className="soothe-enter flip-scene cursor-pointer select-none"
             >
               <div className={`flip-card ${idFlipped ? "is-flipped" : ""}`}>
                 {/* FRONT FACE */}
-                <div className="flip-face glass-card rounded-[26px] overflow-hidden flex min-h-[184px]">
-                  <div className="flex-1 p-5 flex flex-col justify-between">
-                    <div className="flex items-center justify-between text-[10px] font-mono text-zinc-400">
-                      <span>STUDENT USR#{shortUid}</span>
+                <div className="flip-face id-card-live relative rounded-[26px] overflow-hidden flex min-h-[196px]">
+                  {/* Drifting Soft Ambient Glows */}
+                  <div className="card-orb-1 pointer-events-none absolute -top-12 -left-10 w-36 h-36 rounded-full bg-white/[0.06] blur-2xl" />
+                  <div className="card-orb-2 pointer-events-none absolute -bottom-14 right-10 w-36 h-36 rounded-full bg-sky-300/[0.07] blur-2xl" />
+                  {/* Periodic Liquid-Glass Shimmer */}
+                  <div className="card-sheen" />
+
+                  <div className="relative z-10 flex-1 p-5 flex flex-col justify-between min-w-0">
+                    <div className="flex items-center justify-between gap-2 text-[10px] font-mono text-zinc-400">
+                      <span className="flex items-center gap-2 truncate">
+                        <span className="inline-block w-1.5 h-1.5 rounded-full bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.85)]" />
+                        USR#{shortUid}
+                      </span>
                       <button
                         type="button"
                         onClick={(e) => {
                           e.stopPropagation();
                           openAccountDetails();
                         }}
-                        className="p-1 text-zinc-400 hover:text-white cursor-pointer"
+                        className="p-1.5 -mr-1 rounded-full text-zinc-400 hover:text-white hover:bg-white/10 transition cursor-pointer"
                         title="Account Details"
                       >
                         <Pencil size={12} />
@@ -860,53 +911,88 @@ export default function App() {
                     </div>
 
                     <div className="flex items-center gap-4 my-3">
-                      <div className="w-16 h-16 rounded-full bg-white/10 overflow-hidden shrink-0 ring-1 ring-white/10 flex items-center justify-center text-xl font-bold">
-                        {profile.photoURL ? (
-                          <img
-                            src={profile.photoURL}
-                            alt=""
-                            className="w-full h-full object-cover"
-                          />
-                        ) : (
-                          firstName[0]
-                        )}
+                      <div className="relative shrink-0">
+                        <div className="w-16 h-16 rounded-full bg-white/10 overflow-hidden ring-2 ring-white/15 flex items-center justify-center text-xl font-bold shadow-[0_0_24px_rgba(255,255,255,0.08)]">
+                          {profile.photoURL ? (
+                            <img
+                              src={profile.photoURL}
+                              alt=""
+                              className="w-full h-full object-cover"
+                            />
+                          ) : (
+                            firstName[0]
+                          )}
+                        </div>
+                        <span className="absolute bottom-0.5 right-0.5 w-3.5 h-3.5 rounded-full bg-[#09090d] flex items-center justify-center">
+                          <span className="w-2 h-2 rounded-full bg-emerald-400" />
+                        </span>
                       </div>
 
                       <div className="min-w-0">
-                        <p className="text-[10px] font-mono uppercase tracking-wider text-zinc-400">
-                          ID CARD OF
+                        <p className="text-[10px] font-mono uppercase tracking-[0.18em] text-zinc-400">
+                          STUDENT PASS
                         </p>
                         <h2 className="font-display text-xl font-bold text-white truncate mt-0.5">
                           {profile.name}
                         </h2>
-                        <p className="text-[11px] font-mono text-zinc-300 mt-1">
-                          {profile.rollNo} · {profile.branch} Sem {profile.currentSem}
-                        </p>
+                        <div className="flex flex-wrap items-center gap-1.5 mt-1.5">
+                          <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-white/[0.06] text-zinc-200 border border-white/[0.06]">
+                            {profile.rollNo}
+                          </span>
+                          <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-white/[0.06] text-zinc-300 border border-white/[0.06]">
+                            {profile.branch} · S{profile.currentSem}
+                          </span>
+                        </div>
                       </div>
                     </div>
 
-                    <p className="text-[10px] font-mono text-zinc-500">
-                      Tap card to flip 180°
-                    </p>
+                    <div className="flex items-center justify-between text-[10px] font-mono text-zinc-500">
+                      <span>TARGET {formatPointer(profile.targetPointer)} SGPI</span>
+                      <span className="text-zinc-400">Tap to flip ↻</span>
+                    </div>
                   </div>
 
-                  {/* Right Vertical Dashed Strip */}
-                  <div className="w-9 border-l border-dashed border-white/[0.08] flex items-center justify-center py-3 bg-white/[0.015]">
-                    <span className="vertical-card-text text-[10px] font-mono tracking-widest text-zinc-400 whitespace-nowrap">
-                      {firstName}'s CARD · {firstName}
-                    </span>
+                  {/* Right Vertical Live Broadcast Strip (Seamless Loop — Single "{Name}'s CARD") */}
+                  <div className="relative z-10 w-9 shrink-0 border-l border-dashed border-white/[0.1] bg-black/25 overflow-hidden">
+                    <div className="absolute inset-0 flex justify-center overflow-hidden">
+                      <div className="vertical-ticker-track">
+                        {[0, 1].map((dup) => (
+                          <div key={dup} className="flex flex-col items-center">
+                            {[0, 1, 2, 3].map((idx) => (
+                              <span
+                                key={`${dup}-${idx}`}
+                                className="vertical-card-text text-[10px] font-mono tracking-[0.2em] text-zinc-300/80 whitespace-nowrap py-3"
+                              >
+                                {tickerLabel} <span className="text-zinc-600">•</span>
+                              </span>
+                            ))}
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                    {/* Subtle Top & Bottom Fade Masks inside Strip */}
+                    <div className="pointer-events-none absolute top-0 inset-x-0 h-5 bg-gradient-to-b from-[#0d0d12] to-transparent" />
+                    <div className="pointer-events-none absolute bottom-0 inset-x-0 h-5 bg-gradient-to-t from-[#0d0d12] to-transparent" />
                   </div>
                 </div>
 
-                {/* BACK FACE */}
-                <div className="flip-face flip-back absolute inset-0 glass-card rounded-[26px] overflow-hidden flex">
-                  <div className="flex-1 p-5 flex flex-col justify-between items-center text-center">
+                {/* BACK FACE (Live Scanning Barcode Pass) */}
+                <div className="flip-face flip-back absolute inset-0 id-card-live rounded-[26px] overflow-hidden flex">
+                  <div className="card-orb-2 pointer-events-none absolute -top-10 -right-10 w-36 h-36 rounded-full bg-emerald-400/[0.06] blur-2xl" />
+
+                  <div className="relative z-10 flex-1 p-5 flex flex-col justify-between items-center text-center">
                     <div className="w-full flex items-center justify-between text-[10px] font-mono text-zinc-400">
                       <span>PEAK PASS</span>
-                      <span className="text-emerald-400">VERIFIED</span>
+                      <span className="flex items-center gap-1.5 text-emerald-400">
+                        <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
+                        VERIFIED
+                      </span>
                     </div>
 
-                    <div className="px-4 py-3 rounded-2xl bg-black/45 border border-white/[0.07] w-full flex flex-col items-center">
+                    <div className="relative px-4 py-3.5 rounded-2xl bg-black/45 border border-white/[0.07] w-full flex flex-col items-center overflow-hidden">
+                      {/* Animated Live Laser Scan Line */}
+                      <div className="barcode-scan-line top-2.5" />
+
                       <div className="flex items-center gap-[3px] h-11">
                         {[3, 1, 2, 4, 1, 2, 3, 1, 4, 2, 1, 3, 2, 1, 4, 2, 3, 1, 2].map(
                           (w, idx) => (
@@ -932,7 +1018,7 @@ export default function App() {
               </div>
             </div>
 
-            {/* Settings & Account Section */}
+            {/* Account & Preferences */}
             <div className="soothe-enter space-y-2 pt-1">
               <p className="text-xs text-zinc-400 px-1">Account & Preferences</p>
 
@@ -982,11 +1068,79 @@ export default function App() {
                   <span className="text-sm font-semibold">Sign Out</span>
                 </div>
               </button>
+            </div>
 
-              {/* App Version Footer */}
-              <div className="pt-4 text-center">
-                <span className="inline-block text-[11px] font-mono text-zinc-500 px-3 py-1 rounded-full glass-input">
-                  PEAK {APP_VERSION} · {APP_BUILD_NAME}
+            {/* Creator / About Section */}
+            <div className="soothe-enter space-y-2 pt-1">
+              <p className="text-xs text-zinc-400 px-1">About the Creator</p>
+
+              <div className="relative overflow-hidden glass-card rounded-[24px] p-4 space-y-3.5">
+                <div className="card-orb-1 pointer-events-none absolute -top-10 -right-10 w-28 h-28 rounded-full bg-white/[0.05] blur-2xl" />
+
+                <div className="relative z-10 flex items-center justify-between gap-3">
+                  <div>
+                    <p className="text-[10px] font-mono uppercase tracking-[0.18em] text-zinc-400">
+                      CRAFTED BY
+                    </p>
+                    <h3 className="font-display text-base font-bold text-white mt-0.5">
+                      Rachit
+                    </h3>
+                    <p className="text-[11px] text-zinc-400 mt-0.5">
+                      Open-source academic tracker built for students.
+                    </p>
+                  </div>
+                  <span className="text-[10px] font-mono px-2.5 py-1 rounded-full glass-input text-zinc-300 shrink-0">
+                    @NotRachittt
+                  </span>
+                </div>
+
+                <div className="relative z-10 grid grid-cols-2 gap-2">
+                  <a
+                    href={CREATOR_GITHUB_URL}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="glass-input hover:bg-white/[0.08] active:scale-[0.98] rounded-2xl px-3.5 py-3 flex items-center justify-between gap-2 transition-all duration-200"
+                  >
+                    <div className="flex items-center gap-2 min-w-0">
+                      <GithubIcon />
+                      <div className="min-w-0">
+                        <span className="text-xs font-semibold text-white block truncate">
+                          GitHub Repo
+                        </span>
+                        <span className="text-[10px] font-mono text-zinc-400 block truncate">
+                          Source code
+                        </span>
+                      </div>
+                    </div>
+                    <ArrowUpRight size={14} className="text-zinc-400 shrink-0" />
+                  </a>
+
+                  <a
+                    href={CREATOR_INSTAGRAM_URL}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="glass-input hover:bg-white/[0.08] active:scale-[0.98] rounded-2xl px-3.5 py-3 flex items-center justify-between gap-2 transition-all duration-200"
+                  >
+                    <div className="flex items-center gap-2 min-w-0">
+                      <InstagramIcon />
+                      <div className="min-w-0">
+                        <span className="text-xs font-semibold text-white block truncate">
+                          Instagram
+                        </span>
+                        <span className="text-[10px] font-mono text-zinc-400 block truncate">
+                          @not.rachittt
+                        </span>
+                      </div>
+                    </div>
+                    <ArrowUpRight size={14} className="text-zinc-400 shrink-0" />
+                  </a>
+                </div>
+              </div>
+
+              {/* Clean Version Badge (No build subtitle) */}
+              <div className="pt-3 text-center">
+                <span className="inline-block text-[11px] font-mono text-zinc-500 px-3.5 py-1 rounded-full glass-input">
+                  PEAK {APP_VERSION}
                 </span>
               </div>
             </div>
@@ -998,7 +1152,6 @@ export default function App() {
       <div className="fixed bottom-5 inset-x-0 z-30 px-5 pointer-events-none">
         <nav className="max-w-[330px] mx-auto pointer-events-auto glass-capsule backdrop-blur-xl rounded-full p-1.5">
           <div className="relative grid grid-cols-4 items-center">
-            {/* Animated Swiping Liquid Glass Curve Capsule */}
             <div
               ref={navPillRef}
               className="pointer-events-none absolute top-0 bottom-0 left-0 w-1/4 rounded-full glass-active-pill"
@@ -1031,7 +1184,7 @@ export default function App() {
         </nav>
       </div>
 
-      {/* Account Details & Permanent Delete Sheet (Clean Vertical Spacing) */}
+      {/* Account Details & Permanent Delete Sheet */}
       {accountOpen && (
         <div className="fixed inset-0 z-50 flex items-end justify-center">
           <div
@@ -1056,7 +1209,6 @@ export default function App() {
             </div>
 
             <form onSubmit={handleUpdateProfile} className="space-y-5">
-              {/* Name */}
               <div className="space-y-1.5">
                 <label className="text-xs text-zinc-400">Name</label>
                 <input
@@ -1068,7 +1220,6 @@ export default function App() {
                 />
               </div>
 
-              {/* Roll Number (Full Width) */}
               <div className="space-y-1.5">
                 <label className="text-xs text-zinc-400">Roll Number</label>
                 <input
@@ -1080,7 +1231,6 @@ export default function App() {
                 />
               </div>
 
-              {/* Branch (Clean Single Row) */}
               <div className="space-y-2">
                 <label className="text-xs text-zinc-400">Branch</label>
                 <div className="grid grid-cols-5 gap-1.5">
@@ -1101,7 +1251,6 @@ export default function App() {
                 </div>
               </div>
 
-              {/* Semester */}
               <div className="space-y-2">
                 <label className="text-xs text-zinc-400">Semester</label>
                 <div className="grid grid-cols-8 gap-1.5">
@@ -1122,7 +1271,6 @@ export default function App() {
                 </div>
               </div>
 
-              {/* Target Pointer (Presets + Separate Custom Field — No Duplicate Pill) */}
               <div className="space-y-2">
                 <div className="flex items-center justify-between text-xs">
                   <span className="text-zinc-400">Target Pointer</span>
@@ -1174,7 +1322,6 @@ export default function App() {
                 </div>
               </div>
 
-              {/* MDM Elective */}
               <div className="space-y-2">
                 <label className="text-xs text-zinc-400">
                   MDM Elective <span className="text-zinc-500">(Optional)</span>
@@ -1237,7 +1384,7 @@ export default function App() {
               </div>
             </form>
 
-            {/* Danger Zone: Permanent Delete Account (English) */}
+            {/* Danger Zone */}
             <div className="pt-5 border-t border-white/[0.06] space-y-3">
               <div className="flex items-center gap-2 text-rose-400 text-xs font-semibold">
                 <AlertTriangle size={14} />

@@ -1,11 +1,19 @@
-export const APP_VERSION = "v1.4.1";
-export const APP_BUILD_NAME = "Liquid Glass Polish";
+export const APP_VERSION = "v1.4.2";
 export const APP_RELEASE_DATE = "2026-12-16";
 
 export const VERSION_HISTORY = [
   {
+    version: "v1.4.2",
+    date: "2026-12-16",
+    changes: [
+      "Cleaned up the version badge in Profile to show only PEAK v1.4.2 without build subtitles",
+      "Added a Built by Rachit creator section with direct links to the GitHub repository and Instagram (@not.rachittt)",
+      "Upgraded the Student ID Card right strip into a seamless vertical live broadcast ticker showing only {Name}'s CARD",
+      "Added live motion to the Profile tab: periodic glass sheen sweep, drifting ambient card aura, pulsing ACTIVE indicator, and an animated barcode scan line on the flipped pass",
+    ],
+  },
+  {
     version: "v1.4.1",
-    build: "Liquid Glass Polish",
     date: "2026-12-16",
     changes: [
       "Removed the floating timetable bar above the bottom navigation capsule",
@@ -18,7 +26,6 @@ export const VERSION_HISTORY = [
   },
   {
     version: "v1.4.0",
-    build: "Liquid Glass",
     date: "2026-12-16",
     changes: [
       "Full Liquid Glass theme with frosted blur cards, specular borders, and subtle ambient refraction",
@@ -32,7 +39,6 @@ export const VERSION_HISTORY = [
   },
   {
     version: "v1.3.0",
-    build: "Mochy OLED",
     date: "2026-12-16",
     changes: [
       "Pure pitch-black OLED layout with matte charcoal rounded cards",
@@ -44,7 +50,6 @@ export const VERSION_HISTORY = [
   },
   {
     version: "v1.2.0",
-    build: "Clean UX & Onboarding",
     date: "2026-12-15",
     changes: [
       "Replaced heavy subject cards with a clean, scannable list view and a GSAP edit drawer",
@@ -56,7 +61,6 @@ export const VERSION_HISTORY = [
   },
   {
     version: "v1.1.0",
-    build: "Attendance Engine & Live Hosting",
     date: "2026-12-14",
     changes: [
       "Weekly Timetable builder (Mon–Sat) with daily Present / Absent / Cancelled check-in",
@@ -68,7 +72,6 @@ export const VERSION_HISTORY = [
   },
   {
     version: "v1.0.0",
-    build: "Core Foundation",
     date: "2026-12-13",
     changes: [
       "React, Vite, Tailwind CSS, and Firebase (Auth & Firestore) cloud sync setup",
