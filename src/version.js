@@ -1,8 +1,21 @@
-export const APP_VERSION = "v1.4.0";
-export const APP_BUILD_NAME = "Liquid Glass";
+export const APP_VERSION = "v1.4.1";
+export const APP_BUILD_NAME = "Liquid Glass Polish";
 export const APP_RELEASE_DATE = "2026-12-16";
 
 export const VERSION_HISTORY = [
+  {
+    version: "v1.4.1",
+    build: "Liquid Glass Polish",
+    date: "2026-12-16",
+    changes: [
+      "Removed the floating timetable bar above the bottom navigation capsule",
+      "Refined bottom navigation capsule frosting for visible liquid-glass blur while scrolling",
+      "Softened card, input, sheet, and capsule borders to eliminate harsh high-contrast edges",
+      "Updated the Danger Zone permanent account deletion warning and confirmation to clear English",
+      "Redesigned Account Details and Onboarding with clean vertical spacing (full-width Roll No. and single-row Branch selector)",
+      "Fixed duplicate Target Pointer display by separating preset pills from a clearly labeled custom SGPI field",
+    ],
+  },
   {
     version: "v1.4.0",
     build: "Liquid Glass",

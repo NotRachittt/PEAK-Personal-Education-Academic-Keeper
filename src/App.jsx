@@ -22,8 +22,6 @@ import {
   ArrowUpRight,
   Pencil,
   Search,
-  Check,
-  X,
   Shield,
   LogOut,
   UserCog,
@@ -43,7 +41,6 @@ const MDM_LIST = [
 const BRANCH_LIST = ["EXTC", "CMPN", "IT", "ECS", "BIOM"];
 const SEM_LIST = [1, 2, 3, 4, 5, 6, 7, 8];
 const POINTER_PRESETS = [8.0, 8.5, 9.0, 9.5, 10];
-const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
 const NAV_ITEMS = [
   { id: "home", icon: Home, label: "Home" },
@@ -52,13 +49,10 @@ const NAV_ITEMS = [
   { id: "profile", icon: User, label: "Profile" },
 ];
 
-function getTodayInfo() {
-  const d = new Date();
-  const off = d.getTimezoneOffset();
-  const iso = new Date(d.getTime() - off * 60000).toISOString().split("T")[0];
-  const idx = d.getDay();
-  const dayKey = idx === 0 ? "Sun" : DAYS[idx - 1];
-  return { iso, dayKey };
+function formatPointer(val) {
+  const n = Number(val);
+  if (isNaN(n) || n <= 0) return "0.0";
+  return Math.abs(n * 10 - Math.round(n * 10)) < 1e-6 ? n.toFixed(1) : n.toFixed(2);
 }
 
 function buildUserSubjects(selectedMdm) {
@@ -107,6 +101,7 @@ export default function App() {
   const [rollNo, setRollNo] = useState("");
   const [branch, setBranch] = useState("EXTC");
   const [targetPointer, setTargetPointer] = useState("9.0");
+  const [customPointer, setCustomPointer] = useState("");
   const [mdm, setMdm] = useState("");
 
   // Account Details & Permanent Delete Sheet
@@ -120,6 +115,7 @@ export default function App() {
     targetPointer: "9.0",
     resetSubjects: false,
   });
+  const [editCustomPointer, setEditCustomPointer] = useState("");
   const [deleteStep, setDeleteStep] = useState(false);
   const [deleteConfirmText, setDeleteConfirmText] = useState("");
   const [deletingAccount, setDeletingAccount] = useState(false);
@@ -265,13 +261,17 @@ export default function App() {
   };
 
   const openAccountDetails = () => {
+    const savedTarget = Number(profile.targetPointer ?? 9.0);
+    const matchesPreset = POINTER_PRESETS.some((p) => p === savedTarget);
+
+    setEditCustomPointer(matchesPreset ? "" : String(savedTarget));
     setEditForm({
       name: profile.name || "",
       rollNo: profile.rollNo || "",
       branch: profile.branch || "EXTC",
       currentSem: profile.currentSem || 4,
       mdm: profile.mdm || "",
-      targetPointer: String(profile.targetPointer ?? "9.0"),
+      targetPointer: String(savedTarget),
       resetSubjects: false,
     });
     setDeleteStep(false);
@@ -311,7 +311,6 @@ export default function App() {
       if (!currentUser) return;
       const uid = currentUser.uid;
 
-      // Re-authenticate safely if login is older than 4 mins so Firestore + Auth delete stay atomic
       const lastSignInMs = currentUser.metadata?.lastSignInTime
         ? new Date(currentUser.metadata.lastSignInTime).getTime()
         : 0;
@@ -340,8 +339,8 @@ export default function App() {
     } catch (err) {
       setDeleteError(
         err.code === "auth/popup-closed-by-user"
-          ? "Google verification cancel ho gaya. Delete karne ke liye verify karo."
-          : err.message || "Delete failed. Dobara try karo."
+          ? "Google verification was cancelled. Please verify your account to confirm deletion."
+          : err.message || "Could not delete account. Please try again."
       );
     } finally {
       setDeletingAccount(false);
@@ -366,26 +365,6 @@ export default function App() {
       ? graded.reduce((a, b) => a + b.credits * b.points, 0) / gradedCredits
       : null;
   const sgpiStr = sgpiNum !== null ? sgpiNum.toFixed(2) : null;
-
-  // Floating Today's Lecture Bar
-  const { iso: todayISO, dayKey: todayKey } = getTodayInfo();
-  const todaysSlots = profile?.timetable?.[todayKey] || [];
-  const todayLogs = profile?.attendanceLogs?.[todayISO] || {};
-  const nextUnmarkedSlot = !todayLogs.__holiday
-    ? todaysSlots.find((s) => !todayLogs[s.id]?.status) || todaysSlots[0]
-    : null;
-  const courseMap = Object.fromEntries(subjects.map((s) => [s.code, s.name]));
-
-  const quickMarkSlot = async (slot, status) => {
-    if (!slot) return;
-    const prev = todayLogs[slot.id]?.status;
-    const nextDayLog = { ...todayLogs };
-    if (prev === status) delete nextDayLog[slot.id];
-    else nextDayLog[slot.id] = { status, courseCode: slot.courseCode };
-    const nextLogs = { ...(profile.attendanceLogs || {}), [todayISO]: nextDayLog };
-    setProfile((p) => ({ ...p, attendanceLogs: nextLogs }));
-    await setDoc(doc(db, "users", user.uid), { attendanceLogs: nextLogs }, { merge: true });
-  };
 
   const filteredSubjects = subjects.filter((s) => {
     const matchesSearch =
@@ -429,7 +408,7 @@ export default function App() {
           </p>
           <button
             onClick={handleLogin}
-            className="mt-8 w-full bg-white text-black font-semibold py-3.5 px-4 rounded-full text-sm flex items-center justify-center gap-2 active:scale-[0.98] transition cursor-pointer shadow-[0_8px_28px_rgba(255,255,255,0.2)]"
+            className="mt-8 w-full bg-white text-black font-semibold py-3.5 px-4 rounded-full text-sm flex items-center justify-center gap-2 active:scale-[0.98] transition cursor-pointer shadow-[0_8px_28px_rgba(255,255,255,0.16)]"
           >
             Continue with Google <ArrowUpRight size={16} />
           </button>
@@ -438,39 +417,69 @@ export default function App() {
     );
   }
 
-  // 2. Onboarding Screen
+  // 2. Onboarding Screen (Clean Vertical Layout)
   if (!profile) {
     return (
-      <div className="min-h-screen relative flex items-center justify-center p-4 py-8">
+      <div className="min-h-screen relative flex items-center justify-center p-4 py-10">
         <div className="liquid-ambient" />
         <form
           onSubmit={handleSaveOnboarding}
-          className="relative z-10 w-full max-w-md glass-card rounded-[32px] p-6 space-y-5"
+          className="relative z-10 w-full max-w-md glass-card rounded-[32px] p-6 sm:p-7 space-y-5"
         >
           <div>
             <p className="text-[11px] font-mono text-zinc-400 uppercase tracking-wider">
               Setup · {APP_VERSION}
             </p>
             <h2 className="font-display text-2xl font-bold text-white mt-1">
-              Apni Details Set Karo
+              Set Up Your Profile
             </h2>
           </div>
 
-          <div>
-            <label className="text-xs text-zinc-400">Tumhara Naam kya hai?</label>
+          <div className="space-y-1.5">
+            <label className="text-xs text-zinc-400">Your Name</label>
             <input
               required
               type="text"
               value={fullName}
               onChange={(e) => setFullName(e.target.value)}
               placeholder="e.g. Rachit"
-              className="mt-1.5 w-full glass-input rounded-2xl px-4 py-3 text-sm text-white outline-none"
+              className="w-full glass-input rounded-2xl px-4 py-3 text-sm text-white outline-none"
             />
           </div>
 
-          <div>
+          <div className="space-y-1.5">
+            <label className="text-xs text-zinc-400">Roll Number</label>
+            <input
+              required
+              type="text"
+              value={rollNo}
+              onChange={(e) => setRollNo(e.target.value)}
+              placeholder="e.g. 25104B0018"
+              className="w-full glass-input rounded-2xl px-4 py-3 text-sm text-white outline-none"
+            />
+          </div>
+
+          <div className="space-y-2">
+            <label className="text-xs text-zinc-400">Branch</label>
+            <div className="grid grid-cols-5 gap-1.5">
+              {BRANCH_LIST.map((b) => (
+                <button
+                  key={b}
+                  type="button"
+                  onClick={() => setBranch(b)}
+                  className={`py-2.5 rounded-xl text-xs font-mono font-semibold transition-all duration-200 cursor-pointer ${
+                    branch === b ? "bg-white text-black" : "glass-input text-zinc-400"
+                  }`}
+                >
+                  {b}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="space-y-2">
             <label className="text-xs text-zinc-400">Semester</label>
-            <div className="mt-1.5 grid grid-cols-8 gap-1.5">
+            <div className="grid grid-cols-8 gap-1.5">
               {SEM_LIST.map((s) => (
                 <button
                   key={s}
@@ -486,79 +495,61 @@ export default function App() {
             </div>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div>
-              <label className="text-xs text-zinc-400">Roll Number</label>
-              <input
-                required
-                type="text"
-                value={rollNo}
-                onChange={(e) => setRollNo(e.target.value)}
-                placeholder="25104B0018"
-                className="mt-1.5 w-full glass-input rounded-2xl px-4 py-3 text-sm text-white outline-none"
-              />
-            </div>
-
-            <div>
-              <label className="text-xs text-zinc-400">Branch</label>
-              <div className="mt-1.5 flex flex-wrap gap-1.5">
-                {BRANCH_LIST.map((b) => (
-                  <button
-                    key={b}
-                    type="button"
-                    onClick={() => setBranch(b)}
-                    className={`px-2.5 py-2 rounded-xl text-xs font-mono font-semibold transition-all duration-200 cursor-pointer ${
-                      branch === b ? "bg-white text-black" : "glass-input text-zinc-400"
-                    }`}
-                  >
-                    {b}
-                  </button>
-                ))}
-              </div>
-            </div>
-          </div>
-
-          <div>
-            <div className="flex justify-between text-xs">
+          <div className="space-y-2">
+            <div className="flex items-center justify-between text-xs">
               <span className="text-zinc-400">Target Pointer</span>
               <span className="font-mono text-emerald-400">
-                {Number(targetPointer || 0).toFixed(1)}
+                {formatPointer(targetPointer)} SGPI
               </span>
             </div>
-            <div className="mt-1.5 flex items-center gap-1.5">
-              {POINTER_PRESETS.map((p) => (
-                <button
-                  key={p}
-                  type="button"
-                  onClick={() => setTargetPointer(String(p))}
-                  className={`flex-1 py-2.5 rounded-xl text-xs font-mono font-semibold transition-all duration-200 cursor-pointer ${
-                    Number(targetPointer) === p
-                      ? "bg-white text-black"
-                      : "glass-input text-zinc-400"
-                  }`}
-                >
-                  {p}
-                </button>
-              ))}
+            <div className="grid grid-cols-5 gap-1.5">
+              {POINTER_PRESETS.map((p) => {
+                const isSelected = customPointer === "" && Number(targetPointer) === p;
+                return (
+                  <button
+                    key={p}
+                    type="button"
+                    onClick={() => {
+                      setTargetPointer(String(p));
+                      setCustomPointer("");
+                    }}
+                    className={`py-2.5 rounded-xl text-xs font-mono font-semibold transition-all duration-200 cursor-pointer ${
+                      isSelected ? "bg-white text-black" : "glass-input text-zinc-400"
+                    }`}
+                  >
+                    {p}
+                  </button>
+                );
+              })}
+            </div>
+            <div className="glass-input rounded-2xl px-4 py-2.5 flex items-center justify-between gap-3">
+              <span className="text-[11px] text-zinc-400 shrink-0">Custom SGPI</span>
               <input
                 type="text"
                 inputMode="decimal"
-                value={targetPointer}
-                onChange={(e) => setTargetPointer(e.target.value)}
-                className="w-14 text-center glass-input rounded-xl py-2.5 text-xs font-mono text-white outline-none"
+                value={customPointer}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  setCustomPointer(val);
+                  if (val.trim() !== "" && !isNaN(Number(val))) {
+                    setTargetPointer(val);
+                  }
+                }}
+                placeholder="e.g. 9.25"
+                className="w-full text-right bg-transparent text-xs font-mono text-white placeholder:text-zinc-600 outline-none"
               />
             </div>
           </div>
 
-          <div>
+          <div className="space-y-2">
             <label className="text-xs text-zinc-400">
               MDM Elective <span className="text-zinc-500">(Optional)</span>
             </label>
-            <div className="mt-1.5 flex flex-wrap gap-1.5">
+            <div className="flex flex-wrap gap-1.5">
               <button
                 type="button"
                 onClick={() => setMdm("")}
-                className={`px-3 py-2 rounded-full text-xs font-semibold transition-all duration-200 cursor-pointer ${
+                className={`px-3.5 py-2 rounded-full text-xs font-semibold transition-all duration-200 cursor-pointer ${
                   mdm === "" ? "bg-white text-black" : "glass-input text-zinc-400"
                 }`}
               >
@@ -569,7 +560,7 @@ export default function App() {
                   key={opt.code}
                   type="button"
                   onClick={() => setMdm(opt.name)}
-                  className={`px-3 py-2 rounded-full text-xs font-semibold transition-all duration-200 cursor-pointer ${
+                  className={`px-3.5 py-2 rounded-full text-xs font-semibold transition-all duration-200 cursor-pointer ${
                     mdm === opt.name
                       ? "bg-white text-black"
                       : "glass-input text-zinc-400"
@@ -583,7 +574,7 @@ export default function App() {
 
           <button
             type="submit"
-            className="w-full bg-white text-black font-semibold py-3.5 rounded-full text-sm cursor-pointer active:scale-[0.98] transition shadow-[0_8px_24px_rgba(255,255,255,0.16)]"
+            className="w-full bg-white text-black font-semibold py-3.5 rounded-full text-sm cursor-pointer active:scale-[0.98] transition shadow-[0_8px_24px_rgba(255,255,255,0.14)]"
           >
             Open Dashboard
           </button>
@@ -597,11 +588,11 @@ export default function App() {
 
   // 3. Main Liquid Glass App Shell
   return (
-    <div className="min-h-screen text-white pb-44 relative">
+    <div className="min-h-screen text-white pb-28 relative">
       <div className="liquid-ambient" />
 
       <main ref={viewRef} className="relative z-10 max-w-md mx-auto px-4 pt-5 space-y-5">
-        {/* Minimal Top Header (No [P] logo — clean Branch & Sem + Avatar) */}
+        {/* Minimal Top Header (Branch · Sem + Avatar) */}
         <header className="flex items-center justify-between py-1">
           <button
             onClick={() => setTab("home")}
@@ -633,7 +624,7 @@ export default function App() {
               </p>
             </div>
 
-            {/* Liquid Glass Big SGPI Card */}
+            {/* Big SGPI Card */}
             <div
               onClick={() => setTab("marks")}
               className="soothe-enter glass-card rounded-[26px] p-5 space-y-3 cursor-pointer active:scale-[0.99] transition-transform duration-300"
@@ -657,12 +648,12 @@ export default function App() {
                     SGPI
                   </p>
                   <p className="text-[11px] font-mono text-emerald-400 mt-1">
-                    Target {Number(profile.targetPointer).toFixed(1)}
+                    Target {formatPointer(profile.targetPointer)}
                   </p>
                 </div>
               </div>
 
-              <div className="pt-2.5 border-t border-white/[0.08] flex items-center justify-between text-xs text-zinc-300">
+              <div className="pt-2.5 border-t border-white/[0.06] flex items-center justify-between text-xs text-zinc-300">
                 <span>View Marks & 9-Pointer Radar</span>
                 <ChevronRight size={15} className="text-zinc-400" />
               </div>
@@ -690,7 +681,7 @@ export default function App() {
                     <button
                       key={sub.code}
                       onClick={() => setActiveCode(sub.code)}
-                      className="w-full text-left glass-card hover:bg-white/[0.09] active:scale-[0.985] rounded-2xl px-4 py-3.5 transition-all duration-300 flex items-center justify-between gap-3 cursor-pointer"
+                      className="w-full text-left glass-card hover:bg-white/[0.075] active:scale-[0.985] rounded-2xl px-4 py-3.5 transition-all duration-300 flex items-center justify-between gap-3 cursor-pointer"
                     >
                       <div className="min-w-0">
                         <p className="text-[11px] font-mono text-zinc-400">
@@ -706,9 +697,9 @@ export default function App() {
                           <span
                             className={`text-xs font-mono font-semibold px-2.5 py-1 rounded-full ${
                               st.grade === "O"
-                                ? "bg-emerald-400/15 text-emerald-300 border border-emerald-400/25"
+                                ? "bg-emerald-400/15 text-emerald-300 border border-emerald-400/20"
                                 : st.grade === "A"
-                                ? "bg-sky-400/15 text-sky-300 border border-sky-400/25"
+                                ? "bg-sky-400/15 text-sky-300 border border-sky-400/20"
                                 : "bg-white/10 text-zinc-200"
                             }`}
                           >
@@ -755,7 +746,7 @@ export default function App() {
                   onClick={() => setFilter(f)}
                   className={`px-3.5 py-1.5 rounded-full text-xs font-semibold cursor-pointer transition-all duration-300 shrink-0 ${
                     filter === f
-                      ? "bg-white text-black shadow-[0_4px_14px_rgba(255,255,255,0.2)]"
+                      ? "bg-white text-black shadow-[0_4px_14px_rgba(255,255,255,0.16)]"
                       : "glass-card text-zinc-400 hover:text-white"
                   }`}
                 >
@@ -774,7 +765,7 @@ export default function App() {
                   <button
                     key={sub.code}
                     onClick={() => setActiveCode(sub.code)}
-                    className="w-full text-left glass-card hover:bg-white/[0.09] active:scale-[0.985] rounded-2xl p-4 transition-all duration-300 flex items-center justify-between gap-3 cursor-pointer"
+                    className="w-full text-left glass-card hover:bg-white/[0.075] active:scale-[0.985] rounded-2xl p-4 transition-all duration-300 flex items-center justify-between gap-3 cursor-pointer"
                   >
                     <div className="min-w-0">
                       <p className="text-[11px] font-mono text-zinc-400">
@@ -844,7 +835,7 @@ export default function App() {
               </h1>
             </div>
 
-            {/* True 3D 180-Degree Flip Card (Takes 1 full second) */}
+            {/* 3D 180-Degree Flip Card (1 full second) */}
             <div
               onClick={() => setIdFlipped((f) => !f)}
               className="soothe-enter flip-scene cursor-pointer select-none"
@@ -869,7 +860,7 @@ export default function App() {
                     </div>
 
                     <div className="flex items-center gap-4 my-3">
-                      <div className="w-16 h-16 rounded-full bg-white/10 overflow-hidden shrink-0 ring-1 ring-white/20 flex items-center justify-center text-xl font-bold">
+                      <div className="w-16 h-16 rounded-full bg-white/10 overflow-hidden shrink-0 ring-1 ring-white/10 flex items-center justify-center text-xl font-bold">
                         {profile.photoURL ? (
                           <img
                             src={profile.photoURL}
@@ -900,14 +891,14 @@ export default function App() {
                   </div>
 
                   {/* Right Vertical Dashed Strip */}
-                  <div className="w-9 border-l border-dashed border-white/15 flex items-center justify-center py-3 bg-white/[0.02]">
+                  <div className="w-9 border-l border-dashed border-white/[0.08] flex items-center justify-center py-3 bg-white/[0.015]">
                     <span className="vertical-card-text text-[10px] font-mono tracking-widest text-zinc-400 whitespace-nowrap">
                       {firstName}'s CARD · {firstName}
                     </span>
                   </div>
                 </div>
 
-                {/* BACK FACE (180° rotated) */}
+                {/* BACK FACE */}
                 <div className="flip-face flip-back absolute inset-0 glass-card rounded-[26px] overflow-hidden flex">
                   <div className="flex-1 p-5 flex flex-col justify-between items-center text-center">
                     <div className="w-full flex items-center justify-between text-[10px] font-mono text-zinc-400">
@@ -915,7 +906,7 @@ export default function App() {
                       <span className="text-emerald-400">VERIFIED</span>
                     </div>
 
-                    <div className="px-4 py-3 rounded-2xl bg-black/45 border border-white/15 w-full flex flex-col items-center">
+                    <div className="px-4 py-3 rounded-2xl bg-black/45 border border-white/[0.07] w-full flex flex-col items-center">
                       <div className="flex items-center gap-[3px] h-11">
                         {[3, 1, 2, 4, 1, 2, 3, 1, 4, 2, 1, 3, 2, 1, 4, 2, 3, 1, 2].map(
                           (w, idx) => (
@@ -933,7 +924,7 @@ export default function App() {
                     </div>
 
                     <div className="w-full flex items-center justify-between text-[10px] font-mono text-zinc-400">
-                      <span>TARGET {Number(profile.targetPointer).toFixed(1)}</span>
+                      <span>TARGET {formatPointer(profile.targetPointer)}</span>
                       <span>{profile.mdm || "NO MDM"}</span>
                     </div>
                   </div>
@@ -947,7 +938,7 @@ export default function App() {
 
               <button
                 onClick={openAccountDetails}
-                className="w-full glass-card hover:bg-white/[0.09] active:scale-[0.99] rounded-2xl px-4 py-4 flex items-center justify-between transition-all duration-300 cursor-pointer"
+                className="w-full glass-card hover:bg-white/[0.075] active:scale-[0.99] rounded-2xl px-4 py-4 flex items-center justify-between transition-all duration-300 cursor-pointer"
               >
                 <div className="flex items-center gap-3">
                   <UserCog size={18} className="text-zinc-200" />
@@ -963,7 +954,7 @@ export default function App() {
 
               <button
                 onClick={() => setIdFlipped((f) => !f)}
-                className="w-full glass-card hover:bg-white/[0.09] active:scale-[0.99] rounded-2xl px-4 py-4 flex items-center justify-between transition-all duration-300 cursor-pointer"
+                className="w-full glass-card hover:bg-white/[0.075] active:scale-[0.99] rounded-2xl px-4 py-4 flex items-center justify-between transition-all duration-300 cursor-pointer"
               >
                 <div className="flex items-center gap-3">
                   <QrCode size={18} className="text-zinc-200" />
@@ -1003,73 +994,9 @@ export default function App() {
         )}
       </main>
 
-      {/* Floating Today's Lecture Bar (Above Floating Capsule Nav) */}
-      <div className="fixed bottom-[94px] inset-x-0 z-30 px-4 pointer-events-none">
-        <div className="max-w-md mx-auto pointer-events-auto glass-capsule rounded-full px-4 py-2.5 flex items-center justify-between gap-3">
-          {nextUnmarkedSlot ? (
-            <>
-              <div
-                onClick={() => setTab("attendance")}
-                className="min-w-0 flex-1 cursor-pointer pl-1"
-              >
-                <p className="text-xs font-semibold text-white truncate">
-                  {courseMap[nextUnmarkedSlot.courseCode] || nextUnmarkedSlot.courseCode}
-                </p>
-                <p className="text-[10px] font-mono text-zinc-400 truncate">
-                  Today {nextUnmarkedSlot.time} · {nextUnmarkedSlot.courseCode}
-                </p>
-              </div>
-              <div className="flex items-center gap-1.5 shrink-0">
-                <button
-                  onClick={() => quickMarkSlot(nextUnmarkedSlot, "present")}
-                  className={`w-8 h-8 rounded-full flex items-center justify-center cursor-pointer transition-all duration-200 ${
-                    todayLogs[nextUnmarkedSlot.id]?.status === "present"
-                      ? "bg-emerald-400 text-black"
-                      : "bg-white/10 text-white hover:bg-emerald-400 hover:text-black"
-                  }`}
-                  title="Mark Present"
-                >
-                  <Check size={14} />
-                </button>
-                <button
-                  onClick={() => quickMarkSlot(nextUnmarkedSlot, "absent")}
-                  className={`w-8 h-8 rounded-full flex items-center justify-center cursor-pointer transition-all duration-200 ${
-                    todayLogs[nextUnmarkedSlot.id]?.status === "absent"
-                      ? "bg-rose-500 text-white"
-                      : "bg-white/10 text-zinc-300 hover:bg-rose-500 hover:text-white"
-                  }`}
-                  title="Mark Absent"
-                >
-                  <X size={14} />
-                </button>
-              </div>
-            </>
-          ) : (
-            <div
-              onClick={() => setTab("attendance")}
-              className="flex items-center justify-between w-full cursor-pointer px-1 py-0.5"
-            >
-              <div className="min-w-0">
-                <p className="text-xs font-semibold text-white truncate">
-                  {todayLogs.__holiday
-                    ? "Holiday Today"
-                    : `${profile.branch} Sem ${profile.currentSem} Timetable`}
-                </p>
-                <p className="text-[10px] font-mono text-zinc-400 truncate">
-                  {todayLogs.__holiday
-                    ? "No lectures counted today"
-                    : "Tap to add today's lectures"}
-                </p>
-              </div>
-              <ChevronRight size={15} className="text-zinc-400 shrink-0" />
-            </div>
-          )}
-        </div>
-      </div>
-
-      {/* Floating Liquid Glass Capsule Bottom Nav (Detached from Bottom Edge + Swiping Curve) */}
+      {/* Floating Frosted Liquid Glass Capsule Bottom Nav */}
       <div className="fixed bottom-5 inset-x-0 z-30 px-5 pointer-events-none">
-        <nav className="max-w-[330px] mx-auto pointer-events-auto glass-capsule rounded-full p-1.5">
+        <nav className="max-w-[330px] mx-auto pointer-events-auto glass-capsule backdrop-blur-xl rounded-full p-1.5">
           <div className="relative grid grid-cols-4 items-center">
             {/* Animated Swiping Liquid Glass Curve Capsule */}
             <div
@@ -1104,7 +1031,7 @@ export default function App() {
         </nav>
       </div>
 
-      {/* Account Details & Permanent Delete Sheet (Liquid Glass) */}
+      {/* Account Details & Permanent Delete Sheet (Clean Vertical Spacing) */}
       {accountOpen && (
         <div className="fixed inset-0 z-50 flex items-end justify-center">
           <div
@@ -1115,10 +1042,10 @@ export default function App() {
 
           <div
             ref={accountSheetRef}
-            className="glass-sheet relative z-10 w-full max-w-md max-h-[90vh] overflow-y-auto rounded-t-[32px] p-6 space-y-5"
+            className="glass-sheet relative z-10 w-full max-w-md max-h-[88vh] overflow-y-auto rounded-t-[32px] p-6 pb-8 space-y-6"
           >
             <div className="flex justify-center">
-              <div className="w-11 h-1 rounded-full bg-white/25" />
+              <div className="w-11 h-1 rounded-full bg-white/15" />
             </div>
 
             <div className="text-center">
@@ -1128,27 +1055,62 @@ export default function App() {
               </p>
             </div>
 
-            <form onSubmit={handleUpdateProfile} className="space-y-4">
-              <div>
+            <form onSubmit={handleUpdateProfile} className="space-y-5">
+              {/* Name */}
+              <div className="space-y-1.5">
                 <label className="text-xs text-zinc-400">Name</label>
                 <input
                   required
                   type="text"
                   value={editForm.name}
                   onChange={(e) => setEditForm({ ...editForm, name: e.target.value })}
-                  className="mt-1 w-full glass-input rounded-2xl px-4 py-3 text-sm text-white outline-none"
+                  className="w-full glass-input rounded-2xl px-4 py-3 text-sm text-white outline-none"
                 />
               </div>
 
-              <div>
+              {/* Roll Number (Full Width) */}
+              <div className="space-y-1.5">
+                <label className="text-xs text-zinc-400">Roll Number</label>
+                <input
+                  required
+                  type="text"
+                  value={editForm.rollNo}
+                  onChange={(e) => setEditForm({ ...editForm, rollNo: e.target.value })}
+                  className="w-full glass-input rounded-2xl px-4 py-3 text-sm text-white outline-none"
+                />
+              </div>
+
+              {/* Branch (Clean Single Row) */}
+              <div className="space-y-2">
+                <label className="text-xs text-zinc-400">Branch</label>
+                <div className="grid grid-cols-5 gap-1.5">
+                  {BRANCH_LIST.map((b) => (
+                    <button
+                      key={b}
+                      type="button"
+                      onClick={() => setEditForm({ ...editForm, branch: b })}
+                      className={`py-2.5 rounded-xl text-xs font-mono font-semibold cursor-pointer transition-all ${
+                        editForm.branch === b
+                          ? "bg-white text-black"
+                          : "glass-input text-zinc-400"
+                      }`}
+                    >
+                      {b}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* Semester */}
+              <div className="space-y-2">
                 <label className="text-xs text-zinc-400">Semester</label>
-                <div className="mt-1.5 grid grid-cols-8 gap-1.5">
+                <div className="grid grid-cols-8 gap-1.5">
                   {SEM_LIST.map((s) => (
                     <button
                       key={s}
                       type="button"
                       onClick={() => setEditForm({ ...editForm, currentSem: s })}
-                      className={`py-2 rounded-xl text-xs font-mono font-semibold cursor-pointer transition-all ${
+                      className={`py-2.5 rounded-xl text-xs font-mono font-semibold cursor-pointer transition-all ${
                         editForm.currentSem === s
                           ? "bg-white text-black"
                           : "glass-input text-zinc-400"
@@ -1160,76 +1122,68 @@ export default function App() {
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="text-xs text-zinc-400">Roll Number</label>
-                  <input
-                    required
-                    type="text"
-                    value={editForm.rollNo}
-                    onChange={(e) => setEditForm({ ...editForm, rollNo: e.target.value })}
-                    className="mt-1 w-full glass-input rounded-2xl px-3.5 py-2.5 text-sm text-white outline-none"
-                  />
+              {/* Target Pointer (Presets + Separate Custom Field — No Duplicate Pill) */}
+              <div className="space-y-2">
+                <div className="flex items-center justify-between text-xs">
+                  <span className="text-zinc-400">Target Pointer</span>
+                  <span className="font-mono text-emerald-400">
+                    {formatPointer(editForm.targetPointer)} SGPI
+                  </span>
                 </div>
-                <div>
-                  <label className="text-xs text-zinc-400">Branch</label>
-                  <div className="mt-1 flex flex-wrap gap-1">
-                    {BRANCH_LIST.map((b) => (
+
+                <div className="grid grid-cols-5 gap-1.5">
+                  {POINTER_PRESETS.map((p) => {
+                    const isSelected =
+                      editCustomPointer === "" && Number(editForm.targetPointer) === p;
+                    return (
                       <button
-                        key={b}
+                        key={p}
                         type="button"
-                        onClick={() => setEditForm({ ...editForm, branch: b })}
-                        className={`px-2 py-1.5 rounded-lg text-[11px] font-mono font-semibold cursor-pointer transition ${
-                          editForm.branch === b
+                        onClick={() => {
+                          setEditForm({ ...editForm, targetPointer: String(p) });
+                          setEditCustomPointer("");
+                        }}
+                        className={`py-2.5 rounded-xl text-xs font-mono font-semibold cursor-pointer transition-all ${
+                          isSelected
                             ? "bg-white text-black"
                             : "glass-input text-zinc-400"
                         }`}
                       >
-                        {b}
+                        {p}
                       </button>
-                    ))}
-                  </div>
+                    );
+                  })}
                 </div>
-              </div>
 
-              <div>
-                <label className="text-xs text-zinc-400">Target Pointer</label>
-                <div className="mt-1.5 flex items-center gap-1.5">
-                  {POINTER_PRESETS.map((p) => (
-                    <button
-                      key={p}
-                      type="button"
-                      onClick={() =>
-                        setEditForm({ ...editForm, targetPointer: String(p) })
-                      }
-                      className={`flex-1 py-2 rounded-xl text-xs font-mono font-semibold cursor-pointer transition ${
-                        Number(editForm.targetPointer) === p
-                          ? "bg-white text-black"
-                          : "glass-input text-zinc-400"
-                      }`}
-                    >
-                      {p}
-                    </button>
-                  ))}
+                <div className="glass-input rounded-2xl px-4 py-2.5 flex items-center justify-between gap-3">
+                  <span className="text-[11px] text-zinc-400 shrink-0">Custom SGPI</span>
                   <input
                     type="text"
                     inputMode="decimal"
-                    value={editForm.targetPointer}
-                    onChange={(e) =>
-                      setEditForm({ ...editForm, targetPointer: e.target.value })
-                    }
-                    className="w-14 text-center glass-input rounded-xl py-2 text-xs font-mono text-white outline-none"
+                    value={editCustomPointer}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setEditCustomPointer(val);
+                      if (val.trim() !== "" && !isNaN(Number(val))) {
+                        setEditForm((prev) => ({ ...prev, targetPointer: val }));
+                      }
+                    }}
+                    placeholder="e.g. 9.25"
+                    className="w-full text-right bg-transparent text-xs font-mono text-white placeholder:text-zinc-600 outline-none"
                   />
                 </div>
               </div>
 
-              <div>
-                <label className="text-xs text-zinc-400">MDM Elective (Optional)</label>
-                <div className="mt-1.5 flex flex-wrap gap-1.5">
+              {/* MDM Elective */}
+              <div className="space-y-2">
+                <label className="text-xs text-zinc-400">
+                  MDM Elective <span className="text-zinc-500">(Optional)</span>
+                </label>
+                <div className="flex flex-wrap gap-1.5">
                   <button
                     type="button"
                     onClick={() => setEditForm({ ...editForm, mdm: "" })}
-                    className={`px-3 py-1.5 rounded-full text-xs font-semibold cursor-pointer transition ${
+                    className={`px-3.5 py-2 rounded-full text-xs font-semibold cursor-pointer transition ${
                       editForm.mdm === ""
                         ? "bg-white text-black"
                         : "glass-input text-zinc-400"
@@ -1242,7 +1196,7 @@ export default function App() {
                       key={opt.code}
                       type="button"
                       onClick={() => setEditForm({ ...editForm, mdm: opt.name })}
-                      className={`px-3 py-1.5 rounded-full text-xs font-semibold cursor-pointer transition ${
+                      className={`px-3.5 py-2 rounded-full text-xs font-semibold cursor-pointer transition ${
                         editForm.mdm === opt.name
                           ? "bg-white text-black"
                           : "glass-input text-zinc-400"
@@ -1254,15 +1208,16 @@ export default function App() {
                 </div>
               </div>
 
-              <label className="flex items-center gap-2 text-xs text-zinc-400 cursor-pointer pt-1">
+              <label className="flex items-start gap-2.5 text-xs text-zinc-400 cursor-pointer pt-1">
                 <input
                   type="checkbox"
                   checked={editForm.resetSubjects}
                   onChange={(e) =>
                     setEditForm({ ...editForm, resetSubjects: e.target.checked })
                   }
+                  className="mt-0.5"
                 />
-                Reload subjects for selected MDM (clears entered marks)
+                <span>Reload subjects for selected MDM (clears entered marks)</span>
               </label>
 
               <div className="grid grid-cols-2 gap-2.5 pt-2">
@@ -1282,8 +1237,8 @@ export default function App() {
               </div>
             </form>
 
-            {/* Danger Zone: Permanent Delete Account */}
-            <div className="pt-4 border-t border-white/10 space-y-3">
+            {/* Danger Zone: Permanent Delete Account (English) */}
+            <div className="pt-5 border-t border-white/[0.06] space-y-3">
               <div className="flex items-center gap-2 text-rose-400 text-xs font-semibold">
                 <AlertTriangle size={14} />
                 <span>Danger Zone</span>
@@ -1293,23 +1248,26 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => setDeleteStep(true)}
-                  className="w-full py-3 rounded-2xl bg-rose-500/10 border border-rose-500/25 text-rose-400 text-xs font-semibold flex items-center justify-center gap-2 hover:bg-rose-500/20 transition cursor-pointer"
+                  className="w-full py-3 rounded-2xl bg-rose-500/10 border border-rose-500/20 text-rose-400 text-xs font-semibold flex items-center justify-center gap-2 hover:bg-rose-500/15 transition cursor-pointer"
                 >
                   <Trash2 size={14} />
                   Delete Account Permanently
                 </button>
               ) : (
-                <div className="p-4 rounded-2xl bg-rose-500/10 border border-rose-500/30 space-y-3">
-                  <p className="text-xs text-rose-200 leading-relaxed">
-                    Isse aapka poora profile, marks, timetable aur attendance{" "}
-                    <strong>permanently delete</strong> ho jayega. Confirm karne ke liye
-                    neeche <strong className="font-mono text-white">DELETE</strong> likho:
+                <div className="p-4 rounded-2xl bg-rose-500/10 border border-rose-500/25 space-y-3">
+                  <p className="text-xs text-rose-200/90 leading-relaxed">
+                    This action cannot be undone and will{" "}
+                    <strong className="text-white">permanently erase all your data</strong>{" "}
+                    — including your profile, marks, timetable, and attendance. Please
+                    think carefully before proceeding. Type{" "}
+                    <strong className="font-mono text-white">DELETE</strong> below to
+                    confirm:
                   </p>
                   <input
                     type="text"
                     value={deleteConfirmText}
                     onChange={(e) => setDeleteConfirmText(e.target.value)}
-                    placeholder="Type DELETE"
+                    placeholder="Type DELETE to confirm"
                     className="w-full glass-input rounded-xl px-3.5 py-2.5 text-xs font-mono text-white outline-none"
                   />
                   {deleteError && (
