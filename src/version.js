@@ -3,6 +3,13 @@ export const APP_RELEASE_DATE = "2026-12-16";
 
 export const VERSION_HISTORY = [
   {
+    version: "v2.1.3",
+    date: "2026-12-16",
+    changes: [
+      "Upgraded scroll header to a two-stage animation: shrinks smoothly on initial scroll, then glides upward and fades out cleanly so nothing stays pinned over cards",
+    ],
+  },
+  {
     version: "v2.1.2",
     date: "2026-12-16",
     changes: [

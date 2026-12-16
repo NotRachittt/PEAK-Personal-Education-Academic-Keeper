@@ -293,6 +293,7 @@ html.light {
    ========================================================= */
 .peak-app-shell {
   --scroll-p: 0;
+  --exit-p: 0;
   --top-blur-o: 0;
 }
 
@@ -301,7 +302,7 @@ html.light {
   top: 0;
   left: 0;
   right: 0;
-  height: calc(96px + env(safe-area-inset-top, 0px));
+  height: calc(76px + env(safe-area-inset-top, 0px));
   z-index: 25;
   pointer-events: none;
   opacity: var(--top-blur-o);
@@ -437,22 +438,34 @@ html.light {
   will-change: transform, opacity;
 }
 
+.collapsing-top-right {
+  opacity: calc(1 - var(--exit-p));
+  transform: translate3d(0, calc(var(--exit-p) * -14px), 0);
+  will-change: transform, opacity;
+}
+
 .collapsing-title-main {
   transform-origin: left center;
-  transform: translate3d(0px, calc(46px - var(--scroll-p) * 46px), 0)
-    scale(calc(1 - var(--scroll-p) * 0.36));
-  will-change: transform;
+  transform: translate3d(
+      0px,
+      calc(46px - var(--scroll-p) * 44px - var(--exit-p) * 28px),
+      0
+    )
+    scale(calc(1 - var(--scroll-p) * 0.34 - var(--exit-p) * 0.08));
+  opacity: calc(1 - var(--exit-p));
+  will-change: transform, opacity;
 }
 
 .collapsing-title-settings {
   transform-origin: left center;
   transform: translate3d(
       calc(var(--scroll-p) * 46px),
-      calc(46px - var(--scroll-p) * 46px),
+      calc(46px - var(--scroll-p) * 44px - var(--exit-p) * 28px),
       0
     )
-    scale(calc(1 - var(--scroll-p) * 0.36));
-  will-change: transform;
+    scale(calc(1 - var(--scroll-p) * 0.34 - var(--exit-p) * 0.08));
+  opacity: calc(1 - var(--exit-p));
+  will-change: transform, opacity;
 }
 
 .collapsing-subtitle {

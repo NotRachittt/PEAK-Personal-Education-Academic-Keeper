@@ -282,6 +282,7 @@ export default function App() {
   const [deleteError, setDeleteError] = useState("");
 
   const appShellRef = useRef(null);
+  const headerBarRef = useRef(null);
   const viewRef = useRef(null);
   const navPillRef = useRef(null);
   const navMountedRef = useRef(false);
@@ -441,18 +442,24 @@ export default function App() {
     if (!profile) return;
     let rafId = 0;
 
-    const syncScroll = () => {
+   const syncScroll = () => {
       rafId = 0;
       const scrollTop =
         window.scrollY ||
         document.documentElement.scrollTop ||
         document.body.scrollTop ||
         0;
-      const p = Math.min(1, Math.max(0, scrollTop / 68));
+      const p = Math.min(1, Math.max(0, scrollTop / 64));
+      const exitP = Math.min(1, Math.max(0, (scrollTop - 44) / 60));
       const blurOpacity = Math.min(1, Math.max(0, scrollTop / 36));
       if (appShellRef.current) {
         appShellRef.current.style.setProperty("--scroll-p", p.toFixed(4));
+        appShellRef.current.style.setProperty("--exit-p", exitP.toFixed(4));
         appShellRef.current.style.setProperty("--top-blur-o", blurOpacity.toFixed(4));
+      }
+      if (headerBarRef.current) {
+        headerBarRef.current.style.pointerEvents =
+          !settingsOpen && exitP > 0.85 ? "none" : "auto";
       }
     };
 
@@ -1374,8 +1381,11 @@ export default function App() {
         <div className="bottom-blur-tint" />
       </div>
 
-      {/* Scroll-Driven Systematic Collapsing Sticky Header (All 4 Tabs + Settings) */}
-      <div className="collapsing-header-shell sticky top-0 z-30 max-w-md mx-auto px-4">
+      {/* Scroll-Driven Collapsing Header (Shrinks -> Glides Up -> Fades Away) */}
+      <div
+        ref={headerBarRef}
+        className="collapsing-header-shell sticky top-0 z-30 max-w-md mx-auto px-4"
+      >
         <div className="relative h-12 flex items-center justify-between">
           {settingsOpen ? (
             <button
@@ -1412,7 +1422,7 @@ export default function App() {
               {isDark ? <Moon size={16} /> : <Sun size={16} />}
             </button>
           ) : tab === "profile" ? (
-            <div className="relative z-20 glass-card rounded-full px-2.5 py-1 flex items-center gap-1.5">
+            <div className="collapsing-top-right relative z-20 glass-card rounded-full px-2.5 py-1 flex items-center gap-1.5">
               <span className="relative flex h-2 w-2">
                 <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
                 <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500" />
@@ -1424,7 +1434,7 @@ export default function App() {
           ) : (
             <button
               onClick={() => navigateToTab("profile")}
-              className="relative z-20 w-9 h-9 rounded-full overflow-hidden glass-card flex items-center justify-center text-xs font-bold cursor-pointer active:scale-95 transition"
+              className="collapsing-top-right relative z-20 w-9 h-9 rounded-full overflow-hidden glass-card flex items-center justify-center text-xs font-bold cursor-pointer active:scale-95 transition"
             >
               {profile.photoURL ? (
                 <img
