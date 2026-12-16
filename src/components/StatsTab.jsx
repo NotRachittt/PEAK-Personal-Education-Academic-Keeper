@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   TrendingUp,
   TrendingDown,
@@ -40,6 +40,21 @@ function buildSmoothPath(points) {
   return d;
 }
 
+function attachMagnetic(el, e) {
+  const rect = el.getBoundingClientRect();
+  const x = (e.clientX - rect.left - rect.width / 2) * 0.18;
+  const y = (e.clientY - rect.top - rect.height / 2) * 0.24;
+  el.classList.add("is-attracted");
+  el.style.setProperty("--mx", `${x.toFixed(1)}px`);
+  el.style.setProperty("--my", `${y.toFixed(1)}px`);
+}
+
+function resetMagnetic(el) {
+  el.classList.remove("is-attracted");
+  el.style.setProperty("--mx", "0px");
+  el.style.setProperty("--my", "0px");
+}
+
 export default function StatsTab({
   semSummaries,
   cgpaStats,
@@ -48,10 +63,19 @@ export default function StatsTab({
   viewingSem,
   onOpenSemester,
   onSaveQuickSgpi,
+  onVibrate,
 }) {
   const [editingSem, setEditingSem] = useState(null);
   const [sgpiInput, setSgpiInput] = useState("");
   const [selectedGraphSem, setSelectedGraphSem] = useState(null);
+  const [pulsingSem, setPulsingSem] = useState(null);
+  const pulseTimerRef = useRef(null);
+
+  useEffect(() => {
+    return () => {
+      if (pulseTimerRef.current) clearTimeout(pulseTimerRef.current);
+    };
+  }, []);
 
   const tracked = semSummaries.filter((s) => s.effectiveSgpi !== null);
   const targetNum = Number(targetPointer) || 9.0;
@@ -128,7 +152,12 @@ export default function StatsTab({
     plottedPoints[plottedPoints.length - 1] ||
     null;
 
-  const startQuickEdit = (summary) => {
+  const toggleQuickEdit = (summary) => {
+    onVibrate?.();
+    if (editingSem === summary.sem) {
+      setEditingSem(null);
+      return;
+    }
     setEditingSem(summary.sem);
     setSgpiInput(
       summary.manualSgpi !== "" && summary.manualSgpi !== undefined
@@ -139,32 +168,41 @@ export default function StatsTab({
     );
   };
 
-  const handleSaveEdit = async (e) => {
+  const handleSaveEdit = async (e, semNum) => {
     e.preventDefault();
-    if (editingSem === null) return;
+    onVibrate?.();
     const cleanSgpi = sgpiInput.trim();
     const numSgpi = cleanSgpi === "" ? "" : Math.min(10, Math.max(0, Number(cleanSgpi)));
 
-    await onSaveQuickSgpi(editingSem, {
+    await onSaveQuickSgpi(semNum, {
       manualSgpi: cleanSgpi === "" || isNaN(numSgpi) ? "" : String(numSgpi),
     });
+
     setEditingSem(null);
+    setPulsingSem(semNum);
+    if (pulseTimerRef.current) clearTimeout(pulseTimerRef.current);
+    pulseTimerRef.current = setTimeout(() => setPulsingSem(null), 520);
   };
 
   return (
     <div className="space-y-4">
-      {/* CGPA Hero Card */}
+      {/* CGPA Hero Card (Reveal with Marks) */}
       <div className="soothe-enter glass-card rounded-[26px] p-5 space-y-3">
         <div className="flex items-center justify-between gap-4">
-          <div className="flex items-baseline gap-1">
-            <span className="font-display text-5xl font-bold tabular-nums tracking-tight text-theme">
-              {cgpaStats.cgpaStr ? cgpaStats.cgpaStr.split(".")[0] : "--"}
-            </span>
-            {cgpaStats.cgpaStr && (
-              <span className="font-display text-2xl font-bold text-theme-sub">
-                .{cgpaStats.cgpaStr.split(".")[1]}
+          <div className="reveal-mask">
+            <div
+              key={cgpaStats.cgpaStr ?? "empty"}
+              className="reveal-mask-inner gap-1"
+            >
+              <span className="font-display text-5xl font-bold tabular-nums tracking-tight text-theme">
+                {cgpaStats.cgpaStr ? cgpaStats.cgpaStr.split(".")[0] : "--"}
               </span>
-            )}
+              {cgpaStats.cgpaStr && (
+                <span className="font-display text-2xl font-bold text-theme-sub">
+                  .{cgpaStats.cgpaStr.split(".")[1]}
+                </span>
+              )}
+            </div>
           </div>
 
           <div className="text-right">
@@ -299,7 +337,11 @@ export default function StatsTab({
               return (
                 <g
                   key={sem}
-                  onClick={() => pt && setSelectedGraphSem(sem)}
+                  onClick={() => {
+                    if (!pt) return;
+                    onVibrate?.();
+                    setSelectedGraphSem(sem);
+                  }}
                   className={pt ? "cursor-pointer" : ""}
                 >
                   {!pt && (
@@ -367,11 +409,16 @@ export default function StatsTab({
           </div>
           {latestSem && prevSem ? (
             <>
-              <p className="font-display text-xl font-bold tabular-nums text-theme">
-                {prevSem.effectiveSgpi.toFixed(2)}{" "}
-                <span className="text-theme-muted font-normal text-sm">→</span>{" "}
-                {latestSem.effectiveSgpi.toFixed(2)}
-              </p>
+              <div className="reveal-mask">
+                <p
+                  key={`${prevSem.sem}-${latestSem.sem}`}
+                  className="reveal-mask-inner font-display text-xl font-bold tabular-nums text-theme"
+                >
+                  {prevSem.effectiveSgpi.toFixed(2)}{" "}
+                  <span className="text-theme-muted font-normal text-sm mx-1">→</span>
+                  {latestSem.effectiveSgpi.toFixed(2)}
+                </p>
+              </div>
               <p className="text-[10px] font-mono text-theme-sub">
                 Sem {prevSem.sem} to Sem {latestSem.sem}
               </p>
@@ -395,12 +442,17 @@ export default function StatsTab({
           </div>
           {bestSem ? (
             <>
-              <p className="font-display text-xl font-bold tabular-nums text-theme">
-                {bestSem.effectiveSgpi.toFixed(2)}{" "}
-                <span className="text-xs font-mono text-emerald-500">
-                  S{bestSem.sem}
-                </span>
-              </p>
+              <div className="reveal-mask">
+                <p
+                  key={`best-${bestSem.sem}-${bestSem.effectiveSgpi.toFixed(2)}`}
+                  className="reveal-mask-inner font-display text-xl font-bold tabular-nums text-theme gap-1"
+                >
+                  {bestSem.effectiveSgpi.toFixed(2)}
+                  <span className="text-xs font-mono text-emerald-500">
+                    S{bestSem.sem}
+                  </span>
+                </p>
+              </div>
               <p className="text-[10px] font-mono text-theme-sub">
                 {requiredNextSgpi !== null
                   ? requiredNextSgpi > 10
@@ -424,7 +476,7 @@ export default function StatsTab({
         </div>
       </div>
 
-      {/* All 8 Semesters List */}
+      {/* All 8 Semesters List (Expand the Same Element + Crossfade Icons + Pulse Confirm) */}
       <div className="soothe-enter space-y-2.5 pt-1">
         <div className="flex items-center justify-between px-1">
           <h2 className="font-display text-base font-semibold text-theme">
@@ -440,16 +492,19 @@ export default function StatsTab({
             const isEditing = editingSem === s.sem;
             const isCurrent = s.sem === currentSem;
             const isViewing = s.sem === viewingSem;
+            const isPulsing = pulsingSem === s.sem;
 
             return (
               <div
                 key={s.sem}
-                className="glass-card rounded-2xl p-3.5 transition-all"
+                className={`pulse-confirm glass-card rounded-2xl p-3.5 transition-all duration-300 ${
+                  isPulsing ? "is-pulsing text-emerald-500" : ""
+                }`}
               >
                 <div className="flex items-center justify-between gap-3">
                   <div className="flex items-center gap-3 min-w-0">
                     <div
-                      className={`w-10 h-10 rounded-xl flex items-center justify-center font-mono text-xs font-bold shrink-0 ${
+                      className={`w-10 h-10 rounded-xl flex items-center justify-center font-mono text-xs font-bold shrink-0 transition-colors ${
                         isViewing ? "btn-primary" : "glass-input text-theme"
                       }`}
                     >
@@ -473,7 +528,7 @@ export default function StatsTab({
                           ? `${s.gradedSubjects}/${s.subjectCount} graded`
                           : s.source === "quick"
                           ? "Quick SGPA saved"
-                          : `${s.subjectCount} courses ready`}
+                          : `${s.subjectCount} subjects ready`}
                       </p>
                     </div>
                   </div>
@@ -487,22 +542,39 @@ export default function StatsTab({
                       {formatNum(s.effectiveSgpi)}
                     </span>
 
+                    {/* Crossfade Icons with Blur (Pencil <-> X) */}
                     <button
                       type="button"
-                      onClick={() =>
-                        isEditing ? setEditingSem(null) : startQuickEdit(s)
-                      }
-                      title="Quick SGPA"
-                      className="w-8 h-8 rounded-full glass-input flex items-center justify-center text-theme-sub hover:text-theme cursor-pointer transition"
+                      onClick={() => toggleQuickEdit(s)}
+                      title={isEditing ? "Close" : "Quick SGPA"}
+                      className="w-10 h-10 rounded-full glass-input flex items-center justify-center text-theme-sub hover:text-theme cursor-pointer active:scale-90 transition"
                     >
-                      {isEditing ? <X size={13} /> : <Pencil size={13} />}
+                      <span className="icon-blur-swap w-4 h-4">
+                        <span
+                          className={`icon-blur-layer ${
+                            isEditing ? "is-inactive" : "is-active"
+                          }`}
+                        >
+                          <Pencil size={13} />
+                        </span>
+                        <span
+                          className={`icon-blur-layer ${
+                            isEditing ? "is-active" : "is-inactive"
+                          }`}
+                        >
+                          <X size={14} />
+                        </span>
+                      </span>
                     </button>
 
                     <button
                       type="button"
-                      onClick={() => onOpenSemester(s.sem)}
+                      onClick={() => {
+                        onVibrate?.();
+                        onOpenSemester(s.sem);
+                      }}
                       title={`Open Semester ${s.sem}`}
-                      className="px-2.5 h-8 rounded-full glass-input hover:opacity-90 flex items-center gap-1 text-[11px] font-semibold text-theme cursor-pointer transition"
+                      className="px-3 h-10 rounded-full glass-input hover:opacity-90 flex items-center gap-1 text-[11px] font-semibold text-theme cursor-pointer active:scale-95 transition"
                     >
                       <span>Open</span>
                       <ArrowUpRight size={12} />
@@ -510,50 +582,57 @@ export default function StatsTab({
                   </div>
                 </div>
 
-                {/* Inline Quick SGPA Form (No Credits Field) */}
-                {isEditing && (
-                  <form
-                    onSubmit={handleSaveEdit}
-                    className="mt-3 pt-3 border-t border-theme space-y-2.5"
-                  >
-                    {s.source === "marks" && (
-                      <p className="text-[11px] text-theme-sub">
-                        Auto-calculated from subject marks. Open this semester to edit
-                        individual subjects.
-                      </p>
-                    )}
+                {/* Expand the Same Element (Smooth Inline Accordion) */}
+                <div className={`inline-expand-wrap ${isEditing ? "is-open" : ""}`}>
+                  <div className="inline-expand-inner">
+                    <form
+                      onSubmit={(e) => handleSaveEdit(e, s.sem)}
+                      className="mt-3 pt-3 border-t border-theme space-y-2.5"
+                    >
+                      {s.source === "marks" && (
+                        <p className="text-[11px] text-theme-sub">
+                          Auto-calculated from subject marks. Open this semester to edit
+                          individual subjects.
+                        </p>
+                      )}
 
-                    <label className="glass-input rounded-xl px-3.5 py-2.5 block">
-                      <span className="text-[10px] font-mono text-theme-sub block">
-                        SGPA (0–10)
-                      </span>
-                      <input
-                        type="text"
-                        inputMode="decimal"
-                        value={sgpiInput}
-                        onChange={(e) => setSgpiInput(e.target.value)}
-                        placeholder="Enter SGPA"
-                        className="w-full bg-transparent text-sm font-mono font-bold text-theme placeholder:opacity-40 outline-none mt-0.5"
-                      />
-                    </label>
+                      <label className="glass-input rounded-xl px-3.5 py-2.5 block">
+                        <span className="text-[10px] font-mono text-theme-sub block">
+                          SGPA (0–10)
+                        </span>
+                        <input
+                          type="text"
+                          inputMode="decimal"
+                          value={isEditing ? sgpiInput : ""}
+                          onChange={(e) => setSgpiInput(e.target.value)}
+                          placeholder="Enter SGPA"
+                          className="w-full bg-transparent text-sm font-mono font-bold text-theme placeholder:opacity-40 outline-none mt-0.5"
+                        />
+                      </label>
 
-                    <div className="flex items-center justify-end gap-2">
-                      <button
-                        type="button"
-                        onClick={() => setEditingSem(null)}
-                        className="px-3.5 py-2 rounded-full glass-input text-xs font-semibold text-theme-sub cursor-pointer"
-                      >
-                        Cancel
-                      </button>
-                      <button
-                        type="submit"
-                        className="px-4 py-2 rounded-full btn-primary text-xs font-semibold inline-flex items-center gap-1 cursor-pointer"
-                      >
-                        <Check size={13} /> Save
-                      </button>
-                    </div>
-                  </form>
-                )}
+                      <div className="flex items-center justify-end gap-2">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            onVibrate?.();
+                            setEditingSem(null);
+                          }}
+                          className="px-4 h-10 rounded-full glass-input text-xs font-semibold text-theme-sub cursor-pointer"
+                        >
+                          Cancel
+                        </button>
+                        <button
+                          type="submit"
+                          onMouseMove={(e) => attachMagnetic(e.currentTarget, e)}
+                          onMouseLeave={(e) => resetMagnetic(e.currentTarget)}
+                          className="magnetic-btn px-4 h-10 rounded-full btn-primary text-xs font-semibold inline-flex items-center gap-1 cursor-pointer"
+                        >
+                          <Check size={13} /> Save
+                        </button>
+                      </div>
+                    </form>
+                  </div>
+                </div>
               </div>
             );
           })}

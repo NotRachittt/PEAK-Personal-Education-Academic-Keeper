@@ -45,16 +45,16 @@
 
   --sheet-bg: linear-gradient(
     180deg,
-    rgba(24, 24, 29, 0.9) 0%,
-    rgba(13, 13, 16, 0.97) 100%
+    rgba(24, 24, 29, 0.92) 0%,
+    rgba(13, 13, 16, 0.98) 100%
   );
   --sheet-border: rgba(255, 255, 255, 0.085);
   --sheet-shadow: 0 -20px 60px rgba(0, 0, 0, 0.75);
 
   --input-bg: rgba(255, 255, 255, 0.04);
-  --input-focus-bg: rgba(255, 255, 255, 0.07);
+  --input-focus-bg: rgba(255, 255, 255, 0.075);
   --input-border: rgba(255, 255, 255, 0.058);
-  --input-focus-border: rgba(255, 255, 255, 0.2);
+  --input-focus-border: rgba(255, 255, 255, 0.22);
 
   --divider: rgba(255, 255, 255, 0.065);
   --btn-primary-bg: #ffffff;
@@ -72,7 +72,6 @@
   --barcode-box-bg: rgba(0, 0, 0, 0.45);
   --barcode-bar: rgba(255, 255, 255, 0.95);
 
-  /* Stronger top tint so collapsed header text never clashes with scrolling cards */
   --top-blur-tint: linear-gradient(
     to bottom,
     rgba(4, 4, 6, 0.88) 0%,
@@ -88,7 +87,6 @@
     transparent 100%
   );
 
-  /* Creator Card Soothing Aurora Palette (Dark) */
   --creator-blob-1: rgba(96, 165, 250, 0.28);
   --creator-blob-2: rgba(167, 139, 250, 0.25);
   --creator-blob-3: rgba(52, 211, 153, 0.22);
@@ -99,8 +97,11 @@
   --toggle-thumb-off: #a1a1aa;
   --toggle-thumb-on: #09090b;
 
+  --skeleton-base: rgba(255, 255, 255, 0.05);
+  --skeleton-highlight: rgba(255, 255, 255, 0.11);
+
   --select-option-bg: #121216;
-  --backdrop-scrim: rgba(0, 0, 0, 0.65);
+  --backdrop-scrim: rgba(0, 0, 0, 0.62);
 }
 
 html.light {
@@ -145,7 +146,7 @@ html.light {
 
   --sheet-bg: linear-gradient(
     180deg,
-    rgba(255, 255, 255, 0.92) 0%,
+    rgba(255, 255, 255, 0.94) 0%,
     rgba(245, 247, 251, 0.98) 100%
   );
   --sheet-border: rgba(15, 23, 42, 0.08);
@@ -154,7 +155,7 @@ html.light {
   --input-bg: rgba(15, 23, 42, 0.045);
   --input-focus-bg: rgba(255, 255, 255, 0.92);
   --input-border: rgba(15, 23, 42, 0.075);
-  --input-focus-border: rgba(15, 23, 42, 0.22);
+  --input-focus-border: rgba(15, 23, 42, 0.24);
 
   --divider: rgba(15, 23, 42, 0.075);
   --btn-primary-bg: #111318;
@@ -187,7 +188,6 @@ html.light {
     transparent 100%
   );
 
-  /* Creator Card Soothing Aurora Palette (Light) */
   --creator-blob-1: rgba(59, 130, 246, 0.26);
   --creator-blob-2: rgba(139, 92, 246, 0.22);
   --creator-blob-3: rgba(16, 185, 129, 0.22);
@@ -198,8 +198,11 @@ html.light {
   --toggle-thumb-off: #ffffff;
   --toggle-thumb-on: #ffffff;
 
+  --skeleton-base: rgba(15, 23, 42, 0.06);
+  --skeleton-highlight: rgba(255, 255, 255, 0.85);
+
   --select-option-bg: #ffffff;
-  --backdrop-scrim: rgba(15, 23, 42, 0.35);
+  --backdrop-scrim: rgba(15, 23, 42, 0.36);
 }
 
 @layer base {
@@ -289,7 +292,7 @@ html.light {
 }
 
 /* =========================================================
-   PROGRESSIVE TOP BLUR (Cumulative Stacked Bands — No mask-image)
+   PROGRESSIVE TOP & BOTTOM BLUR
    ========================================================= */
 .peak-app-shell {
   --scroll-p: 0;
@@ -316,47 +319,12 @@ html.light {
   pointer-events: none;
 }
 
-.top-band-1 {
-  top: 0;
-  height: 100%;
-  backdrop-filter: blur(1px);
-  -webkit-backdrop-filter: blur(1px);
-}
-
-.top-band-2 {
-  top: 0;
-  height: 82%;
-  backdrop-filter: blur(2px);
-  -webkit-backdrop-filter: blur(2px);
-}
-
-.top-band-3 {
-  top: 0;
-  height: 64%;
-  backdrop-filter: blur(3px);
-  -webkit-backdrop-filter: blur(3px);
-}
-
-.top-band-4 {
-  top: 0;
-  height: 48%;
-  backdrop-filter: blur(5px);
-  -webkit-backdrop-filter: blur(5px);
-}
-
-.top-band-5 {
-  top: 0;
-  height: 32%;
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
-}
-
-.top-band-6 {
-  top: 0;
-  height: 18%;
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
-}
+.top-band-1 { top: 0; height: 100%; backdrop-filter: blur(1px); -webkit-backdrop-filter: blur(1px); }
+.top-band-2 { top: 0; height: 82%; backdrop-filter: blur(2px); -webkit-backdrop-filter: blur(2px); }
+.top-band-3 { top: 0; height: 64%; backdrop-filter: blur(3px); -webkit-backdrop-filter: blur(3px); }
+.top-band-4 { top: 0; height: 48%; backdrop-filter: blur(5px); -webkit-backdrop-filter: blur(5px); }
+.top-band-5 { top: 0; height: 32%; backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
+.top-band-6 { top: 0; height: 18%; backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); }
 
 .top-blur-tint {
   position: absolute;
@@ -364,9 +332,6 @@ html.light {
   background: var(--top-blur-tint);
 }
 
-/* =========================================================
-   REVERSE BOTTOM BLUR (Light Above -> Heavy Behind Bottom Nav)
-   ========================================================= */
 .bottom-progressive-blur {
   position: fixed;
   bottom: 0;
@@ -377,47 +342,12 @@ html.light {
   pointer-events: none;
 }
 
-.bottom-band-1 {
-  bottom: 0;
-  height: 100%;
-  backdrop-filter: blur(1px);
-  -webkit-backdrop-filter: blur(1px);
-}
-
-.bottom-band-2 {
-  bottom: 0;
-  height: 82%;
-  backdrop-filter: blur(2px);
-  -webkit-backdrop-filter: blur(2px);
-}
-
-.bottom-band-3 {
-  bottom: 0;
-  height: 64%;
-  backdrop-filter: blur(3px);
-  -webkit-backdrop-filter: blur(3px);
-}
-
-.bottom-band-4 {
-  bottom: 0;
-  height: 48%;
-  backdrop-filter: blur(5px);
-  -webkit-backdrop-filter: blur(5px);
-}
-
-.bottom-band-5 {
-  bottom: 0;
-  height: 32%;
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
-}
-
-.bottom-band-6 {
-  bottom: 0;
-  height: 18%;
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
-}
+.bottom-band-1 { bottom: 0; height: 100%; backdrop-filter: blur(1px); -webkit-backdrop-filter: blur(1px); }
+.bottom-band-2 { bottom: 0; height: 82%; backdrop-filter: blur(2px); -webkit-backdrop-filter: blur(2px); }
+.bottom-band-3 { bottom: 0; height: 64%; backdrop-filter: blur(3px); -webkit-backdrop-filter: blur(3px); }
+.bottom-band-4 { bottom: 0; height: 48%; backdrop-filter: blur(5px); -webkit-backdrop-filter: blur(5px); }
+.bottom-band-5 { bottom: 0; height: 32%; backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
+.bottom-band-6 { bottom: 0; height: 18%; backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); }
 
 .bottom-blur-tint {
   position: absolute;
@@ -426,10 +356,11 @@ html.light {
 }
 
 /* =========================================================
-   SCROLL-DRIVEN SYSTEMATIC COLLAPSING HEADER (All Screens)
+   TWO-STAGE SCROLL-DRIVEN COLLAPSING HEADER
    ========================================================= */
 .collapsing-header-shell {
   padding-top: calc(14px + env(safe-area-inset-top, 0px));
+  transition: opacity 0.32s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .collapsing-top-pill {
@@ -475,6 +406,24 @@ html.light {
 }
 
 /* =========================================================
+   STAGE THE FOCUS (Scale & Dim Background When Sheet Opens)
+   ========================================================= */
+.stage-focus-content {
+  transform-origin: center top;
+  transition:
+    transform 0.38s cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 0.32s ease,
+    filter 0.32s ease;
+}
+
+.stage-focus-content.is-staged {
+  transform: scale(0.968) translate3d(0, 4px, 0);
+  opacity: 0.58;
+  filter: blur(1.2px);
+  pointer-events: none;
+}
+
+/* =========================================================
    LIQUID GLASS SURFACES
    ========================================================= */
 .glass-card {
@@ -483,7 +432,7 @@ html.light {
   box-shadow:
     inset 0 1px 0 var(--glass-card-inset),
     var(--glass-card-shadow);
-  transition: background-color 0.25s ease, border-color 0.25s ease, transform 0.25s ease;
+  transition: background-color 0.22s ease, border-color 0.22s ease, transform 0.22s ease;
 }
 
 .glass-card-interactive:hover {
@@ -518,12 +467,13 @@ html.light {
     inset 0 1px 0 var(--glass-card-inset),
     var(--sheet-shadow);
   transform: translate3d(0, 0, 0);
+  overscroll-behavior: contain;
 }
 
 .glass-input {
   background: var(--input-bg);
   border: 1px solid var(--input-border);
-  transition: border-color 0.25s ease, background-color 0.25s ease;
+  transition: border-color 0.22s ease, background-color 0.22s ease, box-shadow 0.22s ease;
 }
 
 .glass-input:focus-within,
@@ -532,17 +482,25 @@ html.light {
   border-color: var(--input-focus-border);
 }
 
-/* Pill Toggle Switch */
+/* =========================================================
+   1. TOGGLE SQUASH (Rubbery Squash & Stretch Switch)
+   ========================================================= */
 .peak-switch {
-  width: 46px;
-  height: 26px;
+  width: 50px;
+  height: 28px;
   border-radius: 999px;
   padding: 3px;
   background: var(--toggle-track-off);
-  transition: background-color 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+  transition:
+    background-color 0.28s cubic-bezier(0.22, 1, 0.36, 1),
+    transform 0.18s cubic-bezier(0.22, 1, 0.36, 1);
   display: inline-flex;
   align-items: center;
   flex-shrink: 0;
+}
+
+.peak-switch:active {
+  transform: scaleX(1.06) scaleY(0.93);
 }
 
 .peak-switch.is-on {
@@ -550,18 +508,347 @@ html.light {
 }
 
 .peak-switch-thumb {
-  width: 20px;
-  height: 20px;
+  width: 22px;
+  height: 22px;
   border-radius: 999px;
   background: var(--toggle-thumb-off);
   transform: translate3d(0, 0, 0);
-  transition: transform 0.32s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.25s ease;
+  transition:
+    transform 0.36s cubic-bezier(0.34, 1.56, 0.64, 1),
+    width 0.18s cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 0.25s ease;
   box-shadow: 0 2px 6px rgba(0, 0, 0, 0.24);
+}
+
+.peak-switch:active .peak-switch-thumb {
+  width: 27px;
 }
 
 .peak-switch.is-on .peak-switch-thumb {
   background: var(--toggle-thumb-on);
-  transform: translate3d(20px, 0, 0);
+  transform: translate3d(22px, 0, 0);
+}
+
+.peak-switch.is-on:active .peak-switch-thumb {
+  transform: translate3d(17px, 0, 0);
+}
+
+/* =========================================================
+   2. HOLD TO CONFIRM (Press & Hold Fill Bar)
+   ========================================================= */
+.hold-confirm-btn {
+  position: relative;
+  overflow: hidden;
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: none;
+  transition: transform 0.18s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.hold-confirm-btn.is-holding {
+  transform: scale(0.975);
+}
+
+.hold-confirm-fill {
+  position: absolute;
+  inset: 0;
+  transform-origin: left center;
+  transform: scaleX(0);
+  background: rgba(255, 255, 255, 0.28);
+  pointer-events: none;
+  will-change: transform;
+}
+
+/* =========================================================
+   3. MAGNETIC BUTTON (Pointer Attraction + Spring Return)
+   ========================================================= */
+.magnetic-btn {
+  --mx: 0px;
+  --my: 0px;
+  transform: translate3d(var(--mx), var(--my), 0);
+  transition:
+    transform 0.35s cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 0.2s ease,
+    box-shadow 0.25s ease;
+  will-change: transform;
+}
+
+.magnetic-btn.is-attracted {
+  transition: transform 0.08s linear, opacity 0.2s ease;
+}
+
+.magnetic-btn:active {
+  transform: translate3d(var(--mx), var(--my), 0) scale(0.965);
+}
+
+/* =========================================================
+   4. TAP PILL GLIDE (Sliding Segmented Filter Pill)
+   ========================================================= */
+.glide-pill-track {
+  position: relative;
+  display: grid;
+  padding: 4px;
+  border-radius: 999px;
+}
+
+.glide-pill-thumb {
+  position: absolute;
+  top: 4px;
+  bottom: 4px;
+  left: 4px;
+  border-radius: 999px;
+  background-color: var(--btn-primary-bg);
+  box-shadow: var(--btn-primary-shadow);
+  transition: transform 0.42s cubic-bezier(0.34, 1.32, 0.64, 1);
+  pointer-events: none;
+  will-change: transform;
+}
+
+/* =========================================================
+   5. SKELETON HANDOFF (Shimmering Glass Skeleton -> Fade In)
+   ========================================================= */
+.skeleton-block {
+  position: relative;
+  overflow: hidden;
+  background: var(--skeleton-base);
+}
+
+.skeleton-block::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    105deg,
+    transparent 20%,
+    var(--skeleton-highlight) 50%,
+    transparent 80%
+  );
+  transform: translate3d(-100%, 0, 0);
+  animation: skeletonSweep 1.35s ease-in-out infinite;
+  will-change: transform;
+}
+
+@keyframes skeletonSweep {
+  0% { transform: translate3d(-100%, 0, 0); }
+  100% { transform: translate3d(100%, 0, 0); }
+}
+
+.handoff-reveal {
+  animation: handoffFade 0.42s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes handoffFade {
+  from { opacity: 0; transform: translate3d(0, 8px, 0) scale(0.99); }
+  to { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+}
+
+/* =========================================================
+   6. BUTTON TO PROGRESS (Morphing Progress Fill)
+   ========================================================= */
+.btn-progress-fill {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    90deg,
+    rgba(16, 185, 129, 0.25),
+    rgba(16, 185, 129, 0.55),
+    rgba(16, 185, 129, 0.25)
+  );
+  background-size: 200% 100%;
+  animation: progressShimmer 1.1s linear infinite;
+  pointer-events: none;
+}
+
+@keyframes progressShimmer {
+  0% { background-position: 100% 0; }
+  100% { background-position: -100% 0; }
+}
+
+/* =========================================================
+   7. ORIGIN-AWARE MENU (Pops from Top-Left Trigger Pill)
+   ========================================================= */
+.origin-menu-panel {
+  transform-origin: top left;
+  animation: originPopIn 0.34s cubic-bezier(0.22, 1, 0.36, 1) both;
+  will-change: transform, opacity;
+}
+
+@keyframes originPopIn {
+  0% {
+    opacity: 0;
+    transform: translate3d(-6px, -8px, 0) scale(0.84);
+    filter: blur(4px);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+    filter: blur(0px);
+  }
+}
+
+/* =========================================================
+   8. SEARCH EXPAND (Focus Glow & Expansion)
+   ========================================================= */
+.search-expand-pill {
+  transition:
+    transform 0.32s cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 0.25s ease,
+    box-shadow 0.3s ease,
+    background-color 0.25s ease;
+}
+
+.search-expand-pill:focus-within {
+  transform: scale(1.018);
+  border-color: var(--input-focus-border);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.28), 0 0 0 1px var(--input-focus-border);
+}
+
+/* =========================================================
+   9. VELOCITY TILT (3D Interactive Card Tilt)
+   ========================================================= */
+.velocity-tilt-wrap {
+  --tilt-x: 0deg;
+  --tilt-y: 0deg;
+  transform: perspective(1000px) rotateX(var(--tilt-x)) rotateY(var(--tilt-y));
+  transition: transform 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: transform;
+}
+
+.velocity-tilt-wrap.is-tilting {
+  transition: transform 0.08s linear;
+}
+
+/* =========================================================
+   10. LIQUID HEART (Bouncy Fill + Splash Particles)
+   ========================================================= */
+.liquid-heart-btn {
+  position: relative;
+  transition: transform 0.22s cubic-bezier(0.34, 1.56, 0.64, 1), background-color 0.25s ease;
+}
+
+.liquid-heart-btn.is-liked {
+  animation: heartPop 0.48s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+@keyframes heartPop {
+  0% { transform: scale(1); }
+  30% { transform: scale(0.82); }
+  65% { transform: scale(1.22); }
+  100% { transform: scale(1); }
+}
+
+.liquid-heart-ring {
+  position: absolute;
+  inset: -4px;
+  border-radius: 999px;
+  border: 2px solid #f43f5e;
+  opacity: 0;
+  pointer-events: none;
+  animation: heartSplashRing 0.52s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes heartSplashRing {
+  0% { transform: scale(0.65); opacity: 0.9; }
+  100% { transform: scale(1.55); opacity: 0; }
+}
+
+/* =========================================================
+   11. PULSE TO CONFIRM (Tactile Ring Feedback)
+   ========================================================= */
+.pulse-confirm {
+  position: relative;
+}
+
+.pulse-confirm.is-pulsing::after {
+  content: "";
+  position: absolute;
+  inset: -2px;
+  border-radius: inherit;
+  border: 2px solid currentColor;
+  pointer-events: none;
+  animation: confirmPulseRing 0.48s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes confirmPulseRing {
+  0% { transform: scale(0.95); opacity: 0.85; }
+  100% { transform: scale(1.38); opacity: 0; }
+}
+
+/* =========================================================
+   12. EXPAND THE SAME ELEMENT (Smooth Grid Row Accordion)
+   ========================================================= */
+.inline-expand-wrap {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition:
+    grid-template-rows 0.36s cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 0.28s ease;
+}
+
+.inline-expand-wrap.is-open {
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
+
+.inline-expand-inner {
+  overflow: hidden;
+}
+
+/* =========================================================
+   13. CROSSFADE ICONS WITH BLUR
+   ========================================================= */
+.icon-blur-swap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.icon-blur-layer {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition:
+    opacity 0.28s cubic-bezier(0.22, 1, 0.36, 1),
+    transform 0.32s cubic-bezier(0.22, 1, 0.36, 1),
+    filter 0.28s ease;
+}
+
+.icon-blur-layer.is-active {
+  opacity: 1;
+  transform: scale(1) rotate(0deg);
+  filter: blur(0px);
+}
+
+.icon-blur-layer.is-inactive {
+  opacity: 0;
+  transform: scale(0.65) rotate(-18deg);
+  filter: blur(4px);
+  pointer-events: none;
+}
+
+/* =========================================================
+   14. REVEAL WITH MARKS (Clipped Upward Score Reveal)
+   ========================================================= */
+.reveal-mask {
+  display: inline-flex;
+  overflow: hidden;
+  vertical-align: bottom;
+}
+
+.reveal-mask-inner {
+  display: inline-flex;
+  align-items: baseline;
+  animation: maskRevealUp 0.52s cubic-bezier(0.22, 1, 0.36, 1) both;
+  will-change: transform, opacity;
+}
+
+@keyframes maskRevealUp {
+  0% { transform: translate3d(0, 105%, 0); opacity: 0; }
+  100% { transform: translate3d(0, 0%, 0); opacity: 1; }
 }
 
 /* =========================================================
@@ -620,50 +907,25 @@ html.light {
 }
 
 @keyframes creatorDriftA {
-  0%,
-  100% {
-    transform: translate3d(0, 0, 0) scale(1);
-  }
-  35% {
-    transform: translate3d(92px, 28px, 0) scale(1.16);
-  }
-  70% {
-    transform: translate3d(34px, 64px, 0) scale(0.92);
-  }
+  0%, 100% { transform: translate3d(0, 0, 0) scale(1); }
+  35% { transform: translate3d(92px, 28px, 0) scale(1.16); }
+  70% { transform: translate3d(34px, 64px, 0) scale(0.92); }
 }
 
 @keyframes creatorDriftB {
-  0%,
-  100% {
-    transform: translate3d(0, 0, 0) scale(1);
-  }
-  40% {
-    transform: translate3d(-96px, -32px, 0) scale(1.18);
-  }
-  75% {
-    transform: translate3d(-28px, -64px, 0) scale(0.94);
-  }
+  0%, 100% { transform: translate3d(0, 0, 0) scale(1); }
+  40% { transform: translate3d(-96px, -32px, 0) scale(1.18); }
+  75% { transform: translate3d(-28px, -64px, 0) scale(0.94); }
 }
 
 @keyframes creatorDriftC {
-  0%,
-  100% {
-    transform: translate3d(0, 0, 0) scale(0.94);
-    opacity: 0.72;
-  }
-  50% {
-    transform: translate3d(-58px, 28px, 0) scale(1.22);
-    opacity: 1;
-  }
+  0%, 100% { transform: translate3d(0, 0, 0) scale(0.94); opacity: 0.72; }
+  50% { transform: translate3d(-58px, 28px, 0) scale(1.22); opacity: 1; }
 }
 
 @keyframes creatorSilkSpin {
-  0% {
-    transform: rotate(0deg);
-  }
-  100% {
-    transform: rotate(360deg);
-  }
+  0% { transform: rotate(0deg); }
+  100% { transform: rotate(360deg); }
 }
 
 /* =========================================================
@@ -714,12 +976,8 @@ html.light {
 }
 
 @keyframes verticalBroadcast {
-  0% {
-    transform: translate3d(0, 0%, 0);
-  }
-  100% {
-    transform: translate3d(0, -50%, 0);
-  }
+  0% { transform: translate3d(0, 0%, 0); }
+  100% { transform: translate3d(0, -50%, 0); }
 }
 
 .card-sheen {
@@ -749,14 +1007,8 @@ html.light .card-sheen {
 }
 
 @keyframes cardSheenSweep {
-  0%,
-  18% {
-    transform: translate3d(-65%, 0, 0);
-  }
-  52%,
-  100% {
-    transform: translate3d(65%, 0, 0);
-  }
+  0%, 18% { transform: translate3d(-65%, 0, 0); }
+  52%, 100% { transform: translate3d(65%, 0, 0); }
 }
 
 .card-orb-1 {
@@ -770,21 +1022,13 @@ html.light .card-sheen {
 }
 
 @keyframes orbFloatA {
-  0% {
-    transform: translate3d(0px, 0px, 0) scale(1);
-  }
-  100% {
-    transform: translate3d(26px, 14px, 0) scale(1.15);
-  }
+  0% { transform: translate3d(0px, 0px, 0) scale(1); }
+  100% { transform: translate3d(26px, 14px, 0) scale(1.15); }
 }
 
 @keyframes orbFloatB {
-  0% {
-    transform: translate3d(0px, 0px, 0) scale(1);
-  }
-  100% {
-    transform: translate3d(-22px, -16px, 0) scale(1.12);
-  }
+  0% { transform: translate3d(0px, 0px, 0) scale(1); }
+  100% { transform: translate3d(-22px, -16px, 0) scale(1.12); }
 }
 
 .barcode-scan-line {
@@ -805,17 +1049,9 @@ html.light .card-sheen {
 }
 
 @keyframes barcodeScan {
-  0% {
-    transform: translate3d(0, 4px, 0);
-    opacity: 0.55;
-  }
-  50% {
-    opacity: 1;
-  }
-  100% {
-    transform: translate3d(0, 40px, 0);
-    opacity: 0.55;
-  }
+  0% { transform: translate3d(0, 4px, 0); opacity: 0.55; }
+  50% { opacity: 1; }
+  100% { transform: translate3d(0, 40px, 0); opacity: 0.55; }
 }
 
 /* Reduced Motion Toggle Support */
@@ -824,7 +1060,13 @@ html.reduced-motion .card-orb-1,
 html.reduced-motion .card-orb-2,
 html.reduced-motion .barcode-scan-line,
 html.reduced-motion .creator-aurora-blob,
-html.reduced-motion .creator-silk-wave {
+html.reduced-motion .creator-silk-wave,
+html.reduced-motion .skeleton-block::after {
   animation: none !important;
   opacity: 0.45;
+}
+
+html.reduced-motion .reveal-mask-inner,
+html.reduced-motion .origin-menu-panel {
+  animation: none !important;
 }

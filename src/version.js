@@ -1,15 +1,24 @@
-export const APP_VERSION = "v2.3.0";
+export const APP_VERSION = "v2.4.0";
 export const APP_RELEASE_DATE = "2026-12-16";
 
 export const VERSION_HISTORY = [
   {
+    version: "v2.4.0",
+    date: "2026-12-16",
+    changes: [
+      "Removed MDM selection across onboarding, account details, and templates for a cleaner, faster setup",
+      "Added tactile micro-interactions: Toggle Squash, Hold-to-Confirm on Sign Out & Delete, Magnetic CTAs, Tap Pill Glide, and Pulse-to-Confirm",
+      "Added Skeleton Handoff loading state, Origin-Aware Semester menu, Search Expand, Button-to-Progress bug submit, and Stage-the-Focus backdrop scaling",
+      "Added 3D Velocity Tilt on the Student ID Card, Crossfade Icons with Blur, Smooth Inline Card Expand, Masked Number Reveals, and a Liquid Heart on the Creator card",
+    ],
+  },
+  {
     version: "v2.3.0",
     date: "2026-12-16",
     changes: [
-      "Preloaded core Semester 1–8 subjects and labs for EXTC, CMPN, INFT, EXCS, and BIOM (excluding filler electives)",
+      "Preloaded core Semester 1–8 subjects and labs for EXTC, CMPN, INFT, EXCS, and BIOM",
       "Added a post-signup prompt for students starting above Semester 1 to quickly fill previous semester SGPA",
-      "Removed course codes, credits, marking pattern selectors, and manual Add Subject clutter across the entire app",
-      "Cleaned up all input placeholders app-wide and scoped MDM selection strictly to Semesters 3 and 4",
+      "Removed course codes, credits, marking pattern selectors, and cleaned up input placeholders app-wide",
     ],
   },
   {
@@ -25,14 +34,6 @@ export const VERSION_HISTORY = [
     date: "2026-12-16",
     changes: [
       "Upgraded scroll header to a two-stage animation: shrinks smoothly on initial scroll, then glides upward and fades out cleanly",
-    ],
-  },
-  {
-    version: "v2.1.2",
-    date: "2026-12-16",
-    changes: [
-      "Restored smooth scroll-driven collapsing header animation across all tabs and Settings",
-      "Fixed Bug Report delivery using preflight-free FormData with an automatic CORS-safe fallback",
     ],
   },
   {

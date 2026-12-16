@@ -1,13 +1,5 @@
 export const BRANCH_LIST = ["EXTC", "CMPN", "INFT", "EXCS", "BIOM"];
 
-export const MDM_LIST = [
-  { id: "innovation", name: "Innovation" },
-  { id: "bioinfo", name: "Bioinformatics" },
-  { id: "bizdev", name: "Business Development" },
-  { id: "robotics", name: "Robotics" },
-  { id: "clds", name: "CLDS" },
-];
-
 export function normalizeBranch(branch) {
   if (!branch) return "EXTC";
   const up = String(branch).toUpperCase();
@@ -56,21 +48,6 @@ const proj = (id, name, isaMax = 50, eseMax = 50) => ({
   mseMax: 0,
   eseMax,
   totalMax: isaMax + eseMax,
-  mse1: "",
-  mse2: "",
-  isaDirect: "",
-  ese: "",
-});
-
-const mdmCourse = (selectedMdm, semNum) => ({
-  code: `mdm_s${semNum}`,
-  name: selectedMdm,
-  mode: "MDM",
-  isMdm: true,
-  isaMax: 45,
-  mseMax: 30,
-  eseMax: 50,
-  totalMax: 125,
   mse1: "",
   mse2: "",
   isaDirect: "",
@@ -504,20 +481,14 @@ const CURRICULUM = {
   },
 };
 
-export function buildBranchSemSubjects(branch, semNum, selectedMdm = "") {
+export function buildBranchSemSubjects(branch, semNum) {
   const bKey = normalizeBranch(branch);
   const sNum = Number(semNum) || 1;
-  const base = (CURRICULUM[bKey]?.[sNum] || []).map((s) => ({ ...s }));
-
-  // MDM applies strictly to Semester 3 and Semester 4
-  if ((sNum === 3 || sNum === 4) && selectedMdm) {
-    base.push(mdmCourse(selectedMdm, sNum));
-  }
-  return base;
+  return (CURRICULUM[bKey]?.[sNum] || []).map((s) => ({ ...s }));
 }
 
 export function buildSem4Subjects() {
-  return buildBranchSemSubjects("EXTC", 4, "");
+  return buildBranchSemSubjects("EXTC", 4);
 }
 
 export function calcSubjectStats(sub) {
