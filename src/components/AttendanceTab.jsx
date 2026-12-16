@@ -1,7 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { doc, setDoc } from "firebase/firestore";
 import gsap from "gsap";
-import { db } from "../firebase";
 import { Plus, Trash2, Check, X, Ban, CalendarOff, Clock } from "lucide-react";
 
 const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
@@ -18,7 +16,14 @@ function getDayKey(isoDate) {
   return idx === 0 ? "Sun" : DAYS[idx - 1];
 }
 
-export default function AttendanceTab({ uid, subjects, profile, onProfilePatch }) {
+export default function AttendanceTab({
+  subjects,
+  timetable,
+  attendanceLogs,
+  viewingSem,
+  onSaveSemPatch,
+  onOpenAddSubject,
+}) {
   const [subTab, setSubTab] = useState("today");
   const [selectedDate, setSelectedDate] = useState(getTodayISO());
   const [editDay, setEditDay] = useState("Mon");
@@ -26,8 +31,15 @@ export default function AttendanceTab({ uid, subjects, profile, onProfilePatch }
   const [newTime, setNewTime] = useState("09:00");
   const panelRef = useRef(null);
 
-  const timetable = profile.timetable || {};
-  const logs = profile.attendanceLogs || {};
+  const safeTimetable = timetable || {};
+  const logs = attendanceLogs || {};
+
+  // Sync dropdown when user switches semesters or adds subjects
+  useEffect(() => {
+    setNewCourse((prev) =>
+      subjects.some((s) => s.code === prev) ? prev : subjects[0]?.code || ""
+    );
+  }, [subjects, viewingSem]);
 
   useEffect(() => {
     if (!panelRef.current) return;
@@ -38,27 +50,22 @@ export default function AttendanceTab({ uid, subjects, profile, onProfilePatch }
     );
   }, [subTab]);
 
-  const saveToCloud = async (patch) => {
-    onProfilePatch(patch);
-    await setDoc(doc(db, "users", uid), patch, { merge: true });
-  };
-
   const addSlot = async (e) => {
     e.preventDefault();
     if (!newCourse) return;
-    const daySlots = timetable[editDay] || [];
+    const daySlots = safeTimetable[editDay] || [];
     const slot = { id: `${editDay}_${Date.now()}`, courseCode: newCourse, time: newTime };
     const updatedDay = [...daySlots, slot].sort((a, b) => a.time.localeCompare(b.time));
-    await saveToCloud({ timetable: { ...timetable, [editDay]: updatedDay } });
+    await onSaveSemPatch({ timetable: { ...safeTimetable, [editDay]: updatedDay } });
   };
 
   const removeSlot = async (day, slotId) => {
-    const updatedDay = (timetable[day] || []).filter((s) => s.id !== slotId);
-    await saveToCloud({ timetable: { ...timetable, [day]: updatedDay } });
+    const updatedDay = (safeTimetable[day] || []).filter((s) => s.id !== slotId);
+    await onSaveSemPatch({ timetable: { ...safeTimetable, [day]: updatedDay } });
   };
 
   const dayKey = getDayKey(selectedDate);
-  const todaysSlots = timetable[dayKey] || [];
+  const todaysSlots = safeTimetable[dayKey] || [];
   const dayLog = logs[selectedDate] || {};
   const isHoliday = Boolean(dayLog.__holiday);
 
@@ -67,11 +74,11 @@ export default function AttendanceTab({ uid, subjects, profile, onProfilePatch }
     const nextDayLog = { ...dayLog };
     if (prev === status) delete nextDayLog[slot.id];
     else nextDayLog[slot.id] = { status, courseCode: slot.courseCode };
-    await saveToCloud({ attendanceLogs: { ...logs, [selectedDate]: nextDayLog } });
+    await onSaveSemPatch({ attendanceLogs: { ...logs, [selectedDate]: nextDayLog } });
   };
 
   const toggleHoliday = async () => {
-    await saveToCloud({
+    await onSaveSemPatch({
       attendanceLogs: { ...logs, [selectedDate]: { ...dayLog, __holiday: !isHoliday } },
     });
   };
@@ -148,7 +155,7 @@ export default function AttendanceTab({ uid, subjects, profile, onProfilePatch }
 
           <div className="text-right">
             <p className="text-xs text-theme-sub leading-tight">
-              Overall
+              Sem {viewingSem}
               <br />
               Attendance
             </p>
@@ -227,7 +234,7 @@ export default function AttendanceTab({ uid, subjects, profile, onProfilePatch }
               <div className="glass-card rounded-2xl p-8 text-center space-y-3">
                 <p className="text-xs text-theme-sub">
                   No lectures scheduled for{" "}
-                  <strong className="text-theme">{dayKey}</strong>.
+                  <strong className="text-theme">{dayKey}</strong> in Sem {viewingSem}.
                 </p>
                 <button
                   onClick={() => {
@@ -311,56 +318,71 @@ export default function AttendanceTab({ uid, subjects, profile, onProfilePatch }
                     editDay === d ? "btn-primary" : "glass-card text-theme-sub"
                   }`}
                 >
-                  {d} ({(timetable[d] || []).length})
+                  {d} ({(safeTimetable[d] || []).length})
                 </button>
               ))}
             </div>
 
-            <form onSubmit={addSlot} className="glass-card rounded-2xl p-4 space-y-3">
-              <div>
-                <label className="text-[11px] text-theme-sub">Subject / Lab</label>
-                <select
-                  value={newCourse}
-                  onChange={(e) => setNewCourse(e.target.value)}
-                  className="mt-1 w-full glass-input rounded-xl px-3.5 py-2.5 text-xs text-theme outline-none"
-                >
-                  {subjects.map((s) => (
-                    <option
-                      key={s.code}
-                      value={s.code}
-                      style={{
-                        backgroundColor: "var(--select-option-bg)",
-                        color: "var(--text-primary)",
-                      }}
-                    >
-                      {s.code} — {s.name} ({s.mode})
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <div className="flex gap-2">
-                <input
-                  type="time"
-                  value={newTime}
-                  onChange={(e) => setNewTime(e.target.value)}
-                  className="glass-input rounded-xl px-3.5 py-2.5 text-xs text-theme outline-none"
-                />
+            {subjects.length === 0 ? (
+              <div className="glass-card rounded-2xl p-6 text-center space-y-3">
+                <p className="text-xs text-theme-sub">
+                  Add subjects to Semester {viewingSem} first to build its timetable.
+                </p>
                 <button
-                  type="submit"
-                  className="flex-1 flex items-center justify-center gap-1.5 py-2.5 btn-primary rounded-full text-xs font-semibold cursor-pointer active:scale-[0.98] transition"
+                  type="button"
+                  onClick={onOpenAddSubject}
+                  className="px-4 py-2 btn-primary rounded-full text-xs font-semibold cursor-pointer"
                 >
-                  <Plus size={14} /> Add to {editDay}
+                  + Add Subject
                 </button>
               </div>
-            </form>
+            ) : (
+              <form onSubmit={addSlot} className="glass-card rounded-2xl p-4 space-y-3">
+                <div>
+                  <label className="text-[11px] text-theme-sub">Subject / Lab</label>
+                  <select
+                    value={newCourse}
+                    onChange={(e) => setNewCourse(e.target.value)}
+                    className="mt-1 w-full glass-input rounded-xl px-3.5 py-2.5 text-xs text-theme outline-none"
+                  >
+                    {subjects.map((s) => (
+                      <option
+                        key={s.code}
+                        value={s.code}
+                        style={{
+                          backgroundColor: "var(--select-option-bg)",
+                          color: "var(--text-primary)",
+                        }}
+                      >
+                        {s.code} — {s.name} ({s.mode})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div className="flex gap-2">
+                  <input
+                    type="time"
+                    value={newTime}
+                    onChange={(e) => setNewTime(e.target.value)}
+                    className="glass-input rounded-xl px-3.5 py-2.5 text-xs text-theme outline-none"
+                  />
+                  <button
+                    type="submit"
+                    className="flex-1 flex items-center justify-center gap-1.5 py-2.5 btn-primary rounded-full text-xs font-semibold cursor-pointer active:scale-[0.98] transition"
+                  >
+                    <Plus size={14} /> Add to {editDay}
+                  </button>
+                </div>
+              </form>
+            )}
 
             <div className="space-y-2">
-              {(timetable[editDay] || []).length === 0 ? (
+              {(safeTimetable[editDay] || []).length === 0 ? (
                 <p className="text-xs text-theme-sub p-6 text-center glass-card rounded-2xl">
                   No classes added for {editDay} yet.
                 </p>
               ) : (
-                (timetable[editDay] || []).map((slot) => (
+                (safeTimetable[editDay] || []).map((slot) => (
                   <div
                     key={slot.id}
                     className="glass-card rounded-2xl px-4 py-3.5 flex items-center justify-between text-xs"
@@ -386,36 +408,42 @@ export default function AttendanceTab({ uid, subjects, profile, onProfilePatch }
 
         {subTab === "stats" && (
           <div className="space-y-2">
-            {Object.values(subjectStats).map((s) => {
-              const pct =
-                s.conducted > 0 ? ((s.attended / s.conducted) * 100).toFixed(0) : null;
-              const ins = getInsight(s.attended, s.conducted);
-              return (
-                <div
-                  key={s.code}
-                  className="glass-card rounded-2xl px-4 py-3.5 flex items-center justify-between gap-3"
-                >
-                  <div className="min-w-0">
-                    <p className="text-sm font-semibold text-theme truncate">{s.name}</p>
-                    <p
-                      className={`text-[11px] mt-0.5 ${
-                        ins.safe ? "text-theme-sub" : "text-rose-500 font-medium"
-                      }`}
-                    >
-                      {s.code} · {ins.text}
-                    </p>
+            {Object.values(subjectStats).length === 0 ? (
+              <div className="glass-card rounded-2xl p-6 text-center text-xs text-theme-sub">
+                No subjects in Semester {viewingSem} yet.
+              </div>
+            ) : (
+              Object.values(subjectStats).map((s) => {
+                const pct =
+                  s.conducted > 0 ? ((s.attended / s.conducted) * 100).toFixed(0) : null;
+                const ins = getInsight(s.attended, s.conducted);
+                return (
+                  <div
+                    key={s.code}
+                    className="glass-card rounded-2xl px-4 py-3.5 flex items-center justify-between gap-3"
+                  >
+                    <div className="min-w-0">
+                      <p className="text-sm font-semibold text-theme truncate">{s.name}</p>
+                      <p
+                        className={`text-[11px] mt-0.5 ${
+                          ins.safe ? "text-theme-sub" : "text-rose-500 font-medium"
+                        }`}
+                      >
+                        {s.code} · {ins.text}
+                      </p>
+                    </div>
+                    <div className="text-right shrink-0 font-mono">
+                      <p className="text-base font-bold text-theme">
+                        {pct === null ? "--" : `${pct}%`}
+                      </p>
+                      <p className="text-[11px] text-theme-muted">
+                        {s.attended}/{s.conducted}
+                      </p>
+                    </div>
                   </div>
-                  <div className="text-right shrink-0 font-mono">
-                    <p className="text-base font-bold text-theme">
-                      {pct === null ? "--" : `${pct}%`}
-                    </p>
-                    <p className="text-[11px] text-theme-muted">
-                      {s.attended}/{s.conducted}
-                    </p>
-                  </div>
-                </div>
-              );
-            })}
+                );
+              })
+            )}
           </div>
         )}
       </div>

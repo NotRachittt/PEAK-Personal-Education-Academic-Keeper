@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   signInWithPopup,
   signOut,
@@ -13,13 +13,16 @@ import { buildSem4Subjects, calcSubjectStats } from "./data/vitTemplates";
 import { APP_VERSION, VERSION_HISTORY } from "./version";
 import SubjectDrawer from "./components/SubjectDrawer";
 import AttendanceTab from "./components/AttendanceTab";
+import StatsTab from "./components/StatsTab";
 import {
   Home,
   BookOpen,
   CalendarCheck,
+  TrendingUp,
   User,
   ChevronRight,
   ChevronLeft,
+  ChevronDown,
   ArrowUpRight,
   Pencil,
   Search,
@@ -41,6 +44,7 @@ import {
   Send,
   CheckCircle2,
   RotateCcw,
+  Plus,
 } from "lucide-react";
 
 // Match native display refresh rate (60Hz / 90Hz / 120Hz+) with GPU 3D compositing
@@ -60,10 +64,70 @@ const SEM_LIST = [1, 2, 3, 4, 5, 6, 7, 8];
 const POINTER_PRESETS = [8.0, 8.5, 9.0, 9.5, 10];
 const BUG_CATEGORIES = ["Bug / Glitch", "UI Issue", "Marks / Calc", "Idea"];
 
+// Standard VIT Mumbai marking presets for adding subjects to any semester
+const SUBJECT_PATTERNS = [
+  {
+    id: "theory2",
+    label: "2-Cr Theory",
+    mode: "Theory",
+    credits: 2,
+    isaMax: 15,
+    mseMax: 20,
+    eseMax: 40,
+  },
+  {
+    id: "theory3",
+    label: "3-Cr Theory",
+    mode: "Theory",
+    credits: 3,
+    isaMax: 20,
+    mseMax: 30,
+    eseMax: 50,
+  },
+  {
+    id: "lab1",
+    label: "1-Cr Lab",
+    mode: "Lab",
+    credits: 1,
+    isaMax: 25,
+    mseMax: 0,
+    eseMax: 25,
+  },
+  {
+    id: "mdm4",
+    label: "4-Cr MDM",
+    mode: "MDM",
+    credits: 4,
+    isaMax: 45,
+    mseMax: 30,
+    eseMax: 50,
+  },
+  {
+    id: "proj2",
+    label: "2-Cr Project",
+    mode: "Project",
+    credits: 2,
+    isaMax: 25,
+    mseMax: 0,
+    eseMax: 25,
+  },
+  {
+    id: "custom",
+    label: "Custom",
+    mode: "Theory",
+    credits: 3,
+    isaMax: 20,
+    mseMax: 30,
+    eseMax: 50,
+  },
+];
+
+// 5-Icon Liquid Glass Bottom Navigation
 const NAV_ITEMS = [
   { id: "home", icon: Home, label: "Home" },
   { id: "marks", icon: BookOpen, label: "Marks" },
   { id: "attendance", icon: CalendarCheck, label: "Attendance" },
+  { id: "stats", icon: TrendingUp, label: "Stats" },
   { id: "profile", icon: User, label: "Profile" },
 ];
 
@@ -102,13 +166,147 @@ function loadPrefs() {
         typeof parsed.showHomeTargets === "boolean"
           ? parsed.showHomeTargets
           : DEFAULT_PREFS.showHomeTargets,
-      defaultTab: ["home", "marks", "attendance"].includes(parsed.defaultTab)
+      defaultTab: ["home", "marks", "attendance", "stats"].includes(parsed.defaultTab)
         ? parsed.defaultTab
         : DEFAULT_PREFS.defaultTab,
     };
   } catch {
     return { ...DEFAULT_PREFS };
   }
+}
+
+function emptySemBucket(mdm = "") {
+  return {
+    subjects: [],
+    timetable: {},
+    attendanceLogs: {},
+    mdm,
+    manualSgpi: "",
+    manualCredits: "",
+  };
+}
+
+// Safely migrates older single-semester profiles into isolated per-semester buckets
+function normalizeProfile(raw) {
+  if (!raw) return null;
+  const curSem = Number(raw.currentSem) || 4;
+  const curKey = String(curSem);
+  const existingSemesters = raw.semesters ? { ...raw.semesters } : {};
+
+  if (!existingSemesters[curKey]) {
+    existingSemesters[curKey] = {
+      subjects: Array.isArray(raw.subjects) ? raw.subjects : [],
+      timetable: raw.timetable || {},
+      attendanceLogs: raw.attendanceLogs || {},
+      mdm: raw.mdm || "",
+      manualSgpi: "",
+      manualCredits: "",
+    };
+  }
+
+  return {
+    ...raw,
+    currentSem: curSem,
+    semesters: existingSemesters,
+  };
+}
+
+function buildUserSubjects(selectedMdm, semNum = 4) {
+  // Only Sem 4 EXTC has a prebuilt template; all other semesters start clean/empty
+  if (Number(semNum) !== 4) return [];
+
+  const coreSubjects = buildSem4Subjects().filter(
+    (s) => s.mode !== "MDM" && !s.isMdm
+  );
+  if (!selectedMdm) return coreSubjects;
+
+  const found = MDM_LIST.find(
+    (m) => m.name === selectedMdm || m.code === selectedMdm
+  );
+  return [
+    ...coreSubjects,
+    {
+      code: found?.code || "MDM401",
+      name: found?.name || selectedMdm,
+      credits: 4,
+      mode: "MDM",
+      isMdm: true,
+      isaMax: 45,
+      mseMax: 30,
+      eseMax: 50,
+      totalMax: 125,
+      mse1: "",
+      mse2: "",
+      isaDirect: "",
+      ese: "",
+    },
+  ];
+}
+
+function computeSemSummary(semNum, bucket) {
+  const subs = bucket?.subjects || [];
+  const graded = subs
+    .map((s) => ({ credits: Number(s.credits) || 0, ...calcSubjectStats(s) }))
+    .filter((s) => s.points !== null);
+
+  const gradedCredits = graded.reduce((a, b) => a + b.credits, 0);
+  const marksSgpi =
+    gradedCredits > 0
+      ? graded.reduce((a, b) => a + b.credits * b.points, 0) / gradedCredits
+      : null;
+
+  const rawManual = bucket?.manualSgpi;
+  const parsedManual =
+    rawManual !== "" && rawManual !== undefined && !isNaN(Number(rawManual))
+      ? Number(rawManual)
+      : null;
+  const validManual =
+    parsedManual !== null && parsedManual > 0 && parsedManual <= 10
+      ? parsedManual
+      : null;
+
+  const rawManualCr = bucket?.manualCredits;
+  const manualCredits =
+    rawManualCr !== "" && rawManualCr !== undefined && !isNaN(Number(rawManualCr))
+      ? Number(rawManualCr)
+      : 0;
+
+  if (marksSgpi !== null) {
+    return {
+      sem: semNum,
+      effectiveSgpi: marksSgpi,
+      credits: gradedCredits,
+      source: "marks",
+      subjectCount: subs.length,
+      gradedSubjects: graded.length,
+      manualSgpi: bucket?.manualSgpi ?? "",
+      manualCredits: bucket?.manualCredits ?? "",
+    };
+  }
+
+  if (validManual !== null) {
+    return {
+      sem: semNum,
+      effectiveSgpi: validManual,
+      credits: manualCredits,
+      source: "quick",
+      subjectCount: subs.length,
+      gradedSubjects: 0,
+      manualSgpi: bucket?.manualSgpi ?? "",
+      manualCredits: bucket?.manualCredits ?? "",
+    };
+  }
+
+  return {
+    sem: semNum,
+    effectiveSgpi: null,
+    credits: 0,
+    source: "empty",
+    subjectCount: subs.length,
+    gradedSubjects: 0,
+    manualSgpi: bucket?.manualSgpi ?? "",
+    manualCredits: bucket?.manualCredits ?? "",
+  };
 }
 
 function submitViaHiddenIframe(fields) {
@@ -198,40 +396,11 @@ function formatPointer(val) {
   return Math.abs(n * 10 - Math.round(n * 10)) < 1e-6 ? n.toFixed(1) : n.toFixed(2);
 }
 
-function buildUserSubjects(selectedMdm) {
-  const coreSubjects = buildSem4Subjects().filter(
-    (s) => s.mode !== "MDM" && !s.isMdm
-  );
-  if (!selectedMdm) return coreSubjects;
-
-  const found = MDM_LIST.find(
-    (m) => m.name === selectedMdm || m.code === selectedMdm
-  );
-  return [
-    ...coreSubjects,
-    {
-      code: found?.code || "MDM401",
-      name: found?.name || selectedMdm,
-      credits: 4,
-      mode: "MDM",
-      isMdm: true,
-      isaMax: 45,
-      mseMax: 30,
-      eseMax: 50,
-      totalMax: 125,
-      mse1: "",
-      mse2: "",
-      isaDirect: "",
-      ese: "",
-    },
-  ];
-}
-
 export default function App() {
   const [prefs, setPrefs] = useState(loadPrefs);
   const [user, setUser] = useState(null);
   const [profile, setProfile] = useState(null);
-  const [subjects, setSubjects] = useState([]);
+  const [viewingSem, setViewingSem] = useState(4);
   const [loading, setLoading] = useState(true);
 
   const [tab, setTab] = useState("home");
@@ -239,6 +408,8 @@ export default function App() {
   const [changelogOpen, setChangelogOpen] = useState(false);
   const [signOutOpen, setSignOutOpen] = useState(false);
   const [bugOpen, setBugOpen] = useState(false);
+  const [semSwitcherOpen, setSemSwitcherOpen] = useState(false);
+  const [addSubOpen, setAddSubOpen] = useState(false);
   const [navMotion, setNavMotion] = useState("fade");
 
   const [filter, setFilter] = useState("All");
@@ -247,6 +418,15 @@ export default function App() {
   const [idFlipped, setIdFlipped] = useState(false);
   const [exportToast, setExportToast] = useState("");
   const [prefsResetToast, setPrefsResetToast] = useState(false);
+
+  // Add Subject form
+  const [newSubPattern, setNewSubPattern] = useState("theory2");
+  const [newSubName, setNewSubName] = useState("");
+  const [newSubCode, setNewSubCode] = useState("");
+  const [newSubCredits, setNewSubCredits] = useState("2");
+  const [newSubIsaMax, setNewSubIsaMax] = useState("15");
+  const [newSubMseMax, setNewSubMseMax] = useState("20");
+  const [newSubEseMax, setNewSubEseMax] = useState("40");
 
   // Bug Report state
   const [bugCategory, setBugCategory] = useState("Bug / Glitch");
@@ -294,6 +474,10 @@ export default function App() {
   const signOutSheetRef = useRef(null);
   const bugBackdropRef = useRef(null);
   const bugSheetRef = useRef(null);
+  const semBackdropRef = useRef(null);
+  const semSheetRef = useRef(null);
+  const addSubBackdropRef = useRef(null);
+  const addSubSheetRef = useRef(null);
 
   const historyReadyRef = useRef(false);
   const pendingTabAfterBackRef = useRef(null);
@@ -342,7 +526,7 @@ export default function App() {
     }
   }, [prefs.theme, prefs.reducedMotion]);
 
-  // Auth & Profile Listener
+  // Auth & Profile Listener (with safe multi-semester migration)
   useEffect(() => {
     const unsub = onAuthStateChanged(auth, async (u) => {
       setUser(u);
@@ -350,20 +534,21 @@ export default function App() {
         setFullName(u.displayName?.split(" ")[0] || "");
         const snap = await getDoc(doc(db, "users", u.uid));
         if (snap.exists()) {
-          const data = snap.data();
-          setProfile(data);
-          setSubjects(data.subjects || []);
+          const normalized = normalizeProfile(snap.data());
+          setProfile(normalized);
+          setViewingSem(normalized.currentSem);
         } else {
           setProfile(null);
         }
       } else {
         setProfile(null);
-        setSubjects([]);
         setSignOutOpen(false);
         setSettingsOpen(false);
         setAccountOpen(false);
         setChangelogOpen(false);
         setBugOpen(false);
+        setSemSwitcherOpen(false);
+        setAddSubOpen(false);
         historyReadyRef.current = false;
       }
       setLoading(false);
@@ -371,7 +556,79 @@ export default function App() {
     return () => unsub();
   }, []);
 
-  // Clean History Stack (Depth 0 = Home -> Hardware Back Minimises App)
+  // Active Semester Bucket (isolated per semester 1–8)
+  const activeSemBucket = useMemo(() => {
+    if (!profile) return emptySemBucket();
+    return profile.semesters?.[String(viewingSem)] || emptySemBucket();
+  }, [profile, viewingSem]);
+
+  const subjects = activeSemBucket.subjects || [];
+
+  // All 8 Semesters Summaries + Overall CGPA
+  const semSummaries = useMemo(() => {
+    if (!profile) return [];
+    return SEM_LIST.map((s) =>
+      computeSemSummary(s, profile.semesters?.[String(s)])
+    );
+  }, [profile]);
+
+  const cgpaStats = useMemo(() => {
+    const tracked = semSummaries.filter((s) => s.effectiveSgpi !== null);
+    if (tracked.length === 0) {
+      return { cgpa: null, cgpaStr: null, isWeighted: false, count: 0 };
+    }
+    const allHaveCredits = tracked.every((s) => s.credits > 0);
+    if (allHaveCredits) {
+      const totalCr = tracked.reduce((a, b) => a + b.credits, 0);
+      const val =
+        tracked.reduce((a, b) => a + b.effectiveSgpi * b.credits, 0) / totalCr;
+      return {
+        cgpa: val,
+        cgpaStr: val.toFixed(2),
+        isWeighted: true,
+        count: tracked.length,
+      };
+    }
+    const val =
+      tracked.reduce((a, b) => a + b.effectiveSgpi, 0) / tracked.length;
+    return {
+      cgpa: val,
+      cgpaStr: val.toFixed(2),
+      isWeighted: false,
+      count: tracked.length,
+    };
+  }, [semSummaries]);
+
+  const activeSemSummary = semSummaries.find((s) => s.sem === viewingSem) || null;
+  const sgpiStr =
+    activeSemSummary?.effectiveSgpi !== null &&
+    activeSemSummary?.effectiveSgpi !== undefined
+      ? activeSemSummary.effectiveSgpi.toFixed(2)
+      : null;
+
+  // Save changes to a specific semester's isolated bucket
+  const saveSemPatch = async (semNum, patch) => {
+    if (!profile || !user) return;
+    const key = String(semNum);
+    const currentBucket = profile.semesters?.[key] || emptySemBucket();
+    const updatedBucket = { ...currentBucket, ...patch };
+    const nextSemesters = { ...(profile.semesters || {}), [key]: updatedBucket };
+
+    const cloudPatch = { semesters: nextSemesters };
+    // Keep root fields mirrored for currentSem for backwards safety
+    if (Number(semNum) === Number(profile.currentSem)) {
+      if (patch.subjects !== undefined) cloudPatch.subjects = patch.subjects;
+      if (patch.timetable !== undefined) cloudPatch.timetable = patch.timetable;
+      if (patch.attendanceLogs !== undefined) {
+        cloudPatch.attendanceLogs = patch.attendanceLogs;
+      }
+    }
+
+    setProfile((prev) => ({ ...prev, ...cloudPatch }));
+    await setDoc(doc(db, "users", user.uid), cloudPatch, { merge: true });
+  };
+
+  // Clean History Stack
   useEffect(() => {
     if (!profile || historyReadyRef.current) return;
     historyReadyRef.current = true;
@@ -412,6 +669,8 @@ export default function App() {
         setChangelogOpen(false);
         setSignOutOpen(false);
         setBugOpen(false);
+        setSemSwitcherOpen(false);
+        setAddSubOpen(false);
         setActiveCode(null);
         setTab(targetTab);
         return;
@@ -425,6 +684,8 @@ export default function App() {
       setChangelogOpen(st.overlay === "changelog");
       setSignOutOpen(st.overlay === "signout");
       setBugOpen(st.overlay === "bug");
+      setSemSwitcherOpen(st.overlay === "sems");
+      setAddSubOpen(st.overlay === "addsub");
 
       if (st.overlay !== "account") {
         setDeleteStep(false);
@@ -437,12 +698,12 @@ export default function App() {
     return () => window.removeEventListener("popstate", handlePopState);
   }, []);
 
-  // Scroll-Driven Collapsing Header + Top Blur Opacity (Native 60/90/120Hz rAF)
+  // Two-Stage Scroll Header (Shrinks -> Glides Up & Fades Out) + Progressive Top Blur
   useEffect(() => {
     if (!profile) return;
     let rafId = 0;
 
-   const syncScroll = () => {
+    const syncScroll = () => {
       rafId = 0;
       const scrollTop =
         window.scrollY ||
@@ -475,7 +736,7 @@ export default function App() {
       window.removeEventListener("scroll", onScroll);
       if (rafId) window.cancelAnimationFrame(rafId);
     };
-  }, [tab, settingsOpen, profile]);
+  }, [tab, settingsOpen, viewingSem, profile]);
 
   // Smooth Directional Screen Transitions
   useEffect(() => {
@@ -526,9 +787,9 @@ export default function App() {
     }, viewRef);
 
     return () => ctx.revert();
-  }, [tab, settingsOpen, profile, navMotion, prefs.reducedMotion]);
+  }, [tab, settingsOpen, viewingSem, profile, navMotion, prefs.reducedMotion]);
 
-  // Liquid Glass Swiping Capsule Indicator Animation
+  // Liquid Glass Swiping Capsule Indicator Animation (5 tabs)
   const activeNavIndex = NAV_ITEMS.findIndex((n) => n.id === tab);
   useEffect(() => {
     if (!navPillRef.current || !profile) return;
@@ -555,77 +816,44 @@ export default function App() {
   }, [activeNavIndex, profile, prefs.reducedMotion]);
 
   // Sheet GSAP Entrances
-  useEffect(() => {
-    if (!accountOpen) return;
-    if (accountBackdropRef.current) {
-      gsap.fromTo(
-        accountBackdropRef.current,
-        { opacity: 0 },
-        { opacity: 1, duration: 0.28, ease: "power2.out" }
-      );
+  const animateSheetIn = (backdrop, sheet) => {
+    if (backdrop) {
+      gsap.fromTo(backdrop, { opacity: 0 }, { opacity: 1, duration: 0.26, ease: "power2.out" });
     }
-    if (accountSheetRef.current) {
+    if (sheet) {
       gsap.fromTo(
-        accountSheetRef.current,
+        sheet,
         { y: "100%", opacity: 0.9 },
-        { y: "0%", opacity: 1, duration: 0.44, ease: "expo.out" }
+        { y: "0%", opacity: 1, duration: 0.42, ease: "expo.out" }
       );
     }
+  };
+
+  useEffect(() => {
+    if (accountOpen) animateSheetIn(accountBackdropRef.current, accountSheetRef.current);
   }, [accountOpen]);
 
   useEffect(() => {
-    if (!changelogOpen) return;
-    if (changelogBackdropRef.current) {
-      gsap.fromTo(
-        changelogBackdropRef.current,
-        { opacity: 0 },
-        { opacity: 1, duration: 0.28, ease: "power2.out" }
-      );
-    }
-    if (changelogSheetRef.current) {
-      gsap.fromTo(
-        changelogSheetRef.current,
-        { y: "100%", opacity: 0.9 },
-        { y: "0%", opacity: 1, duration: 0.44, ease: "expo.out" }
-      );
+    if (changelogOpen) {
+      animateSheetIn(changelogBackdropRef.current, changelogSheetRef.current);
     }
   }, [changelogOpen]);
 
   useEffect(() => {
-    if (!signOutOpen) return;
-    if (signOutBackdropRef.current) {
-      gsap.fromTo(
-        signOutBackdropRef.current,
-        { opacity: 0 },
-        { opacity: 1, duration: 0.24, ease: "power2.out" }
-      );
-    }
-    if (signOutSheetRef.current) {
-      gsap.fromTo(
-        signOutSheetRef.current,
-        { y: "100%", opacity: 0.9 },
-        { y: "0%", opacity: 1, duration: 0.4, ease: "expo.out" }
-      );
-    }
+    if (signOutOpen) animateSheetIn(signOutBackdropRef.current, signOutSheetRef.current);
   }, [signOutOpen]);
 
   useEffect(() => {
-    if (!bugOpen) return;
-    if (bugBackdropRef.current) {
-      gsap.fromTo(
-        bugBackdropRef.current,
-        { opacity: 0 },
-        { opacity: 1, duration: 0.26, ease: "power2.out" }
-      );
-    }
-    if (bugSheetRef.current) {
-      gsap.fromTo(
-        bugSheetRef.current,
-        { y: "100%", opacity: 0.9 },
-        { y: "0%", opacity: 1, duration: 0.44, ease: "expo.out" }
-      );
-    }
+    if (bugOpen) animateSheetIn(bugBackdropRef.current, bugSheetRef.current);
   }, [bugOpen]);
+
+  useEffect(() => {
+    if (semSwitcherOpen) animateSheetIn(semBackdropRef.current, semSheetRef.current);
+  }, [semSwitcherOpen]);
+
+  useEffect(() => {
+    if (addSubOpen) animateSheetIn(addSubBackdropRef.current, addSubSheetRef.current);
+  }, [addSubOpen]);
 
   // --- HISTORY-SYNCED NAVIGATION ACTIONS ---
   const navigateToTab = (nextTab) => {
@@ -667,6 +895,42 @@ export default function App() {
     }
   };
 
+  const pushOverlay = (overlayName, extra = {}) => {
+    const curDepth = window.history.state?.depth ?? (settingsOpen ? 2 : tab === "home" ? 0 : 1);
+    window.history.pushState(
+      {
+        peak: true,
+        depth: curDepth + 1,
+        tab,
+        settings: settingsOpen,
+        overlay: overlayName,
+        ...extra,
+      },
+      ""
+    );
+  };
+
+  const closeAnimatedOverlay = (overlayName, backdropEl, sheetEl, fallbackClose) => {
+    const finish = () => {
+      if (window.history.state?.overlay === overlayName) {
+        window.history.back();
+      } else {
+        fallbackClose();
+      }
+    };
+    if (!sheetEl) {
+      finish();
+      return;
+    }
+    gsap.to(backdropEl, { opacity: 0, duration: 0.2 });
+    gsap.to(sheetEl, {
+      y: "100%",
+      duration: 0.28,
+      ease: "power3.in",
+      onComplete: finish,
+    });
+  };
+
   const openSettings = () => {
     vibrateTap();
     window.history.pushState(
@@ -689,18 +953,7 @@ export default function App() {
 
   const openSubjectSheet = (code) => {
     vibrateTap();
-    const curDepth = window.history.state?.depth ?? (tab === "home" ? 0 : 1);
-    window.history.pushState(
-      {
-        peak: true,
-        depth: curDepth + 1,
-        tab,
-        settings: settingsOpen,
-        overlay: "subject",
-        subjectCode: code,
-      },
-      ""
-    );
+    pushOverlay("subject", { subjectCode: code });
     setActiveCode(code);
   };
 
@@ -710,6 +963,105 @@ export default function App() {
     } else {
       setActiveCode(null);
     }
+  };
+
+  const openSemSwitcher = () => {
+    vibrateTap();
+    pushOverlay("sems");
+    setSemSwitcherOpen(true);
+  };
+
+  const closeSemSwitcher = () => {
+    closeAnimatedOverlay("sems", semBackdropRef.current, semSheetRef.current, () =>
+      setSemSwitcherOpen(false)
+    );
+  };
+
+  const selectViewingSem = (semNum, jumpToMarks = false) => {
+    vibrateTap();
+    setViewingSem(semNum);
+    setActiveCode(null);
+    setSearchQuery("");
+    setFilter("All");
+    if (semSwitcherOpen) closeSemSwitcher();
+    if (jumpToMarks && tab !== "marks") {
+      navigateToTab("marks");
+    }
+  };
+
+  const openAddSubject = () => {
+    vibrateTap();
+    const def = SUBJECT_PATTERNS[0];
+    setNewSubPattern(def.id);
+    setNewSubName("");
+    setNewSubCode("");
+    setNewSubCredits(String(def.credits));
+    setNewSubIsaMax(String(def.isaMax));
+    setNewSubMseMax(String(def.mseMax));
+    setNewSubEseMax(String(def.eseMax));
+    pushOverlay("addsub");
+    setAddSubOpen(true);
+  };
+
+  const closeAddSubject = () => {
+    closeAnimatedOverlay("addsub", addSubBackdropRef.current, addSubSheetRef.current, () =>
+      setAddSubOpen(false)
+    );
+  };
+
+  const pickPattern = (pattern) => {
+    vibrateTap();
+    setNewSubPattern(pattern.id);
+    if (pattern.id !== "custom") {
+      setNewSubCredits(String(pattern.credits));
+      setNewSubIsaMax(String(pattern.isaMax));
+      setNewSubMseMax(String(pattern.mseMax));
+      setNewSubEseMax(String(pattern.eseMax));
+    }
+  };
+
+  const handleCreateSubject = async (e) => {
+    e.preventDefault();
+    const cleanName = newSubName.trim();
+    if (!cleanName) return;
+
+    const patternObj =
+      SUBJECT_PATTERNS.find((p) => p.id === newSubPattern) || SUBJECT_PATTERNS[0];
+    const autoCode = `S${viewingSem}C${String(subjects.length + 1).padStart(2, "0")}`;
+    let finalCode = (newSubCode.trim().toUpperCase() || autoCode).replace(/\s+/g, "");
+    if (subjects.some((s) => s.code === finalCode)) {
+      finalCode = `${finalCode}_${Date.now().toString().slice(-3)}`;
+    }
+
+    const isaMax = Math.max(0, Number(newSubIsaMax) || 0);
+    const mseMax = Math.max(0, Number(newSubMseMax) || 0);
+    const eseMax = Math.max(0, Number(newSubEseMax) || 0);
+    const credits = Math.max(1, Number(newSubCredits) || 1);
+
+    const newSub = {
+      code: finalCode,
+      name: cleanName,
+      credits,
+      mode: patternObj.mode,
+      isMdm: patternObj.mode === "MDM",
+      isaMax,
+      mseMax,
+      eseMax,
+      totalMax: isaMax + mseMax + eseMax,
+      mse1: "",
+      mse2: "",
+      isaDirect: "",
+      ese: "",
+    };
+
+    await saveSemPatch(viewingSem, { subjects: [...subjects, newSub] });
+    closeAddSubject();
+  };
+
+  const handleLoadSem4Template = async () => {
+    vibrateTap();
+    const template = buildUserSubjects(profile.mdm || "", 4);
+    await saveSemPatch(4, { subjects: template });
   };
 
   const openAccountDetails = () => {
@@ -730,118 +1082,47 @@ export default function App() {
     setDeleteStep(false);
     setDeleteConfirmText("");
     setDeleteError("");
-
-    const curDepth = window.history.state?.depth ?? (settingsOpen ? 2 : 1);
-    window.history.pushState(
-      {
-        peak: true,
-        depth: curDepth + 1,
-        tab,
-        settings: settingsOpen,
-        overlay: "account",
-      },
-      ""
-    );
+    pushOverlay("account");
     setAccountOpen(true);
   };
 
   const closeAccountSheet = () => {
-    const finish = () => {
-      if (window.history.state?.overlay === "account") {
-        window.history.back();
-      } else {
-        setAccountOpen(false);
-        setDeleteStep(false);
-        setDeleteConfirmText("");
-        setDeleteError("");
-      }
-    };
-
-    if (!accountSheetRef.current) {
-      finish();
-      return;
-    }
-    gsap.to(accountBackdropRef.current, { opacity: 0, duration: 0.22 });
-    gsap.to(accountSheetRef.current, {
-      y: "100%",
-      duration: 0.3,
-      ease: "power3.in",
-      onComplete: finish,
+    closeAnimatedOverlay("account", accountBackdropRef.current, accountSheetRef.current, () => {
+      setAccountOpen(false);
+      setDeleteStep(false);
+      setDeleteConfirmText("");
+      setDeleteError("");
     });
   };
 
   const openChangelog = () => {
     vibrateTap();
-    const curDepth = window.history.state?.depth ?? (settingsOpen ? 2 : 1);
-    window.history.pushState(
-      {
-        peak: true,
-        depth: curDepth + 1,
-        tab,
-        settings: settingsOpen,
-        overlay: "changelog",
-      },
-      ""
-    );
+    pushOverlay("changelog");
     setChangelogOpen(true);
   };
 
   const closeChangelog = () => {
-    const finish = () => {
-      if (window.history.state?.overlay === "changelog") {
-        window.history.back();
-      } else {
-        setChangelogOpen(false);
-      }
-    };
-    if (!changelogSheetRef.current) {
-      finish();
-      return;
-    }
-    gsap.to(changelogBackdropRef.current, { opacity: 0, duration: 0.2 });
-    gsap.to(changelogSheetRef.current, {
-      y: "100%",
-      duration: 0.28,
-      ease: "power3.in",
-      onComplete: finish,
-    });
+    closeAnimatedOverlay(
+      "changelog",
+      changelogBackdropRef.current,
+      changelogSheetRef.current,
+      () => setChangelogOpen(false)
+    );
   };
 
   const openSignOutConfirm = () => {
     vibrateTap();
-    const curDepth = window.history.state?.depth ?? 1;
-    window.history.pushState(
-      {
-        peak: true,
-        depth: curDepth + 1,
-        tab,
-        settings: settingsOpen,
-        overlay: "signout",
-      },
-      ""
-    );
+    pushOverlay("signout");
     setSignOutOpen(true);
   };
 
   const closeSignOutConfirm = () => {
-    const finish = () => {
-      if (window.history.state?.overlay === "signout") {
-        window.history.back();
-      } else {
-        setSignOutOpen(false);
-      }
-    };
-    if (!signOutSheetRef.current) {
-      finish();
-      return;
-    }
-    gsap.to(signOutBackdropRef.current, { opacity: 0, duration: 0.2 });
-    gsap.to(signOutSheetRef.current, {
-      y: "100%",
-      duration: 0.26,
-      ease: "power3.in",
-      onComplete: finish,
-    });
+    closeAnimatedOverlay(
+      "signout",
+      signOutBackdropRef.current,
+      signOutSheetRef.current,
+      () => setSignOutOpen(false)
+    );
   };
 
   const openBugReport = () => {
@@ -850,39 +1131,14 @@ export default function App() {
     setBugMessage("");
     setBugSent(false);
     setBugError("");
-    const curDepth = window.history.state?.depth ?? (settingsOpen ? 2 : 1);
-    window.history.pushState(
-      {
-        peak: true,
-        depth: curDepth + 1,
-        tab,
-        settings: settingsOpen,
-        overlay: "bug",
-      },
-      ""
-    );
+    pushOverlay("bug");
     setBugOpen(true);
   };
 
   const closeBugReport = () => {
-    const finish = () => {
-      if (window.history.state?.overlay === "bug") {
-        window.history.back();
-      } else {
-        setBugOpen(false);
-      }
-    };
-    if (!bugSheetRef.current) {
-      finish();
-      return;
-    }
-    gsap.to(bugBackdropRef.current, { opacity: 0, duration: 0.2 });
-    gsap.to(bugSheetRef.current, {
-      y: "100%",
-      duration: 0.28,
-      ease: "power3.in",
-      onComplete: finish,
-    });
+    closeAnimatedOverlay("bug", bugBackdropRef.current, bugSheetRef.current, () =>
+      setBugOpen(false)
+    );
   };
 
   const handleSubmitBugReport = async (e) => {
@@ -923,9 +1179,7 @@ export default function App() {
       const res = await fetch(BUG_REPORT_AJAX_URL, {
         method: "POST",
         signal: controller.signal,
-        headers: {
-          Accept: "application/json",
-        },
+        headers: { Accept: "application/json" },
         body: formData,
       });
 
@@ -938,7 +1192,6 @@ export default function App() {
         return;
       }
 
-      // If FormSubmit rejected AJAX with an error/CORS quirk, try standard form POST fallback
       await submitViaHiddenIframe(fields);
       setBugSent(true);
       setBugMessage("");
@@ -994,7 +1247,14 @@ export default function App() {
 
   const handleSaveOnboarding = async (e) => {
     e.preventDefault();
-    const initialSubjects = buildUserSubjects(mdm);
+    const chosenSem = Number(sem) || 4;
+    const initialSubjects = buildUserSubjects(mdm, chosenSem);
+    const initialSemesters = {
+      [String(chosenSem)]: {
+        ...emptySemBucket(mdm || ""),
+        subjects: initialSubjects,
+      },
+    };
     const newProfile = {
       uid: user.uid,
       name: fullName.trim() || user.displayName || "Student",
@@ -1002,36 +1262,53 @@ export default function App() {
       photoURL: user.photoURL,
       rollNo: rollNo.trim(),
       branch,
-      currentSem: Number(sem),
+      currentSem: chosenSem,
       mdm: mdm || "",
       targetPointer: Number(targetPointer) || 9.0,
       role: "student",
       subjects: initialSubjects,
+      semesters: initialSemesters,
     };
     await setDoc(doc(db, "users", user.uid), newProfile);
     setProfile(newProfile);
-    setSubjects(initialSubjects);
+    setViewingSem(chosenSem);
   };
 
+  // Updating Current Semester preserves all old semesters and starts a new sem cleanly
   const handleUpdateProfile = async (e) => {
     e.preventDefault();
-    const nextSubjects = editForm.resetSubjects
-      ? buildUserSubjects(editForm.mdm)
-      : subjects;
+    const nextSem = Number(editForm.currentSem) || 4;
+    const nextKey = String(nextSem);
+    const nextSemesters = { ...(profile.semesters || {}) };
+
+    if (!nextSemesters[nextKey]) {
+      // Brand new semester starts empty (except Sem 4 which has the built-in template)
+      nextSemesters[nextKey] = {
+        ...emptySemBucket(editForm.mdm || ""),
+        subjects: buildUserSubjects(editForm.mdm || "", nextSem),
+      };
+    } else if (editForm.resetSubjects) {
+      nextSemesters[nextKey] = {
+        ...nextSemesters[nextKey],
+        mdm: editForm.mdm || "",
+        subjects: buildUserSubjects(editForm.mdm || "", nextSem),
+      };
+    }
 
     const patch = {
       name: editForm.name.trim() || profile.name,
       rollNo: editForm.rollNo.trim(),
       branch: editForm.branch,
-      currentSem: Number(editForm.currentSem),
+      currentSem: nextSem,
       mdm: editForm.mdm || "",
       targetPointer: Number(editForm.targetPointer) || 9.0,
-      subjects: nextSubjects,
+      semesters: nextSemesters,
+      subjects: nextSemesters[nextKey].subjects || [],
     };
 
     await setDoc(doc(db, "users", user.uid), patch, { merge: true });
     setProfile((prev) => ({ ...prev, ...patch }));
-    setSubjects(nextSubjects);
+    setViewingSem(nextSem);
     closeAccountSheet();
   };
 
@@ -1068,7 +1345,6 @@ export default function App() {
       setDeleteStep(false);
       setDeleteConfirmText("");
       setProfile(null);
-      setSubjects([]);
       setUser(null);
     } catch (err) {
       setDeleteError(
@@ -1085,20 +1361,14 @@ export default function App() {
     const updated = subjects.map((s) =>
       s.code === code ? { ...s, [field]: value } : s
     );
-    setSubjects(updated);
-    await setDoc(doc(db, "users", user.uid), { subjects: updated }, { merge: true });
+    await saveSemPatch(viewingSem, { subjects: updated });
   };
 
-  // SGPI Math
-  const graded = subjects
-    .map((s) => ({ credits: s.credits, ...calcSubjectStats(s) }))
-    .filter((s) => s.points !== null);
-  const gradedCredits = graded.reduce((a, b) => a + b.credits, 0);
-  const sgpiNum =
-    gradedCredits > 0
-      ? graded.reduce((a, b) => a + b.credits * b.points, 0) / gradedCredits
-      : null;
-  const sgpiStr = sgpiNum !== null ? sgpiNum.toFixed(2) : null;
+  const deleteSubject = async (code) => {
+    const updated = subjects.filter((s) => s.code !== code);
+    closeSubjectSheet();
+    await saveSemPatch(viewingSem, { subjects: updated });
+  };
 
   const filteredSubjects = subjects.filter((s) => {
     const matchesSearch =
@@ -1327,6 +1597,7 @@ export default function App() {
   const firstName = (profile.name || "Student").trim().split(/\s+/)[0];
   const shortUid = (profile.uid || "00000000").slice(0, 10).toUpperCase();
   const tickerLabel = `${firstName.toUpperCase()}'S CARD`;
+  const isViewingArchive = Number(viewingSem) !== Number(profile.currentSem);
 
   const headerTitle = settingsOpen
     ? "Settings"
@@ -1336,16 +1607,20 @@ export default function App() {
     ? "Marks"
     : tab === "attendance"
     ? "Attendance"
+    : tab === "stats"
+    ? "CGPA & Stats"
     : `Hello, ${firstName}`;
 
   const headerSubtitle = settingsOpen
     ? "Appearance, preferences & backup"
     : tab === "home"
-    ? `Hello again, ${firstName}`
+    ? `Hello again, ${firstName} · Sem ${viewingSem}`
     : tab === "marks"
-    ? `${subjects.length} courses · 10-pt scale`
+    ? `Semester ${viewingSem} · ${subjects.length} courses`
     : tab === "attendance"
-    ? "Daily check-in & 75% radar"
+    ? `Semester ${viewingSem} · Daily check-in & 75% radar`
+    : tab === "stats"
+    ? "All 8 semesters · CGPA curve & comparison"
     : "Your live academic pass & account";
 
   const mailtoFallbackHref = `mailto:${DEV_SUPPORT_EMAIL}?subject=${encodeURIComponent(
@@ -1359,7 +1634,7 @@ export default function App() {
     <div ref={appShellRef} className="peak-app-shell min-h-screen text-theme pb-36 relative">
       <div className="liquid-ambient" />
 
-      {/* Progressive Top Blur (Activates smoothly on scroll behind collapsing header) */}
+      {/* Progressive Top Blur */}
       <div className="top-progressive-blur" aria-hidden="true">
         <div className="prog-blur-band top-band-1" />
         <div className="prog-blur-band top-band-2" />
@@ -1370,7 +1645,7 @@ export default function App() {
         <div className="top-blur-tint" />
       </div>
 
-      {/* Reverse Bottom Blur (Light above -> Heavy behind bottom nav capsule) */}
+      {/* Reverse Bottom Blur */}
       <div className="bottom-progressive-blur" aria-hidden="true">
         <div className="prog-blur-band bottom-band-1" />
         <div className="prog-blur-band bottom-band-2" />
@@ -1381,7 +1656,7 @@ export default function App() {
         <div className="bottom-blur-tint" />
       </div>
 
-      {/* Scroll-Driven Collapsing Header (Shrinks -> Glides Up -> Fades Away) */}
+      {/* Two-Stage Collapsing Header (Shrinks -> Glides Up & Fades Out) */}
       <div
         ref={headerBarRef}
         className="collapsing-header-shell sticky top-0 z-30 max-w-md mx-auto px-4"
@@ -1397,11 +1672,17 @@ export default function App() {
             </button>
           ) : (
             <button
-              onClick={() => navigateToTab("home")}
-              className="collapsing-top-pill relative z-20 glass-card rounded-full px-3.5 py-1.5 text-xs font-medium text-theme tracking-wide cursor-pointer active:scale-[0.97]"
+              onClick={openSemSwitcher}
+              className="collapsing-top-pill relative z-20 glass-card rounded-full px-3.5 py-1.5 text-xs font-medium text-theme tracking-wide inline-flex items-center gap-1.5 cursor-pointer active:scale-[0.97]"
             >
-              {profile.branch} <span className="text-theme-muted mx-1">·</span> Sem{" "}
-              {profile.currentSem}
+              <span>
+                {profile.branch} <span className="text-theme-muted mx-0.5">·</span> Sem{" "}
+                {viewingSem}
+              </span>
+              {isViewingArchive && (
+                <span className="w-1.5 h-1.5 rounded-full bg-amber-400" />
+              )}
+              <ChevronDown size={13} className="text-theme-muted" />
             </button>
           )}
 
@@ -1456,6 +1737,24 @@ export default function App() {
           <p className="collapsing-subtitle text-xs text-theme-sub">
             {headerSubtitle}
           </p>
+
+          {/* Subtle Archive Banner when viewing a different semester */}
+          {!settingsOpen &&
+            isViewingArchive &&
+            (tab === "home" || tab === "marks" || tab === "attendance") && (
+              <div className="soothe-enter glass-card rounded-2xl px-4 py-2.5 flex items-center justify-between gap-2">
+                <span className="text-xs text-theme-sub">
+                  Viewing <strong className="text-theme">Sem {viewingSem}</strong>
+                </span>
+                <button
+                  type="button"
+                  onClick={() => selectViewingSem(profile.currentSem)}
+                  className="text-xs font-semibold text-emerald-500 cursor-pointer"
+                >
+                  Back to Current (S{profile.currentSem})
+                </button>
+              </div>
+            )}
 
           {/* =================================================
               SETTINGS SCREEN
@@ -1584,11 +1883,12 @@ export default function App() {
                       </div>
                     </div>
 
-                    <div className="grid grid-cols-3 gap-1.5 pt-0.5">
+                    <div className="grid grid-cols-4 gap-1.5 pt-0.5">
                       {[
                         { id: "home", label: "Home" },
                         { id: "marks", label: "Marks" },
-                        { id: "attendance", label: "Attendance" },
+                        { id: "attendance", label: "Attend" },
+                        { id: "stats", label: "Stats" },
                       ].map((opt) => (
                         <button
                           key={opt.id}
@@ -1667,7 +1967,7 @@ export default function App() {
                           Export User Data
                         </span>
                         <span className="text-[11px] text-theme-sub">
-                          {exportToast || "Download marks & attendance as JSON"}
+                          {exportToast || "Download all semesters as JSON"}
                         </span>
                       </div>
                     </div>
@@ -1720,48 +2020,59 @@ export default function App() {
           )}
 
           {/* =================================================
-              TAB 1: HOME
+              TAB 1: HOME (SGPI + CGPA Dual Overview)
               ================================================= */}
           {!settingsOpen && tab === "home" && (
             <div className="space-y-4">
               <div
-                onClick={() => navigateToTab("marks")}
+                onClick={() => navigateToTab("stats")}
                 className="soothe-enter glass-card glass-card-interactive rounded-[26px] p-5 space-y-3 cursor-pointer active:scale-[0.99]"
               >
-                <div className="flex items-center justify-between">
-                  <div className="flex items-baseline gap-1">
-                    <span className="font-display text-5xl font-bold tabular-nums tracking-tight text-theme">
-                      {sgpiStr ? sgpiStr.split(".")[0] : "--"}
-                    </span>
-                    {sgpiStr && (
-                      <span className="font-display text-2xl font-bold text-theme-sub">
-                        .{sgpiStr.split(".")[1]}
+                <div className="grid grid-cols-2 divide-x divide-[var(--divider)]">
+                  <div className="pr-4">
+                    <p className="text-[11px] text-theme-sub">Sem {viewingSem} SGPI</p>
+                    <div className="flex items-baseline gap-0.5 mt-1">
+                      <span className="font-display text-4xl font-bold tabular-nums tracking-tight text-theme">
+                        {sgpiStr ? sgpiStr.split(".")[0] : "--"}
                       </span>
-                    )}
+                      {sgpiStr && (
+                        <span className="font-display text-xl font-bold text-theme-sub">
+                          .{sgpiStr.split(".")[1]}
+                        </span>
+                      )}
+                    </div>
                   </div>
 
-                  <div className="text-right">
-                    <p className="text-xs text-theme-sub leading-tight">
-                      Current
-                      <br />
-                      SGPI
-                    </p>
-                    <p className="text-[11px] font-mono text-emerald-500 mt-1">
-                      Target {formatPointer(profile.targetPointer)}
-                    </p>
+                  <div className="pl-4">
+                    <p className="text-[11px] text-theme-sub">Overall CGPA</p>
+                    <div className="flex items-baseline gap-0.5 mt-1">
+                      <span className="font-display text-4xl font-bold tabular-nums tracking-tight text-theme">
+                        {cgpaStats.cgpaStr ? cgpaStats.cgpaStr.split(".")[0] : "--"}
+                      </span>
+                      {cgpaStats.cgpaStr && (
+                        <span className="font-display text-xl font-bold text-theme-sub">
+                          .{cgpaStats.cgpaStr.split(".")[1]}
+                        </span>
+                      )}
+                    </div>
                   </div>
                 </div>
 
-                <div className="pt-2.5 border-t border-theme flex items-center justify-between text-xs text-theme-sub">
-                  <span>View Marks & 9-Pointer Radar</span>
-                  <ChevronRight size={15} className="text-theme-muted" />
+                <div className="pt-2.5 border-t border-theme flex items-center justify-between text-xs">
+                  <span className="text-theme-sub">
+                    View CGPA Curve & Sem Comparison
+                  </span>
+                  <span className="font-mono text-emerald-500 inline-flex items-center gap-1">
+                    Goal {formatPointer(profile.targetPointer)}
+                    <ChevronRight size={14} className="text-theme-muted" />
+                  </span>
                 </div>
               </div>
 
               <div className="soothe-enter space-y-2.5 pt-1">
                 <div className="flex items-center justify-between px-1">
                   <h2 className="font-display text-base font-semibold text-theme">
-                    Your Courses
+                    Sem {viewingSem} Courses
                   </h2>
                   <button
                     onClick={() => navigateToTab("marks")}
@@ -1771,72 +2082,112 @@ export default function App() {
                   </button>
                 </div>
 
-                <div className="space-y-2">
-                  {subjects.map((sub) => {
-                    const st = calcSubjectStats(sub);
-                    const hasInt =
-                      sub.isaDirect !== "" || sub.mse1 !== "" || sub.mse2 !== "";
-
-                    return (
+                {subjects.length === 0 ? (
+                  <div className="glass-card rounded-[24px] p-6 text-center space-y-3">
+                    <p className="text-sm font-semibold text-theme">
+                      Semester {viewingSem} is clean & empty
+                    </p>
+                    <p className="text-xs text-theme-sub leading-relaxed">
+                      Add your Sem {viewingSem} courses to track full marks, or log a
+                      quick SGPA in the Stats tab.
+                    </p>
+                    <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
                       <button
-                        key={sub.code}
-                        onClick={() => openSubjectSheet(sub.code)}
-                        className="w-full text-left glass-card glass-card-interactive active:scale-[0.985] rounded-2xl px-4 py-3.5 flex items-center justify-between gap-3 cursor-pointer"
+                        type="button"
+                        onClick={openAddSubject}
+                        className="px-4 py-2.5 rounded-full btn-primary text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
                       >
-                        <div className="min-w-0">
-                          <p className="text-[11px] font-mono text-theme-sub">
-                            {sub.code} · {sub.credits} Cr
-                          </p>
-                          <p className="text-sm font-semibold text-theme truncate mt-0.5">
-                            {sub.name}
-                          </p>
-                        </div>
-
-                        <div className="text-right shrink-0">
-                          {st.grade !== "-" ? (
-                            <span
-                              className={`text-xs font-mono font-semibold px-2.5 py-1 rounded-full ${
-                                st.grade === "O"
-                                  ? "bg-emerald-500/15 text-emerald-500 border border-emerald-500/20"
-                                  : st.grade === "A"
-                                  ? "bg-sky-500/15 text-sky-500 border border-sky-500/20"
-                                  : "glass-input text-theme-sub"
-                              }`}
-                            >
-                              {st.grade} · {st.pct}%
-                            </span>
-                          ) : prefs.showHomeTargets &&
-                            hasInt &&
-                            st.needForA !== null ? (
-                            <span className="text-[11px] font-mono text-theme-sub">
-                              Need {st.needForA}/{sub.eseMax}
-                            </span>
-                          ) : (
-                            <ChevronRight size={16} className="text-theme-muted" />
-                          )}
-                        </div>
+                        <Plus size={14} /> Add Subject
                       </button>
-                    );
-                  })}
-                </div>
+                      {Number(viewingSem) === 4 && (
+                        <button
+                          type="button"
+                          onClick={handleLoadSem4Template}
+                          className="px-4 py-2.5 rounded-full glass-input text-xs font-semibold text-theme cursor-pointer"
+                        >
+                          Load Sem 4 Template
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                ) : (
+                  <div className="space-y-2">
+                    {subjects.map((sub) => {
+                      const st = calcSubjectStats(sub);
+                      const hasInt =
+                        sub.isaDirect !== "" || sub.mse1 !== "" || sub.mse2 !== "";
+
+                      return (
+                        <button
+                          key={sub.code}
+                          onClick={() => openSubjectSheet(sub.code)}
+                          className="w-full text-left glass-card glass-card-interactive active:scale-[0.985] rounded-2xl px-4 py-3.5 flex items-center justify-between gap-3 cursor-pointer"
+                        >
+                          <div className="min-w-0">
+                            <p className="text-[11px] font-mono text-theme-sub">
+                              {sub.code} · {sub.credits} Cr
+                            </p>
+                            <p className="text-sm font-semibold text-theme truncate mt-0.5">
+                              {sub.name}
+                            </p>
+                          </div>
+
+                          <div className="text-right shrink-0">
+                            {st.grade !== "-" ? (
+                              <span
+                                className={`text-xs font-mono font-semibold px-2.5 py-1 rounded-full ${
+                                  st.grade === "O"
+                                    ? "bg-emerald-500/15 text-emerald-500 border border-emerald-500/20"
+                                    : st.grade === "A"
+                                    ? "bg-sky-500/15 text-sky-500 border border-sky-500/20"
+                                    : "glass-input text-theme-sub"
+                                }`}
+                              >
+                                {st.grade} · {st.pct}%
+                              </span>
+                            ) : prefs.showHomeTargets &&
+                              hasInt &&
+                              st.needForA !== null ? (
+                              <span className="text-[11px] font-mono text-theme-sub">
+                                Need {st.needForA}/{sub.eseMax}
+                              </span>
+                            ) : (
+                              <ChevronRight size={16} className="text-theme-muted" />
+                            )}
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
               </div>
             </div>
           )}
 
           {/* =================================================
-              TAB 2: MARKS
+              TAB 2: MARKS (With + Add Subject for Any Semester)
               ================================================= */}
           {!settingsOpen && tab === "marks" && (
             <div className="space-y-4">
-              <div className="soothe-enter glass-card rounded-full px-4 py-2.5 flex items-center gap-2.5">
-                <Search size={16} className="text-theme-sub shrink-0" />
-                <input
-                  type="text"
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Search subjects or course code..."
-                  className="w-full bg-transparent text-xs text-theme placeholder:text-theme-muted outline-none"
-                />
+              <div className="soothe-enter flex items-center gap-2">
+                <div className="flex-1 glass-card rounded-full px-4 py-2.5 flex items-center gap-2.5">
+                  <Search size={16} className="text-theme-sub shrink-0" />
+                  <input
+                    type="text"
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    placeholder="Search subjects or code..."
+                    className="w-full bg-transparent text-xs text-theme placeholder:text-theme-muted outline-none"
+                  />
+                </div>
+                <button
+                  type="button"
+                  onClick={openAddSubject}
+                  aria-label="Add subject"
+                  className="h-10 px-3.5 rounded-full btn-primary text-xs font-semibold inline-flex items-center gap-1 shrink-0 active:scale-95 transition cursor-pointer"
+                >
+                  <Plus size={15} /> Add
+                </button>
               </div>
 
               <div className="soothe-enter flex gap-1.5 overflow-x-auto">
@@ -1858,78 +2209,130 @@ export default function App() {
                 ))}
               </div>
 
-              <div className="soothe-enter space-y-2">
-                {filteredSubjects.map((sub) => {
-                  const st = calcSubjectStats(sub);
-                  const hasInt =
-                    sub.isaDirect !== "" || sub.mse1 !== "" || sub.mse2 !== "";
-
-                  return (
-                    <button
-                      key={sub.code}
-                      onClick={() => openSubjectSheet(sub.code)}
-                      className="w-full text-left glass-card glass-card-interactive active:scale-[0.985] rounded-2xl p-4 flex items-center justify-between gap-3 cursor-pointer"
-                    >
-                      <div className="min-w-0">
-                        <p className="text-[11px] font-mono text-theme-sub">
-                          {sub.code} · {sub.credits} Cr · {sub.mode}
-                        </p>
-                        <p className="text-sm font-semibold text-theme truncate mt-0.5">
-                          {sub.name}
-                        </p>
-                        <p className="text-[11px] font-mono text-theme-sub mt-1">
-                          {hasInt
-                            ? `Int: ${st.internalTotal}/${sub.isaMax + sub.mseMax}${
-                                st.needForA !== null
-                                  ? ` · 9-Pt ESE: ${st.needForA}/${sub.eseMax}`
-                                  : ""
-                              }`
-                            : "Tap to add marks"}
-                        </p>
-                      </div>
-
-                      <div className="shrink-0">
-                        <span
-                          className={`text-xs font-mono font-semibold px-3 py-1.5 rounded-full ${
-                            st.grade === "O"
-                              ? "bg-emerald-500/15 text-emerald-500"
-                              : st.grade === "A"
-                              ? "bg-sky-500/15 text-sky-500"
-                              : st.grade === "-"
-                              ? "glass-input text-theme-sub"
-                              : "bg-amber-500/15 text-amber-500"
-                          }`}
+              {filteredSubjects.length === 0 ? (
+                <div className="soothe-enter glass-card rounded-[24px] p-7 text-center space-y-3">
+                  <p className="text-sm font-semibold text-theme">
+                    {subjects.length === 0
+                      ? `No courses in Semester ${viewingSem} yet`
+                      : "No matching subjects"}
+                  </p>
+                  <p className="text-xs text-theme-sub">
+                    {subjects.length === 0
+                      ? "Tap Add to set up subjects and track full ISA, MSE, and ESE marks."
+                      : "Try clearing your search or filter."}
+                  </p>
+                  {subjects.length === 0 && (
+                    <div className="flex flex-wrap justify-center gap-2 pt-1">
+                      <button
+                        type="button"
+                        onClick={openAddSubject}
+                        className="px-4 py-2.5 rounded-full btn-primary text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                      >
+                        <Plus size={14} /> Add Subject
+                      </button>
+                      {Number(viewingSem) === 4 && (
+                        <button
+                          type="button"
+                          onClick={handleLoadSem4Template}
+                          className="px-4 py-2.5 rounded-full glass-input text-xs font-semibold text-theme cursor-pointer"
                         >
-                          {st.grade === "-" ? "Edit" : `${st.grade} · ${st.pct}%`}
-                        </span>
-                      </div>
-                    </button>
-                  );
-                })}
-              </div>
+                          Load Sem 4 Template
+                        </button>
+                      )}
+                    </div>
+                  )}
+                </div>
+              ) : (
+                <div className="soothe-enter space-y-2">
+                  {filteredSubjects.map((sub) => {
+                    const st = calcSubjectStats(sub);
+                    const hasInt =
+                      sub.isaDirect !== "" || sub.mse1 !== "" || sub.mse2 !== "";
+
+                    return (
+                      <button
+                        key={sub.code}
+                        onClick={() => openSubjectSheet(sub.code)}
+                        className="w-full text-left glass-card glass-card-interactive active:scale-[0.985] rounded-2xl p-4 flex items-center justify-between gap-3 cursor-pointer"
+                      >
+                        <div className="min-w-0">
+                          <p className="text-[11px] font-mono text-theme-sub">
+                            {sub.code} · {sub.credits} Cr · {sub.mode}
+                          </p>
+                          <p className="text-sm font-semibold text-theme truncate mt-0.5">
+                            {sub.name}
+                          </p>
+                          <p className="text-[11px] font-mono text-theme-sub mt-1">
+                            {hasInt
+                              ? `Int: ${st.internalTotal}/${sub.isaMax + sub.mseMax}${
+                                  st.needForA !== null
+                                    ? ` · 9-Pt ESE: ${st.needForA}/${sub.eseMax}`
+                                    : ""
+                                }`
+                              : "Tap to add marks"}
+                          </p>
+                        </div>
+
+                        <div className="shrink-0">
+                          <span
+                            className={`text-xs font-mono font-semibold px-3 py-1.5 rounded-full ${
+                              st.grade === "O"
+                                ? "bg-emerald-500/15 text-emerald-500"
+                                : st.grade === "A"
+                                ? "bg-sky-500/15 text-sky-500"
+                                : st.grade === "-"
+                                ? "glass-input text-theme-sub"
+                                : "bg-amber-500/15 text-amber-500"
+                            }`}
+                          >
+                            {st.grade === "-" ? "Edit" : `${st.grade} · ${st.pct}%`}
+                          </span>
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
             </div>
           )}
 
           {/* =================================================
-              TAB 3: ATTENDANCE
+              TAB 3: ATTENDANCE (Semester-Scoped)
               ================================================= */}
           {!settingsOpen && tab === "attendance" && (
             <div className="soothe-enter">
               <AttendanceTab
-                uid={user.uid}
                 subjects={subjects}
-                profile={profile}
-                onProfilePatch={(patch) => setProfile((prev) => ({ ...prev, ...patch }))}
+                timetable={activeSemBucket.timetable}
+                attendanceLogs={activeSemBucket.attendanceLogs}
+                viewingSem={viewingSem}
+                onSaveSemPatch={(patch) => saveSemPatch(viewingSem, patch)}
+                onOpenAddSubject={openAddSubject}
               />
             </div>
           )}
 
           {/* =================================================
-              TAB 4: PROFILE
+              TAB 4: STATS & CGPA (8-Sem Graph + Comparison)
+              ================================================= */}
+          {!settingsOpen && tab === "stats" && (
+            <StatsTab
+              semSummaries={semSummaries}
+              cgpaStats={cgpaStats}
+              targetPointer={profile.targetPointer}
+              currentSem={profile.currentSem}
+              viewingSem={viewingSem}
+              onOpenSemester={(semNum) => selectViewingSem(semNum, true)}
+              onSaveQuickSgpi={(semNum, patch) => saveSemPatch(semNum, patch)}
+            />
+          )}
+
+          {/* =================================================
+              TAB 5: PROFILE
               ================================================= */}
           {!settingsOpen && tab === "profile" && (
             <div className="space-y-4">
-              {/* 3D 180-Degree Flip Card with Live Sheen & Vertical Broadcast Strip */}
+              {/* 3D 180-Degree Flip Card */}
               <div
                 onClick={() => {
                   vibrateTap();
@@ -2003,7 +2406,11 @@ export default function App() {
                       </div>
 
                       <div className="flex items-center justify-between text-[10px] font-mono text-theme-muted">
-                        <span>TARGET {formatPointer(profile.targetPointer)} SGPI</span>
+                        <span>
+                          {cgpaStats.cgpaStr
+                            ? `CGPA ${cgpaStats.cgpaStr}`
+                            : `TARGET ${formatPointer(profile.targetPointer)}`}
+                        </span>
                         <span className="text-theme-sub">Tap to flip ↻</span>
                       </div>
                     </div>
@@ -2258,13 +2665,13 @@ export default function App() {
         </div>
       </main>
 
-      {/* Floating Frosted Liquid Glass Capsule Bottom Nav */}
-      <div className="fixed bottom-5 inset-x-0 z-30 px-5 pointer-events-none">
-        <nav className="max-w-[330px] mx-auto pointer-events-auto glass-capsule backdrop-blur-xl rounded-full p-1.5">
-          <div className="relative grid grid-cols-4 items-center">
+      {/* 5-Icon Floating Frosted Liquid Glass Capsule Bottom Nav */}
+      <div className="fixed bottom-5 inset-x-0 z-30 px-4 pointer-events-none">
+        <nav className="max-w-[356px] mx-auto pointer-events-auto glass-capsule backdrop-blur-xl rounded-full p-1.5">
+          <div className="relative grid grid-cols-5 items-center">
             <div
               ref={navPillRef}
-              className="pointer-events-none absolute top-0 bottom-0 left-0 w-1/4 rounded-full glass-active-pill"
+              className="pointer-events-none absolute top-0 bottom-0 left-0 w-1/5 rounded-full glass-active-pill"
               style={{ willChange: "transform" }}
             />
 
@@ -2281,7 +2688,7 @@ export default function App() {
                   }`}
                 >
                   <Icon
-                    size={20}
+                    size={19}
                     strokeWidth={active ? 2.3 : 1.85}
                     className={`transition-transform duration-300 ${
                       active ? "scale-105" : "scale-100"
@@ -2293,6 +2700,222 @@ export default function App() {
           </div>
         </nav>
       </div>
+
+      {/* Semester Switcher Bottom Sheet (1-Tap Switch Between Sem 1–8) */}
+      {semSwitcherOpen && (
+        <div className="fixed inset-0 z-50 flex items-end justify-center">
+          <div
+            ref={semBackdropRef}
+            onClick={closeSemSwitcher}
+            className="fixed inset-0 backdrop-blur-md"
+            style={{ background: "var(--backdrop-scrim)" }}
+          />
+          <div
+            ref={semSheetRef}
+            className="glass-sheet relative z-10 w-full max-w-md rounded-t-[32px] p-6 pb-8 space-y-5"
+          >
+            <div className="flex justify-center">
+              <div className="w-11 h-1 rounded-full bg-current opacity-20" />
+            </div>
+
+            <div className="text-center">
+              <h3 className="font-display text-xl font-bold text-theme">
+                Switch Semester
+              </h3>
+              <p className="text-xs text-theme-sub mt-0.5">
+                Every semester keeps its own marks, timetable & attendance
+              </p>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2">
+              {semSummaries.map((s) => {
+                const isViewing = s.sem === viewingSem;
+                const isCurrent = s.sem === profile.currentSem;
+                return (
+                  <button
+                    key={s.sem}
+                    type="button"
+                    onClick={() => selectViewingSem(s.sem)}
+                    className={`rounded-2xl px-3.5 py-3 text-left transition-all cursor-pointer active:scale-[0.98] ${
+                      isViewing ? "btn-primary" : "glass-input text-theme"
+                    }`}
+                  >
+                    <div className="flex items-center justify-between">
+                      <span className="font-display text-sm font-bold">
+                        Sem {s.sem}
+                      </span>
+                      <span
+                        className={`font-mono text-xs font-bold ${
+                          isViewing ? "opacity-90" : "text-theme-sub"
+                        }`}
+                      >
+                        {s.effectiveSgpi !== null ? s.effectiveSgpi.toFixed(2) : "--"}
+                      </span>
+                    </div>
+                    <p
+                      className={`text-[10px] font-mono mt-1 ${
+                        isViewing ? "opacity-75" : "text-theme-muted"
+                      }`}
+                    >
+                      {isCurrent
+                        ? "Current Sem"
+                        : s.subjectCount > 0
+                        ? `${s.subjectCount} courses`
+                        : s.source === "quick"
+                        ? "Quick SGPA"
+                        : "Empty"}
+                    </p>
+                  </button>
+                );
+              })}
+            </div>
+
+            <button
+              type="button"
+              onClick={closeSemSwitcher}
+              className="w-full py-3.5 rounded-full glass-input text-theme text-sm font-semibold cursor-pointer"
+            >
+              Close
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* + Add Subject Sheet (For Any Semester) */}
+      {addSubOpen && (
+        <div className="fixed inset-0 z-50 flex items-end justify-center">
+          <div
+            ref={addSubBackdropRef}
+            onClick={closeAddSubject}
+            className="fixed inset-0 backdrop-blur-md"
+            style={{ background: "var(--backdrop-scrim)" }}
+          />
+          <div
+            ref={addSubSheetRef}
+            className="glass-sheet relative z-10 w-full max-w-md max-h-[88vh] overflow-y-auto rounded-t-[32px] p-6 pb-8 space-y-5"
+          >
+            <div className="flex justify-center">
+              <div className="w-11 h-1 rounded-full bg-current opacity-20" />
+            </div>
+
+            <div className="text-center">
+              <h3 className="font-display text-xl font-bold text-theme">
+                Add Course to Sem {viewingSem}
+              </h3>
+              <p className="text-xs text-theme-sub mt-0.5">
+                Pick a marking preset or set custom max marks
+              </p>
+            </div>
+
+            <form onSubmit={handleCreateSubject} className="space-y-4">
+              <div className="space-y-1.5">
+                <label className="text-xs text-theme-sub">Course Name</label>
+                <input
+                  required
+                  type="text"
+                  value={newSubName}
+                  onChange={(e) => setNewSubName(e.target.value)}
+                  placeholder="e.g. Digital Signal Processing"
+                  className="w-full glass-input rounded-2xl px-4 py-3 text-sm text-theme outline-none"
+                />
+              </div>
+
+              <div className="space-y-1.5">
+                <label className="text-xs text-theme-sub">
+                  Course Code <span className="text-theme-muted">(Optional)</span>
+                </label>
+                <input
+                  type="text"
+                  value={newSubCode}
+                  onChange={(e) => setNewSubCode(e.target.value)}
+                  placeholder={`e.g. S${viewingSem}C0${subjects.length + 1}`}
+                  className="w-full glass-input rounded-2xl px-4 py-3 text-sm font-mono text-theme outline-none"
+                />
+              </div>
+
+              <div className="space-y-2">
+                <label className="text-xs text-theme-sub">Marking Pattern</label>
+                <div className="flex flex-wrap gap-1.5">
+                  {SUBJECT_PATTERNS.map((pat) => (
+                    <button
+                      key={pat.id}
+                      type="button"
+                      onClick={() => pickPattern(pat)}
+                      className={`px-3 py-2 rounded-full text-xs font-semibold cursor-pointer transition-all ${
+                        newSubPattern === pat.id
+                          ? "btn-primary"
+                          : "glass-input text-theme-sub"
+                      }`}
+                    >
+                      {pat.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="grid grid-cols-4 gap-2">
+                <label className="glass-input rounded-xl px-2.5 py-2 block">
+                  <span className="text-[10px] font-mono text-theme-sub block">Credits</span>
+                  <input
+                    type="number"
+                    min="1"
+                    max="10"
+                    value={newSubCredits}
+                    onChange={(e) => setNewSubCredits(e.target.value)}
+                    className="w-full bg-transparent text-sm font-mono font-bold text-theme outline-none mt-0.5"
+                  />
+                </label>
+                <label className="glass-input rounded-xl px-2.5 py-2 block">
+                  <span className="text-[10px] font-mono text-theme-sub block">ISA Max</span>
+                  <input
+                    type="number"
+                    min="0"
+                    value={newSubIsaMax}
+                    onChange={(e) => setNewSubIsaMax(e.target.value)}
+                    className="w-full bg-transparent text-sm font-mono font-bold text-theme outline-none mt-0.5"
+                  />
+                </label>
+                <label className="glass-input rounded-xl px-2.5 py-2 block">
+                  <span className="text-[10px] font-mono text-theme-sub block">MSE Max</span>
+                  <input
+                    type="number"
+                    min="0"
+                    value={newSubMseMax}
+                    onChange={(e) => setNewSubMseMax(e.target.value)}
+                    className="w-full bg-transparent text-sm font-mono font-bold text-theme outline-none mt-0.5"
+                  />
+                </label>
+                <label className="glass-input rounded-xl px-2.5 py-2 block">
+                  <span className="text-[10px] font-mono text-theme-sub block">ESE Max</span>
+                  <input
+                    type="number"
+                    min="0"
+                    value={newSubEseMax}
+                    onChange={(e) => setNewSubEseMax(e.target.value)}
+                    className="w-full bg-transparent text-sm font-mono font-bold text-theme outline-none mt-0.5"
+                  />
+                </label>
+              </div>
+
+              <div className="grid grid-cols-2 gap-2.5 pt-2">
+                <button
+                  type="button"
+                  onClick={closeAddSubject}
+                  className="py-3.5 rounded-full glass-input text-theme-sub text-sm font-semibold cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="py-3.5 rounded-full btn-primary text-sm font-semibold cursor-pointer active:scale-[0.98] transition"
+                >
+                  Add Course
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
 
       {/* Report a Bug Sheet */}
       {bugOpen && (
@@ -2533,7 +3156,7 @@ export default function App() {
               </div>
 
               <div className="space-y-2">
-                <label className="text-xs text-theme-sub">Semester</label>
+                <label className="text-xs text-theme-sub">Current Semester</label>
                 <div className="grid grid-cols-8 gap-1.5">
                   {SEM_LIST.map((s) => (
                     <button
@@ -2550,6 +3173,9 @@ export default function App() {
                     </button>
                   ))}
                 </div>
+                <p className="text-[11px] text-theme-muted">
+                  Switching to a new semester keeps all previous semesters saved.
+                </p>
               </div>
 
               <div className="space-y-2">
@@ -2634,17 +3260,19 @@ export default function App() {
                 </div>
               </div>
 
-              <label className="flex items-start gap-2.5 text-xs text-theme-sub cursor-pointer pt-1">
-                <input
-                  type="checkbox"
-                  checked={editForm.resetSubjects}
-                  onChange={(e) =>
-                    setEditForm({ ...editForm, resetSubjects: e.target.checked })
-                  }
-                  className="mt-0.5"
-                />
-                <span>Reload subjects for selected MDM (clears entered marks)</span>
-              </label>
+              {Number(editForm.currentSem) === 4 && (
+                <label className="flex items-start gap-2.5 text-xs text-theme-sub cursor-pointer pt-1">
+                  <input
+                    type="checkbox"
+                    checked={editForm.resetSubjects}
+                    onChange={(e) =>
+                      setEditForm({ ...editForm, resetSubjects: e.target.checked })
+                    }
+                    className="mt-0.5"
+                  />
+                  <span>Reload Sem 4 subjects for selected MDM (clears Sem 4 marks)</span>
+                </label>
+              )}
 
               <div className="grid grid-cols-2 gap-2.5 pt-2">
                 <button
@@ -2795,6 +3423,7 @@ export default function App() {
         subject={activeSubject}
         onClose={closeSubjectSheet}
         onUpdate={updateMark}
+        onDelete={deleteSubject}
       />
     </div>
   );
