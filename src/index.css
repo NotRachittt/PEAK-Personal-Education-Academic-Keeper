@@ -3,12 +3,21 @@
 @layer base {
   html,
   body {
-    font-family: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, sans-serif;
-    background-color: #000000;
-    color: #f4f4f5;
+    font-family: "Inter", -apple-system, BlinkMacSystemFont, sans-serif;
+    background-color: #030305;
+    color: #f4f4f6;
     scrollbar-width: none;
     -ms-overflow-style: none;
     -webkit-tap-highlight-color: transparent;
+    overflow-x: hidden;
+  }
+
+  h1,
+  h2,
+  h3,
+  .font-display {
+    font-family: "Outfit", "Inter", sans-serif;
+    letter-spacing: -0.02em;
   }
 
   *::-webkit-scrollbar {
@@ -35,16 +44,117 @@
   }
 }
 
-/* Mochy ID Card subtle diagonal texture & vertical strip */
-.id-card-bg {
-  background-color: #161618;
-  background-image: repeating-linear-gradient(
-    -45deg,
-    rgba(255, 255, 255, 0.018) 0px,
-    rgba(255, 255, 255, 0.018) 2px,
-    transparent 2px,
-    transparent 10px
+/* Soft Monochrome Ambient Glow (for Liquid Glass refraction) */
+.liquid-ambient {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(620px circle at 15% -5%, rgba(255, 255, 255, 0.085), transparent 55%),
+    radial-gradient(520px circle at 92% 28%, rgba(160, 185, 220, 0.06), transparent 52%),
+    radial-gradient(540px circle at 50% 105%, rgba(255, 255, 255, 0.055), transparent 55%),
+    #030305;
+}
+
+/* Liquid Glass Card */
+.glass-card {
+  background: linear-gradient(
+    145deg,
+    rgba(255, 255, 255, 0.075) 0%,
+    rgba(255, 255, 255, 0.03) 55%,
+    rgba(255, 255, 255, 0.05) 100%
   );
+  backdrop-filter: blur(28px) saturate(165%);
+  -webkit-backdrop-filter: blur(28px) saturate(165%);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.16),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.03),
+    0 12px 32px rgba(0, 0, 0, 0.45);
+}
+
+/* Liquid Glass Floating Bottom Capsule */
+.glass-capsule {
+  background: linear-gradient(
+    180deg,
+    rgba(32, 32, 38, 0.68) 0%,
+    rgba(16, 16, 20, 0.78) 100%
+  );
+  backdrop-filter: blur(36px) saturate(190%);
+  -webkit-backdrop-filter: blur(36px) saturate(190%);
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  box-shadow:
+    inset 0 1px 1px rgba(255, 255, 255, 0.24),
+    inset 0 -1px 1px rgba(255, 255, 255, 0.05),
+    0 20px 50px rgba(0, 0, 0, 0.72);
+}
+
+/* Sliding Active Curve Capsule inside Nav */
+.glass-active-pill {
+  background: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.22) 0%,
+    rgba(255, 255, 255, 0.1) 100%
+  );
+  border: 1px solid rgba(255, 255, 255, 0.26);
+  box-shadow:
+    inset 0 1.5px 1px rgba(255, 255, 255, 0.45),
+    0 6px 18px rgba(0, 0, 0, 0.35);
+}
+
+/* Liquid Glass Sheet / Modal */
+.glass-sheet {
+  background: linear-gradient(
+    180deg,
+    rgba(28, 28, 33, 0.84) 0%,
+    rgba(14, 14, 17, 0.94) 100%
+  );
+  backdrop-filter: blur(40px) saturate(180%);
+  -webkit-backdrop-filter: blur(40px) saturate(180%);
+  border-top: 1px solid rgba(255, 255, 255, 0.16);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.22),
+    0 -20px 60px rgba(0, 0, 0, 0.75);
+}
+
+/* Liquid Glass Subtle Input */
+.glass-input {
+  background: rgba(255, 255, 255, 0.045);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.35);
+  transition: border-color 0.28s ease, background-color 0.28s ease;
+}
+
+.glass-input:focus-within,
+.glass-input:focus {
+  background: rgba(255, 255, 255, 0.075);
+  border-color: rgba(255, 255, 255, 0.28);
+}
+
+/* 3D 180-Degree 1-Second Card Flip */
+.flip-scene {
+  perspective: 1200px;
+}
+
+.flip-card {
+  position: relative;
+  transform-style: preserve-3d;
+  transition: transform 1s cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: transform;
+}
+
+.flip-card.is-flipped {
+  transform: rotateY(180deg);
+}
+
+.flip-face {
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+}
+
+.flip-back {
+  transform: rotateY(180deg);
 }
 
 .vertical-card-text {
