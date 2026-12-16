@@ -18,7 +18,6 @@ function formatNum(n, digits = 2) {
   return Number(n).toFixed(digits);
 }
 
-// Smooth Catmull-Rom to Cubic Bezier SVG path
 function buildSmoothPath(points) {
   if (points.length === 0) return "";
   if (points.length === 1) return `M ${points[0].x} ${points[0].y}`;
@@ -52,13 +51,11 @@ export default function StatsTab({
 }) {
   const [editingSem, setEditingSem] = useState(null);
   const [sgpiInput, setSgpiInput] = useState("");
-  const [creditsInput, setCreditsInput] = useState("");
   const [selectedGraphSem, setSelectedGraphSem] = useState(null);
 
   const tracked = semSummaries.filter((s) => s.effectiveSgpi !== null);
   const targetNum = Number(targetPointer) || 9.0;
 
-  // Previous vs Current / Latest comparison
   const latestSem =
     semSummaries.find((s) => s.sem === currentSem && s.effectiveSgpi !== null) ||
     tracked[tracked.length - 1] ||
@@ -78,7 +75,6 @@ export default function StatsTab({
         )
       : null;
 
-  // Next semester SGPA required to hit target CGPA (equal-sem projection)
   const completedCount = tracked.length;
   const remainingCount = 8 - completedCount;
   const sumSgpi = tracked.reduce((acc, s) => acc + s.effectiveSgpi, 0);
@@ -141,13 +137,6 @@ export default function StatsTab({
         ? summary.effectiveSgpi.toFixed(2)
         : ""
     );
-    setCreditsInput(
-      summary.manualCredits !== "" && summary.manualCredits !== undefined
-        ? String(summary.manualCredits)
-        : summary.credits > 0
-        ? String(summary.credits)
-        : ""
-    );
   };
 
   const handleSaveEdit = async (e) => {
@@ -155,12 +144,9 @@ export default function StatsTab({
     if (editingSem === null) return;
     const cleanSgpi = sgpiInput.trim();
     const numSgpi = cleanSgpi === "" ? "" : Math.min(10, Math.max(0, Number(cleanSgpi)));
-    const cleanCredits = creditsInput.trim();
-    const numCredits = cleanCredits === "" ? "" : Math.max(0, Number(cleanCredits));
 
     await onSaveQuickSgpi(editingSem, {
       manualSgpi: cleanSgpi === "" || isNaN(numSgpi) ? "" : String(numSgpi),
-      manualCredits: cleanCredits === "" || isNaN(numCredits) ? "" : String(numCredits),
     });
     setEditingSem(null);
   };
@@ -197,9 +183,7 @@ export default function StatsTab({
           <span className="text-theme-sub">
             {tracked.length === 0
               ? "No semesters graded yet"
-              : `${tracked.length} of 8 sems · ${
-                  cgpaStats.isWeighted ? "Credit-weighted" : "Sem average"
-                }`}
+              : `Average of ${tracked.length} of 8 semesters`}
           </span>
           {delta !== null ? (
             <span
@@ -235,7 +219,7 @@ export default function StatsTab({
             </h2>
             <p className="text-[11px] text-theme-sub">
               {activeHighlight
-                ? `Sem ${activeHighlight.sem}: ${activeHighlight.val.toFixed(2)} SGPI (${
+                ? `Sem ${activeHighlight.sem}: ${activeHighlight.val.toFixed(2)} SGPA (${
                     activeHighlight.source === "marks" ? "from marks" : "quick entry"
                   })`
                 : "Add marks or quick SGPA below to plot"}
@@ -256,7 +240,6 @@ export default function StatsTab({
               </linearGradient>
             </defs>
 
-            {/* Horizontal Y-Axis Gridlines */}
             {gridTicks.map((tick) => {
               const y = getY(tick);
               return (
@@ -283,7 +266,6 @@ export default function StatsTab({
               );
             })}
 
-            {/* Dotted Target Pointer Line */}
             <line
               x1={padLeft}
               y1={targetY}
@@ -295,7 +277,6 @@ export default function StatsTab({
               strokeDasharray="4 4"
             />
 
-            {/* Area Fill & Smooth Trend Line */}
             {areaPath && (
               <path d={areaPath} fill="url(#peakAreaGrad)" className="text-theme" />
             )}
@@ -310,7 +291,6 @@ export default function StatsTab({
               />
             )}
 
-            {/* All 8 Sem X-Axis Labels + Interactive Nodes */}
             {SEM_NUMS.map((sem) => {
               const x = getX(sem);
               const pt = plottedPoints.find((p) => p.sem === sem);
@@ -322,7 +302,6 @@ export default function StatsTab({
                   onClick={() => pt && setSelectedGraphSem(sem)}
                   className={pt ? "cursor-pointer" : ""}
                 >
-                  {/* Baseline subtle slot dot for empty sems */}
                   {!pt && (
                     <circle
                       cx={x}
@@ -425,11 +404,11 @@ export default function StatsTab({
               <p className="text-[10px] font-mono text-theme-sub">
                 {requiredNextSgpi !== null
                   ? requiredNextSgpi > 10
-                    ? `Need >10 next sem`
+                    ? "Need >10 next sem"
                     : requiredNextSgpi <= 0
-                    ? `Target locked in`
+                    ? "Target locked in"
                     : `Next sem goal: ${requiredNextSgpi.toFixed(2)}`
-                  : "Highest SGPI so far"}
+                  : "Highest SGPA so far"}
               </p>
             </>
           ) : (
@@ -445,7 +424,7 @@ export default function StatsTab({
         </div>
       </div>
 
-      {/* All 8 Semesters List (Switch to Full Sem or Quick-Edit SGPA) */}
+      {/* All 8 Semesters List */}
       <div className="soothe-enter space-y-2.5 pt-1">
         <div className="flex items-center justify-between px-1">
           <h2 className="font-display text-base font-semibold text-theme">
@@ -471,9 +450,7 @@ export default function StatsTab({
                   <div className="flex items-center gap-3 min-w-0">
                     <div
                       className={`w-10 h-10 rounded-xl flex items-center justify-center font-mono text-xs font-bold shrink-0 ${
-                        isViewing
-                          ? "btn-primary"
-                          : "glass-input text-theme"
+                        isViewing ? "btn-primary" : "glass-input text-theme"
                       }`}
                     >
                       S{s.sem}
@@ -493,12 +470,10 @@ export default function StatsTab({
 
                       <p className="text-[11px] font-mono text-theme-sub truncate mt-0.5">
                         {s.source === "marks"
-                          ? `${s.gradedSubjects}/${s.subjectCount} graded · ${s.credits} cr`
+                          ? `${s.gradedSubjects}/${s.subjectCount} graded`
                           : s.source === "quick"
-                          ? `Quick entry${s.credits > 0 ? ` · ${s.credits} cr` : ""}`
-                          : s.subjectCount > 0
-                          ? `${s.subjectCount} courses · marks pending`
-                          : "Empty semester"}
+                          ? "Quick SGPA saved"
+                          : `${s.subjectCount} courses ready`}
                       </p>
                     </div>
                   </div>
@@ -535,7 +510,7 @@ export default function StatsTab({
                   </div>
                 </div>
 
-                {/* Inline Quick SGPA Form */}
+                {/* Inline Quick SGPA Form (No Credits Field) */}
                 {isEditing && (
                   <form
                     onSubmit={handleSaveEdit}
@@ -543,40 +518,24 @@ export default function StatsTab({
                   >
                     {s.source === "marks" && (
                       <p className="text-[11px] text-theme-sub">
-                        Auto-calculated from subject marks. Clear marks or open this sem
-                        to edit individual subjects.
+                        Auto-calculated from subject marks. Open this semester to edit
+                        individual subjects.
                       </p>
                     )}
 
-                    <div className="grid grid-cols-2 gap-2">
-                      <label className="glass-input rounded-xl px-3 py-2 block">
-                        <span className="text-[10px] font-mono text-theme-sub block">
-                          SGPA (0–10)
-                        </span>
-                        <input
-                          type="text"
-                          inputMode="decimal"
-                          value={sgpiInput}
-                          onChange={(e) => setSgpiInput(e.target.value)}
-                          placeholder="e.g. 8.95"
-                          className="w-full bg-transparent text-sm font-mono font-bold text-theme outline-none mt-0.5"
-                        />
-                      </label>
-
-                      <label className="glass-input rounded-xl px-3 py-2 block">
-                        <span className="text-[10px] font-mono text-theme-sub block">
-                          Credits (Optional)
-                        </span>
-                        <input
-                          type="text"
-                          inputMode="numeric"
-                          value={creditsInput}
-                          onChange={(e) => setCreditsInput(e.target.value)}
-                          placeholder="e.g. 22"
-                          className="w-full bg-transparent text-sm font-mono font-bold text-theme outline-none mt-0.5"
-                        />
-                      </label>
-                    </div>
+                    <label className="glass-input rounded-xl px-3.5 py-2.5 block">
+                      <span className="text-[10px] font-mono text-theme-sub block">
+                        SGPA (0–10)
+                      </span>
+                      <input
+                        type="text"
+                        inputMode="decimal"
+                        value={sgpiInput}
+                        onChange={(e) => setSgpiInput(e.target.value)}
+                        placeholder="Enter SGPA"
+                        className="w-full bg-transparent text-sm font-mono font-bold text-theme placeholder:opacity-40 outline-none mt-0.5"
+                      />
+                    </label>
 
                     <div className="flex items-center justify-end gap-2">
                       <button

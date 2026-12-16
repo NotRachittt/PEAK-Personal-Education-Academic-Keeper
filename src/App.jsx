@@ -9,7 +9,13 @@ import {
 import { doc, getDoc, setDoc, deleteDoc } from "firebase/firestore";
 import gsap from "gsap";
 import { auth, googleProvider, db } from "./firebase";
-import { buildSem4Subjects, calcSubjectStats } from "./data/vitTemplates";
+import {
+  BRANCH_LIST,
+  MDM_LIST,
+  normalizeBranch,
+  buildBranchSemSubjects,
+  calcSubjectStats,
+} from "./data/vitTemplates";
 import { APP_VERSION, VERSION_HISTORY } from "./version";
 import SubjectDrawer from "./components/SubjectDrawer";
 import AttendanceTab from "./components/AttendanceTab";
@@ -44,85 +50,15 @@ import {
   Send,
   CheckCircle2,
   RotateCcw,
-  Plus,
 } from "lucide-react";
 
-// Match native display refresh rate (60Hz / 90Hz / 120Hz+) with GPU 3D compositing
 gsap.config({ force3D: true, nullTargetWarn: false });
 gsap.ticker.lagSmoothing(500, 33);
 
-const MDM_LIST = [
-  { code: "MDMIN01", name: "Innovation" },
-  { code: "MDMBI02", name: "Bioinformatics" },
-  { code: "MDMBD03", name: "Business Development" },
-  { code: "MDMRB04", name: "Robotics" },
-  { code: "MDMCL05", name: "CLDS" },
-];
-
-const BRANCH_LIST = ["EXTC", "CMPN", "IT", "ECS", "BIOM"];
 const SEM_LIST = [1, 2, 3, 4, 5, 6, 7, 8];
 const POINTER_PRESETS = [8.0, 8.5, 9.0, 9.5, 10];
 const BUG_CATEGORIES = ["Bug / Glitch", "UI Issue", "Marks / Calc", "Idea"];
 
-// Standard VIT Mumbai marking presets for adding subjects to any semester
-const SUBJECT_PATTERNS = [
-  {
-    id: "theory2",
-    label: "2-Cr Theory",
-    mode: "Theory",
-    credits: 2,
-    isaMax: 15,
-    mseMax: 20,
-    eseMax: 40,
-  },
-  {
-    id: "theory3",
-    label: "3-Cr Theory",
-    mode: "Theory",
-    credits: 3,
-    isaMax: 20,
-    mseMax: 30,
-    eseMax: 50,
-  },
-  {
-    id: "lab1",
-    label: "1-Cr Lab",
-    mode: "Lab",
-    credits: 1,
-    isaMax: 25,
-    mseMax: 0,
-    eseMax: 25,
-  },
-  {
-    id: "mdm4",
-    label: "4-Cr MDM",
-    mode: "MDM",
-    credits: 4,
-    isaMax: 45,
-    mseMax: 30,
-    eseMax: 50,
-  },
-  {
-    id: "proj2",
-    label: "2-Cr Project",
-    mode: "Project",
-    credits: 2,
-    isaMax: 25,
-    mseMax: 0,
-    eseMax: 25,
-  },
-  {
-    id: "custom",
-    label: "Custom",
-    mode: "Theory",
-    credits: 3,
-    isaMax: 20,
-    mseMax: 30,
-    eseMax: 50,
-  },
-];
-
-// 5-Icon Liquid Glass Bottom Navigation
 const NAV_ITEMS = [
   { id: "home", icon: Home, label: "Home" },
   { id: "marks", icon: BookOpen, label: "Marks" },
@@ -175,84 +111,62 @@ function loadPrefs() {
   }
 }
 
-function emptySemBucket(mdm = "") {
+function emptySemBucket(branch, semNum, mdm = "") {
   return {
-    subjects: [],
+    subjects: buildBranchSemSubjects(branch, semNum, mdm),
     timetable: {},
     attendanceLogs: {},
-    mdm,
+    mdm: semNum === 3 || semNum === 4 ? mdm : "",
     manualSgpi: "",
-    manualCredits: "",
   };
 }
 
-// Safely migrates older single-semester profiles into isolated per-semester buckets
 function normalizeProfile(raw) {
   if (!raw) return null;
+  const branch = normalizeBranch(raw.branch);
   const curSem = Number(raw.currentSem) || 4;
   const curKey = String(curSem);
   const existingSemesters = raw.semesters ? { ...raw.semesters } : {};
 
   if (!existingSemesters[curKey]) {
+    const legacySubs =
+      Array.isArray(raw.subjects) && raw.subjects.length > 0
+        ? raw.subjects
+        : buildBranchSemSubjects(branch, curSem, raw.mdm || "");
     existingSemesters[curKey] = {
-      subjects: Array.isArray(raw.subjects) ? raw.subjects : [],
+      subjects: legacySubs,
       timetable: raw.timetable || {},
       attendanceLogs: raw.attendanceLogs || {},
-      mdm: raw.mdm || "",
+      mdm: curSem === 3 || curSem === 4 ? raw.mdm || "" : "",
       manualSgpi: "",
-      manualCredits: "",
     };
   }
 
   return {
     ...raw,
+    branch,
     currentSem: curSem,
     semesters: existingSemesters,
   };
 }
 
-function buildUserSubjects(selectedMdm, semNum = 4) {
-  // Only Sem 4 EXTC has a prebuilt template; all other semesters start clean/empty
-  if (Number(semNum) !== 4) return [];
+function computeSemSummary(branch, semNum, bucket, fallbackMdm = "") {
+  const subs =
+    bucket?.subjects && bucket.subjects.length > 0
+      ? bucket.subjects
+      : buildBranchSemSubjects(
+          branch,
+          semNum,
+          bucket?.mdm || (semNum === 3 || semNum === 4 ? fallbackMdm : "")
+        );
 
-  const coreSubjects = buildSem4Subjects().filter(
-    (s) => s.mode !== "MDM" && !s.isMdm
-  );
-  if (!selectedMdm) return coreSubjects;
-
-  const found = MDM_LIST.find(
-    (m) => m.name === selectedMdm || m.code === selectedMdm
-  );
-  return [
-    ...coreSubjects,
-    {
-      code: found?.code || "MDM401",
-      name: found?.name || selectedMdm,
-      credits: 4,
-      mode: "MDM",
-      isMdm: true,
-      isaMax: 45,
-      mseMax: 30,
-      eseMax: 50,
-      totalMax: 125,
-      mse1: "",
-      mse2: "",
-      isaDirect: "",
-      ese: "",
-    },
-  ];
-}
-
-function computeSemSummary(semNum, bucket) {
-  const subs = bucket?.subjects || [];
   const graded = subs
-    .map((s) => ({ credits: Number(s.credits) || 0, ...calcSubjectStats(s) }))
+    .map((s) => calcSubjectStats(s))
     .filter((s) => s.points !== null);
 
-  const gradedCredits = graded.reduce((a, b) => a + b.credits, 0);
   const marksSgpi =
-    gradedCredits > 0
-      ? graded.reduce((a, b) => a + b.credits * b.points, 0) / gradedCredits
+    graded.length > 0
+      ? graded.reduce((a, b) => a + b.points, 0) / graded.length
       : null;
 
   const rawManual = bucket?.manualSgpi;
@@ -265,22 +179,14 @@ function computeSemSummary(semNum, bucket) {
       ? parsedManual
       : null;
 
-  const rawManualCr = bucket?.manualCredits;
-  const manualCredits =
-    rawManualCr !== "" && rawManualCr !== undefined && !isNaN(Number(rawManualCr))
-      ? Number(rawManualCr)
-      : 0;
-
   if (marksSgpi !== null) {
     return {
       sem: semNum,
       effectiveSgpi: marksSgpi,
-      credits: gradedCredits,
       source: "marks",
       subjectCount: subs.length,
       gradedSubjects: graded.length,
       manualSgpi: bucket?.manualSgpi ?? "",
-      manualCredits: bucket?.manualCredits ?? "",
     };
   }
 
@@ -288,24 +194,20 @@ function computeSemSummary(semNum, bucket) {
     return {
       sem: semNum,
       effectiveSgpi: validManual,
-      credits: manualCredits,
       source: "quick",
       subjectCount: subs.length,
       gradedSubjects: 0,
       manualSgpi: bucket?.manualSgpi ?? "",
-      manualCredits: bucket?.manualCredits ?? "",
     };
   }
 
   return {
     sem: semNum,
     effectiveSgpi: null,
-    credits: 0,
     source: "empty",
     subjectCount: subs.length,
     gradedSubjects: 0,
     manualSgpi: bucket?.manualSgpi ?? "",
-    manualCredits: bucket?.manualCredits ?? "",
   };
 }
 
@@ -409,7 +311,8 @@ export default function App() {
   const [signOutOpen, setSignOutOpen] = useState(false);
   const [bugOpen, setBugOpen] = useState(false);
   const [semSwitcherOpen, setSemSwitcherOpen] = useState(false);
-  const [addSubOpen, setAddSubOpen] = useState(false);
+  const [prevSemPromptOpen, setPrevSemPromptOpen] = useState(false);
+  const [prevSemValues, setPrevSemValues] = useState({});
   const [navMotion, setNavMotion] = useState("fade");
 
   const [filter, setFilter] = useState("All");
@@ -418,15 +321,6 @@ export default function App() {
   const [idFlipped, setIdFlipped] = useState(false);
   const [exportToast, setExportToast] = useState("");
   const [prefsResetToast, setPrefsResetToast] = useState(false);
-
-  // Add Subject form
-  const [newSubPattern, setNewSubPattern] = useState("theory2");
-  const [newSubName, setNewSubName] = useState("");
-  const [newSubCode, setNewSubCode] = useState("");
-  const [newSubCredits, setNewSubCredits] = useState("2");
-  const [newSubIsaMax, setNewSubIsaMax] = useState("15");
-  const [newSubMseMax, setNewSubMseMax] = useState("20");
-  const [newSubEseMax, setNewSubEseMax] = useState("40");
 
   // Bug Report state
   const [bugCategory, setBugCategory] = useState("Bug / Glitch");
@@ -476,8 +370,8 @@ export default function App() {
   const bugSheetRef = useRef(null);
   const semBackdropRef = useRef(null);
   const semSheetRef = useRef(null);
-  const addSubBackdropRef = useRef(null);
-  const addSubSheetRef = useRef(null);
+  const prevSemBackdropRef = useRef(null);
+  const prevSemSheetRef = useRef(null);
 
   const historyReadyRef = useRef(false);
   const pendingTabAfterBackRef = useRef(null);
@@ -526,7 +420,7 @@ export default function App() {
     }
   }, [prefs.theme, prefs.reducedMotion]);
 
-  // Auth & Profile Listener (with safe multi-semester migration)
+  // Auth & Profile Listener
   useEffect(() => {
     const unsub = onAuthStateChanged(auth, async (u) => {
       setUser(u);
@@ -548,7 +442,7 @@ export default function App() {
         setChangelogOpen(false);
         setBugOpen(false);
         setSemSwitcherOpen(false);
-        setAddSubOpen(false);
+        setPrevSemPromptOpen(false);
         historyReadyRef.current = false;
       }
       setLoading(false);
@@ -556,45 +450,40 @@ export default function App() {
     return () => unsub();
   }, []);
 
-  // Active Semester Bucket (isolated per semester 1–8)
+  // Active Semester Bucket (auto-loads branch+sem core curriculum if untouched)
   const activeSemBucket = useMemo(() => {
-    if (!profile) return emptySemBucket();
-    return profile.semesters?.[String(viewingSem)] || emptySemBucket();
+    if (!profile) return { subjects: [], timetable: {}, attendanceLogs: {}, manualSgpi: "" };
+    const stored = profile.semesters?.[String(viewingSem)];
+    if (stored && Array.isArray(stored.subjects) && stored.subjects.length > 0) {
+      return stored;
+    }
+    const defaultMdm = viewingSem === 3 || viewingSem === 4 ? profile.mdm || "" : "";
+    return {
+      ...emptySemBucket(profile.branch, viewingSem, defaultMdm),
+      ...(stored || {}),
+      subjects: buildBranchSemSubjects(profile.branch, viewingSem, stored?.mdm ?? defaultMdm),
+    };
   }, [profile, viewingSem]);
 
   const subjects = activeSemBucket.subjects || [];
 
-  // All 8 Semesters Summaries + Overall CGPA
+  // All 8 Semesters Summaries + Pure Average CGPA
   const semSummaries = useMemo(() => {
     if (!profile) return [];
     return SEM_LIST.map((s) =>
-      computeSemSummary(s, profile.semesters?.[String(s)])
+      computeSemSummary(profile.branch, s, profile.semesters?.[String(s)], profile.mdm || "")
     );
   }, [profile]);
 
   const cgpaStats = useMemo(() => {
     const tracked = semSummaries.filter((s) => s.effectiveSgpi !== null);
     if (tracked.length === 0) {
-      return { cgpa: null, cgpaStr: null, isWeighted: false, count: 0 };
+      return { cgpa: null, cgpaStr: null, count: 0 };
     }
-    const allHaveCredits = tracked.every((s) => s.credits > 0);
-    if (allHaveCredits) {
-      const totalCr = tracked.reduce((a, b) => a + b.credits, 0);
-      const val =
-        tracked.reduce((a, b) => a + b.effectiveSgpi * b.credits, 0) / totalCr;
-      return {
-        cgpa: val,
-        cgpaStr: val.toFixed(2),
-        isWeighted: true,
-        count: tracked.length,
-      };
-    }
-    const val =
-      tracked.reduce((a, b) => a + b.effectiveSgpi, 0) / tracked.length;
+    const val = tracked.reduce((a, b) => a + b.effectiveSgpi, 0) / tracked.length;
     return {
       cgpa: val,
       cgpaStr: val.toFixed(2),
-      isWeighted: false,
       count: tracked.length,
     };
   }, [semSummaries]);
@@ -610,12 +499,25 @@ export default function App() {
   const saveSemPatch = async (semNum, patch) => {
     if (!profile || !user) return;
     const key = String(semNum);
-    const currentBucket = profile.semesters?.[key] || emptySemBucket();
-    const updatedBucket = { ...currentBucket, ...patch };
+    const defaultMdm = semNum === 3 || semNum === 4 ? profile.mdm || "" : "";
+    const existing = profile.semesters?.[key];
+    const baseBucket =
+      existing && Array.isArray(existing.subjects) && existing.subjects.length > 0
+        ? existing
+        : {
+            ...emptySemBucket(profile.branch, semNum, defaultMdm),
+            ...(existing || {}),
+            subjects: buildBranchSemSubjects(
+              profile.branch,
+              semNum,
+              existing?.mdm ?? defaultMdm
+            ),
+          };
+
+    const updatedBucket = { ...baseBucket, ...patch };
     const nextSemesters = { ...(profile.semesters || {}), [key]: updatedBucket };
 
     const cloudPatch = { semesters: nextSemesters };
-    // Keep root fields mirrored for currentSem for backwards safety
     if (Number(semNum) === Number(profile.currentSem)) {
       if (patch.subjects !== undefined) cloudPatch.subjects = patch.subjects;
       if (patch.timetable !== undefined) cloudPatch.timetable = patch.timetable;
@@ -670,7 +572,6 @@ export default function App() {
         setSignOutOpen(false);
         setBugOpen(false);
         setSemSwitcherOpen(false);
-        setAddSubOpen(false);
         setActiveCode(null);
         setTab(targetTab);
         return;
@@ -685,7 +586,6 @@ export default function App() {
       setSignOutOpen(st.overlay === "signout");
       setBugOpen(st.overlay === "bug");
       setSemSwitcherOpen(st.overlay === "sems");
-      setAddSubOpen(st.overlay === "addsub");
 
       if (st.overlay !== "account") {
         setDeleteStep(false);
@@ -852,8 +752,10 @@ export default function App() {
   }, [semSwitcherOpen]);
 
   useEffect(() => {
-    if (addSubOpen) animateSheetIn(addSubBackdropRef.current, addSubSheetRef.current);
-  }, [addSubOpen]);
+    if (prevSemPromptOpen) {
+      animateSheetIn(prevSemBackdropRef.current, prevSemSheetRef.current);
+    }
+  }, [prevSemPromptOpen]);
 
   // --- HISTORY-SYNCED NAVIGATION ACTIONS ---
   const navigateToTab = (nextTab) => {
@@ -989,81 +891,6 @@ export default function App() {
     }
   };
 
-  const openAddSubject = () => {
-    vibrateTap();
-    const def = SUBJECT_PATTERNS[0];
-    setNewSubPattern(def.id);
-    setNewSubName("");
-    setNewSubCode("");
-    setNewSubCredits(String(def.credits));
-    setNewSubIsaMax(String(def.isaMax));
-    setNewSubMseMax(String(def.mseMax));
-    setNewSubEseMax(String(def.eseMax));
-    pushOverlay("addsub");
-    setAddSubOpen(true);
-  };
-
-  const closeAddSubject = () => {
-    closeAnimatedOverlay("addsub", addSubBackdropRef.current, addSubSheetRef.current, () =>
-      setAddSubOpen(false)
-    );
-  };
-
-  const pickPattern = (pattern) => {
-    vibrateTap();
-    setNewSubPattern(pattern.id);
-    if (pattern.id !== "custom") {
-      setNewSubCredits(String(pattern.credits));
-      setNewSubIsaMax(String(pattern.isaMax));
-      setNewSubMseMax(String(pattern.mseMax));
-      setNewSubEseMax(String(pattern.eseMax));
-    }
-  };
-
-  const handleCreateSubject = async (e) => {
-    e.preventDefault();
-    const cleanName = newSubName.trim();
-    if (!cleanName) return;
-
-    const patternObj =
-      SUBJECT_PATTERNS.find((p) => p.id === newSubPattern) || SUBJECT_PATTERNS[0];
-    const autoCode = `S${viewingSem}C${String(subjects.length + 1).padStart(2, "0")}`;
-    let finalCode = (newSubCode.trim().toUpperCase() || autoCode).replace(/\s+/g, "");
-    if (subjects.some((s) => s.code === finalCode)) {
-      finalCode = `${finalCode}_${Date.now().toString().slice(-3)}`;
-    }
-
-    const isaMax = Math.max(0, Number(newSubIsaMax) || 0);
-    const mseMax = Math.max(0, Number(newSubMseMax) || 0);
-    const eseMax = Math.max(0, Number(newSubEseMax) || 0);
-    const credits = Math.max(1, Number(newSubCredits) || 1);
-
-    const newSub = {
-      code: finalCode,
-      name: cleanName,
-      credits,
-      mode: patternObj.mode,
-      isMdm: patternObj.mode === "MDM",
-      isaMax,
-      mseMax,
-      eseMax,
-      totalMax: isaMax + mseMax + eseMax,
-      mse1: "",
-      mse2: "",
-      isaDirect: "",
-      ese: "",
-    };
-
-    await saveSemPatch(viewingSem, { subjects: [...subjects, newSub] });
-    closeAddSubject();
-  };
-
-  const handleLoadSem4Template = async () => {
-    vibrateTap();
-    const template = buildUserSubjects(profile.mdm || "", 4);
-    await saveSemPatch(4, { subjects: template });
-  };
-
   const openAccountDetails = () => {
     vibrateTap();
     const savedTarget = Number(profile.targetPointer ?? 9.0);
@@ -1073,7 +900,7 @@ export default function App() {
     setEditForm({
       name: profile.name || "",
       rollNo: profile.rollNo || "",
-      branch: profile.branch || "EXTC",
+      branch: normalizeBranch(profile.branch),
       currentSem: profile.currentSem || 4,
       mdm: profile.mdm || "",
       targetPointer: String(savedTarget),
@@ -1139,6 +966,47 @@ export default function App() {
     closeAnimatedOverlay("bug", bugBackdropRef.current, bugSheetRef.current, () =>
       setBugOpen(false)
     );
+  };
+
+  const closePrevSemPrompt = () => {
+    if (!prevSemSheetRef.current) {
+      setPrevSemPromptOpen(false);
+      return;
+    }
+    gsap.to(prevSemBackdropRef.current, { opacity: 0, duration: 0.2 });
+    gsap.to(prevSemSheetRef.current, {
+      y: "100%",
+      duration: 0.28,
+      ease: "power3.in",
+      onComplete: () => setPrevSemPromptOpen(false),
+    });
+  };
+
+  const handleSavePrevSemSgpas = async (e) => {
+    e.preventDefault();
+    if (!profile || !user) return;
+    vibrateTap();
+
+    const nextSemesters = { ...(profile.semesters || {}) };
+    Object.entries(prevSemValues).forEach(([semKey, rawVal]) => {
+      const cleaned = String(rawVal || "").trim();
+      if (!cleaned) return;
+      const num = Number(cleaned);
+      if (isNaN(num) || num <= 0) return;
+      const clamped = Math.min(10, Math.max(0, num));
+      const sNum = Number(semKey);
+      const existing =
+        nextSemesters[semKey] ||
+        emptySemBucket(profile.branch, sNum, sNum === 3 || sNum === 4 ? profile.mdm || "" : "");
+      nextSemesters[semKey] = {
+        ...existing,
+        manualSgpi: String(clamped),
+      };
+    });
+
+    await setDoc(doc(db, "users", user.uid), { semesters: nextSemesters }, { merge: true });
+    setProfile((prev) => ({ ...prev, semesters: nextSemesters }));
+    closePrevSemPrompt();
   };
 
   const handleSubmitBugReport = async (e) => {
@@ -1247,60 +1115,69 @@ export default function App() {
 
   const handleSaveOnboarding = async (e) => {
     e.preventDefault();
-    const chosenSem = Number(sem) || 4;
-    const initialSubjects = buildUserSubjects(mdm, chosenSem);
+    const chosenSem = Number(sem) || 1;
+    const chosenBranch = normalizeBranch(branch);
+    const chosenMdm = chosenSem === 3 || chosenSem === 4 ? mdm || "" : "";
+    const initialSubjects = buildBranchSemSubjects(chosenBranch, chosenSem, chosenMdm);
+
     const initialSemesters = {
       [String(chosenSem)]: {
-        ...emptySemBucket(mdm || ""),
+        ...emptySemBucket(chosenBranch, chosenSem, chosenMdm),
         subjects: initialSubjects,
       },
     };
+
     const newProfile = {
       uid: user.uid,
       name: fullName.trim() || user.displayName || "Student",
       email: user.email,
       photoURL: user.photoURL,
       rollNo: rollNo.trim(),
-      branch,
+      branch: chosenBranch,
       currentSem: chosenSem,
-      mdm: mdm || "",
+      mdm: chosenMdm,
       targetPointer: Number(targetPointer) || 9.0,
       role: "student",
       subjects: initialSubjects,
       semesters: initialSemesters,
     };
+
     await setDoc(doc(db, "users", user.uid), newProfile);
     setProfile(newProfile);
     setViewingSem(chosenSem);
+
+    // Show Previous Semester SGPA prompt ONLY if new user selected Semester > 1
+    if (chosenSem > 1) {
+      const blankMap = {};
+      for (let i = 1; i < chosenSem; i += 1) blankMap[String(i)] = "";
+      setPrevSemValues(blankMap);
+      setPrevSemPromptOpen(true);
+    }
   };
 
-  // Updating Current Semester preserves all old semesters and starts a new sem cleanly
   const handleUpdateProfile = async (e) => {
     e.preventDefault();
-    const nextSem = Number(editForm.currentSem) || 4;
+    const nextSem = Number(editForm.currentSem) || 1;
+    const nextBranch = normalizeBranch(editForm.branch);
+    const nextMdm = nextSem === 3 || nextSem === 4 ? editForm.mdm || "" : "";
     const nextKey = String(nextSem);
     const nextSemesters = { ...(profile.semesters || {}) };
+    const branchChanged = nextBranch !== normalizeBranch(profile.branch);
 
-    if (!nextSemesters[nextKey]) {
-      // Brand new semester starts empty (except Sem 4 which has the built-in template)
+    if (!nextSemesters[nextKey] || editForm.resetSubjects || branchChanged) {
       nextSemesters[nextKey] = {
-        ...emptySemBucket(editForm.mdm || ""),
-        subjects: buildUserSubjects(editForm.mdm || "", nextSem),
-      };
-    } else if (editForm.resetSubjects) {
-      nextSemesters[nextKey] = {
-        ...nextSemesters[nextKey],
-        mdm: editForm.mdm || "",
-        subjects: buildUserSubjects(editForm.mdm || "", nextSem),
+        ...(nextSemesters[nextKey] || emptySemBucket(nextBranch, nextSem, nextMdm)),
+        mdm: nextMdm,
+        subjects: buildBranchSemSubjects(nextBranch, nextSem, nextMdm),
       };
     }
 
     const patch = {
       name: editForm.name.trim() || profile.name,
       rollNo: editForm.rollNo.trim(),
-      branch: editForm.branch,
+      branch: nextBranch,
       currentSem: nextSem,
-      mdm: editForm.mdm || "",
+      mdm: nextMdm || profile.mdm || "",
       targetPointer: Number(editForm.targetPointer) || 9.0,
       semesters: nextSemesters,
       subjects: nextSemesters[nextKey].subjects || [],
@@ -1364,16 +1241,8 @@ export default function App() {
     await saveSemPatch(viewingSem, { subjects: updated });
   };
 
-  const deleteSubject = async (code) => {
-    const updated = subjects.filter((s) => s.code !== code);
-    closeSubjectSheet();
-    await saveSemPatch(viewingSem, { subjects: updated });
-  };
-
   const filteredSubjects = subjects.filter((s) => {
-    const matchesSearch =
-      s.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      s.code.toLowerCase().includes(searchQuery.toLowerCase());
+    const matchesSearch = s.name.toLowerCase().includes(searchQuery.toLowerCase());
     if (!matchesSearch) return false;
     if (filter === "All") return true;
     if (filter === "Theory") return s.mode === "Theory" || s.mode === "MDM";
@@ -1430,8 +1299,9 @@ export default function App() {
     );
   }
 
-  // 2. Onboarding Screen
+  // 2. Onboarding Screen (MDM only for Sem 3 & 4, clean placeholders)
   if (!profile) {
+    const showOnboardingMdm = sem === 3 || sem === 4;
     return (
       <div className="min-h-screen relative flex items-center justify-center p-4 py-10">
         <div className="liquid-ambient" />
@@ -1455,8 +1325,8 @@ export default function App() {
               type="text"
               value={fullName}
               onChange={(e) => setFullName(e.target.value)}
-              placeholder="e.g. Rachit"
-              className="w-full glass-input rounded-2xl px-4 py-3 text-sm text-theme outline-none"
+              placeholder="Full name"
+              className="w-full glass-input rounded-2xl px-4 py-3 text-sm text-theme placeholder:text-theme-muted outline-none"
             />
           </div>
 
@@ -1467,8 +1337,8 @@ export default function App() {
               type="text"
               value={rollNo}
               onChange={(e) => setRollNo(e.target.value)}
-              placeholder="e.g. 25104B0018"
-              className="w-full glass-input rounded-2xl px-4 py-3 text-sm text-theme outline-none"
+              placeholder="Roll number"
+              className="w-full glass-input rounded-2xl px-4 py-3 text-sm text-theme placeholder:text-theme-muted outline-none"
             />
           </div>
 
@@ -1491,13 +1361,16 @@ export default function App() {
           </div>
 
           <div className="space-y-2">
-            <label className="text-xs text-theme-sub">Semester</label>
+            <label className="text-xs text-theme-sub">Current Semester</label>
             <div className="grid grid-cols-8 gap-1.5">
               {SEM_LIST.map((s) => (
                 <button
                   key={s}
                   type="button"
-                  onClick={() => setSem(s)}
+                  onClick={() => {
+                    setSem(s);
+                    if (s !== 3 && s !== 4) setMdm("");
+                  }}
                   className={`py-2.5 rounded-xl text-xs font-mono font-semibold transition-all duration-200 cursor-pointer ${
                     sem === s ? "btn-primary" : "glass-input text-theme-sub"
                   }`}
@@ -1512,7 +1385,7 @@ export default function App() {
             <div className="flex items-center justify-between text-xs">
               <span className="text-theme-sub">Target Pointer</span>
               <span className="font-mono text-emerald-500">
-                {formatPointer(targetPointer)} SGPI
+                {formatPointer(targetPointer)} SGPA
               </span>
             </div>
             <div className="grid grid-cols-5 gap-1.5">
@@ -1536,7 +1409,7 @@ export default function App() {
               })}
             </div>
             <div className="glass-input rounded-2xl px-4 py-2.5 flex items-center justify-between gap-3">
-              <span className="text-[11px] text-theme-sub shrink-0">Custom SGPI</span>
+              <span className="text-[11px] text-theme-sub shrink-0">Custom Target</span>
               <input
                 type="text"
                 inputMode="decimal"
@@ -1548,40 +1421,42 @@ export default function App() {
                     setTargetPointer(val);
                   }
                 }}
-                placeholder="e.g. 9.25"
+                placeholder="Enter SGPA"
                 className="w-full text-right bg-transparent text-xs font-mono text-theme placeholder:opacity-40 outline-none"
               />
             </div>
           </div>
 
-          <div className="space-y-2">
-            <label className="text-xs text-theme-sub">
-              MDM Elective <span className="text-theme-muted">(Optional)</span>
-            </label>
-            <div className="flex flex-wrap gap-1.5">
-              <button
-                type="button"
-                onClick={() => setMdm("")}
-                className={`px-3.5 py-2 rounded-full text-xs font-semibold transition-all duration-200 cursor-pointer ${
-                  mdm === "" ? "btn-primary" : "glass-input text-theme-sub"
-                }`}
-              >
-                No MDM
-              </button>
-              {MDM_LIST.map((opt) => (
+          {showOnboardingMdm && (
+            <div className="space-y-2">
+              <label className="text-xs text-theme-sub">
+                MDM Elective <span className="text-theme-muted">(Optional)</span>
+              </label>
+              <div className="flex flex-wrap gap-1.5">
                 <button
-                  key={opt.code}
                   type="button"
-                  onClick={() => setMdm(opt.name)}
+                  onClick={() => setMdm("")}
                   className={`px-3.5 py-2 rounded-full text-xs font-semibold transition-all duration-200 cursor-pointer ${
-                    mdm === opt.name ? "btn-primary" : "glass-input text-theme-sub"
+                    mdm === "" ? "btn-primary" : "glass-input text-theme-sub"
                   }`}
                 >
-                  {opt.name}
+                  No MDM
                 </button>
-              ))}
+                {MDM_LIST.map((opt) => (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => setMdm(opt.name)}
+                    className={`px-3.5 py-2 rounded-full text-xs font-semibold transition-all duration-200 cursor-pointer ${
+                      mdm === opt.name ? "btn-primary" : "glass-input text-theme-sub"
+                    }`}
+                  >
+                    {opt.name}
+                  </button>
+                ))}
+              </div>
             </div>
-          </div>
+          )}
 
           <button
             type="submit"
@@ -1598,6 +1473,8 @@ export default function App() {
   const shortUid = (profile.uid || "00000000").slice(0, 10).toUpperCase();
   const tickerLabel = `${firstName.toUpperCase()}'S CARD`;
   const isViewingArchive = Number(viewingSem) !== Number(profile.currentSem);
+  const showEditMdm =
+    Number(editForm.currentSem) === 3 || Number(editForm.currentSem) === 4;
 
   const headerTitle = settingsOpen
     ? "Settings"
@@ -1616,7 +1493,7 @@ export default function App() {
     : tab === "home"
     ? `Hello again, ${firstName} · Sem ${viewingSem}`
     : tab === "marks"
-    ? `Semester ${viewingSem} · ${subjects.length} courses`
+    ? `Semester ${viewingSem} · ${subjects.length} subjects`
     : tab === "attendance"
     ? `Semester ${viewingSem} · Daily check-in & 75% radar`
     : tab === "stats"
@@ -1656,7 +1533,7 @@ export default function App() {
         <div className="bottom-blur-tint" />
       </div>
 
-      {/* Two-Stage Collapsing Header (Shrinks -> Glides Up & Fades Out) */}
+      {/* Two-Stage Collapsing Header */}
       <div
         ref={headerBarRef}
         className="collapsing-header-shell sticky top-0 z-30 max-w-md mx-auto px-4"
@@ -1738,7 +1615,6 @@ export default function App() {
             {headerSubtitle}
           </p>
 
-          {/* Subtle Archive Banner when viewing a different semester */}
           {!settingsOpen &&
             isViewingArchive &&
             (tab === "home" || tab === "marks" || tab === "attendance") && (
@@ -1927,7 +1803,7 @@ export default function App() {
                           Account Details
                         </span>
                         <span className="text-[11px] text-theme-sub">
-                          Edit profile, semester, MDM or delete account
+                          Edit profile, branch, semester or delete account
                         </span>
                       </div>
                     </div>
@@ -2020,7 +1896,7 @@ export default function App() {
           )}
 
           {/* =================================================
-              TAB 1: HOME (SGPI + CGPA Dual Overview)
+              TAB 1: HOME
               ================================================= */}
           {!settingsOpen && tab === "home" && (
             <div className="space-y-4">
@@ -2030,7 +1906,7 @@ export default function App() {
               >
                 <div className="grid grid-cols-2 divide-x divide-[var(--divider)]">
                   <div className="pr-4">
-                    <p className="text-[11px] text-theme-sub">Sem {viewingSem} SGPI</p>
+                    <p className="text-[11px] text-theme-sub">Sem {viewingSem} SGPA</p>
                     <div className="flex items-baseline gap-0.5 mt-1">
                       <span className="font-display text-4xl font-bold tabular-nums tracking-tight text-theme">
                         {sgpiStr ? sgpiStr.split(".")[0] : "--"}
@@ -2072,7 +1948,7 @@ export default function App() {
               <div className="soothe-enter space-y-2.5 pt-1">
                 <div className="flex items-center justify-between px-1">
                   <h2 className="font-display text-base font-semibold text-theme">
-                    Sem {viewingSem} Courses
+                    Sem {viewingSem} Subjects
                   </h2>
                   <button
                     onClick={() => navigateToTab("marks")}
@@ -2082,112 +1958,72 @@ export default function App() {
                   </button>
                 </div>
 
-                {subjects.length === 0 ? (
-                  <div className="glass-card rounded-[24px] p-6 text-center space-y-3">
-                    <p className="text-sm font-semibold text-theme">
-                      Semester {viewingSem} is clean & empty
-                    </p>
-                    <p className="text-xs text-theme-sub leading-relaxed">
-                      Add your Sem {viewingSem} courses to track full marks, or log a
-                      quick SGPA in the Stats tab.
-                    </p>
-                    <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
+                <div className="space-y-2">
+                  {subjects.map((sub) => {
+                    const st = calcSubjectStats(sub);
+                    const hasInt =
+                      sub.isaDirect !== "" || sub.mse1 !== "" || sub.mse2 !== "";
+
+                    return (
                       <button
-                        type="button"
-                        onClick={openAddSubject}
-                        className="px-4 py-2.5 rounded-full btn-primary text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                        key={sub.code}
+                        onClick={() => openSubjectSheet(sub.code)}
+                        className="w-full text-left glass-card glass-card-interactive active:scale-[0.985] rounded-2xl px-4 py-3.5 flex items-center justify-between gap-3 cursor-pointer"
                       >
-                        <Plus size={14} /> Add Subject
+                        <div className="min-w-0">
+                          <p className="text-sm font-semibold text-theme truncate">
+                            {sub.name}
+                          </p>
+                          <p className="text-[11px] font-mono text-theme-sub mt-0.5">
+                            {sub.mode}
+                          </p>
+                        </div>
+
+                        <div className="text-right shrink-0">
+                          {st.grade !== "-" ? (
+                            <span
+                              className={`text-xs font-mono font-semibold px-2.5 py-1 rounded-full ${
+                                st.grade === "O"
+                                  ? "bg-emerald-500/15 text-emerald-500 border border-emerald-500/20"
+                                  : st.grade === "A"
+                                  ? "bg-sky-500/15 text-sky-500 border border-sky-500/20"
+                                  : "glass-input text-theme-sub"
+                              }`}
+                            >
+                              {st.grade} · {st.pct}%
+                            </span>
+                          ) : prefs.showHomeTargets &&
+                            hasInt &&
+                            st.needForA !== null ? (
+                            <span className="text-[11px] font-mono text-theme-sub">
+                              Need {st.needForA}/{sub.eseMax}
+                            </span>
+                          ) : (
+                            <ChevronRight size={16} className="text-theme-muted" />
+                          )}
+                        </div>
                       </button>
-                      {Number(viewingSem) === 4 && (
-                        <button
-                          type="button"
-                          onClick={handleLoadSem4Template}
-                          className="px-4 py-2.5 rounded-full glass-input text-xs font-semibold text-theme cursor-pointer"
-                        >
-                          Load Sem 4 Template
-                        </button>
-                      )}
-                    </div>
-                  </div>
-                ) : (
-                  <div className="space-y-2">
-                    {subjects.map((sub) => {
-                      const st = calcSubjectStats(sub);
-                      const hasInt =
-                        sub.isaDirect !== "" || sub.mse1 !== "" || sub.mse2 !== "";
-
-                      return (
-                        <button
-                          key={sub.code}
-                          onClick={() => openSubjectSheet(sub.code)}
-                          className="w-full text-left glass-card glass-card-interactive active:scale-[0.985] rounded-2xl px-4 py-3.5 flex items-center justify-between gap-3 cursor-pointer"
-                        >
-                          <div className="min-w-0">
-                            <p className="text-[11px] font-mono text-theme-sub">
-                              {sub.code} · {sub.credits} Cr
-                            </p>
-                            <p className="text-sm font-semibold text-theme truncate mt-0.5">
-                              {sub.name}
-                            </p>
-                          </div>
-
-                          <div className="text-right shrink-0">
-                            {st.grade !== "-" ? (
-                              <span
-                                className={`text-xs font-mono font-semibold px-2.5 py-1 rounded-full ${
-                                  st.grade === "O"
-                                    ? "bg-emerald-500/15 text-emerald-500 border border-emerald-500/20"
-                                    : st.grade === "A"
-                                    ? "bg-sky-500/15 text-sky-500 border border-sky-500/20"
-                                    : "glass-input text-theme-sub"
-                                }`}
-                              >
-                                {st.grade} · {st.pct}%
-                              </span>
-                            ) : prefs.showHomeTargets &&
-                              hasInt &&
-                              st.needForA !== null ? (
-                              <span className="text-[11px] font-mono text-theme-sub">
-                                Need {st.needForA}/{sub.eseMax}
-                              </span>
-                            ) : (
-                              <ChevronRight size={16} className="text-theme-muted" />
-                            )}
-                          </div>
-                        </button>
-                      );
-                    })}
-                  </div>
-                )}
+                    );
+                  })}
+                </div>
               </div>
             </div>
           )}
 
           {/* =================================================
-              TAB 2: MARKS (With + Add Subject for Any Semester)
+              TAB 2: MARKS (No Codes, No Credits, No Add Button)
               ================================================= */}
           {!settingsOpen && tab === "marks" && (
             <div className="space-y-4">
-              <div className="soothe-enter flex items-center gap-2">
-                <div className="flex-1 glass-card rounded-full px-4 py-2.5 flex items-center gap-2.5">
-                  <Search size={16} className="text-theme-sub shrink-0" />
-                  <input
-                    type="text"
-                    value={searchQuery}
-                    onChange={(e) => setSearchQuery(e.target.value)}
-                    placeholder="Search subjects or code..."
-                    className="w-full bg-transparent text-xs text-theme placeholder:text-theme-muted outline-none"
-                  />
-                </div>
-                <button
-                  type="button"
-                  onClick={openAddSubject}
-                  aria-label="Add subject"
-                  className="h-10 px-3.5 rounded-full btn-primary text-xs font-semibold inline-flex items-center gap-1 shrink-0 active:scale-95 transition cursor-pointer"
-                >
-                  <Plus size={15} /> Add
-                </button>
+              <div className="soothe-enter glass-card rounded-full px-4 py-2.5 flex items-center gap-2.5">
+                <Search size={16} className="text-theme-sub shrink-0" />
+                <input
+                  type="text"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder="Search subjects"
+                  className="w-full bg-transparent text-xs text-theme placeholder:text-theme-muted outline-none"
+                />
               </div>
 
               <div className="soothe-enter flex gap-1.5 overflow-x-auto">
@@ -2210,37 +2046,11 @@ export default function App() {
               </div>
 
               {filteredSubjects.length === 0 ? (
-                <div className="soothe-enter glass-card rounded-[24px] p-7 text-center space-y-3">
-                  <p className="text-sm font-semibold text-theme">
-                    {subjects.length === 0
-                      ? `No courses in Semester ${viewingSem} yet`
-                      : "No matching subjects"}
-                  </p>
+                <div className="soothe-enter glass-card rounded-[24px] p-7 text-center space-y-1.5">
+                  <p className="text-sm font-semibold text-theme">No matching subjects</p>
                   <p className="text-xs text-theme-sub">
-                    {subjects.length === 0
-                      ? "Tap Add to set up subjects and track full ISA, MSE, and ESE marks."
-                      : "Try clearing your search or filter."}
+                    Try clearing your search or filter.
                   </p>
-                  {subjects.length === 0 && (
-                    <div className="flex flex-wrap justify-center gap-2 pt-1">
-                      <button
-                        type="button"
-                        onClick={openAddSubject}
-                        className="px-4 py-2.5 rounded-full btn-primary text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
-                      >
-                        <Plus size={14} /> Add Subject
-                      </button>
-                      {Number(viewingSem) === 4 && (
-                        <button
-                          type="button"
-                          onClick={handleLoadSem4Template}
-                          className="px-4 py-2.5 rounded-full glass-input text-xs font-semibold text-theme cursor-pointer"
-                        >
-                          Load Sem 4 Template
-                        </button>
-                      )}
-                    </div>
-                  )}
                 </div>
               ) : (
                 <div className="soothe-enter space-y-2">
@@ -2256,20 +2066,18 @@ export default function App() {
                         className="w-full text-left glass-card glass-card-interactive active:scale-[0.985] rounded-2xl p-4 flex items-center justify-between gap-3 cursor-pointer"
                       >
                         <div className="min-w-0">
-                          <p className="text-[11px] font-mono text-theme-sub">
-                            {sub.code} · {sub.credits} Cr · {sub.mode}
-                          </p>
-                          <p className="text-sm font-semibold text-theme truncate mt-0.5">
+                          <p className="text-sm font-semibold text-theme truncate">
                             {sub.name}
                           </p>
                           <p className="text-[11px] font-mono text-theme-sub mt-1">
+                            {sub.mode}
                             {hasInt
-                              ? `Int: ${st.internalTotal}/${sub.isaMax + sub.mseMax}${
+                              ? ` · Int: ${st.internalTotal}/${sub.isaMax + sub.mseMax}${
                                   st.needForA !== null
                                     ? ` · 9-Pt ESE: ${st.needForA}/${sub.eseMax}`
                                     : ""
                                 }`
-                              : "Tap to add marks"}
+                              : " · Tap to enter marks"}
                           </p>
                         </div>
 
@@ -2297,7 +2105,7 @@ export default function App() {
           )}
 
           {/* =================================================
-              TAB 3: ATTENDANCE (Semester-Scoped)
+              TAB 3: ATTENDANCE
               ================================================= */}
           {!settingsOpen && tab === "attendance" && (
             <div className="soothe-enter">
@@ -2307,13 +2115,12 @@ export default function App() {
                 attendanceLogs={activeSemBucket.attendanceLogs}
                 viewingSem={viewingSem}
                 onSaveSemPatch={(patch) => saveSemPatch(viewingSem, patch)}
-                onOpenAddSubject={openAddSubject}
               />
             </div>
           )}
 
           {/* =================================================
-              TAB 4: STATS & CGPA (8-Sem Graph + Comparison)
+              TAB 4: STATS & CGPA
               ================================================= */}
           {!settingsOpen && tab === "stats" && (
             <StatsTab
@@ -2493,7 +2300,11 @@ export default function App() {
 
                       <div className="w-full flex items-center justify-between text-[10px] font-mono text-theme-sub">
                         <span>TARGET {formatPointer(profile.targetPointer)}</span>
-                        <span>{profile.mdm || "NO MDM"}</span>
+                        <span>
+                          {profile.currentSem === 3 || profile.currentSem === 4
+                            ? profile.mdm || "NO MDM"
+                            : profile.branch}
+                        </span>
                       </div>
                     </div>
                   </div>
@@ -2533,7 +2344,7 @@ export default function App() {
                         Account Details
                       </span>
                       <span className="text-[11px] text-theme-sub">
-                        Edit info, branch, MDM or delete account
+                        Edit info, branch, semester or delete account
                       </span>
                     </div>
                   </div>
@@ -2649,7 +2460,6 @@ export default function App() {
                   </div>
                 </div>
 
-                {/* Clean Version Badge */}
                 <div className="pt-3 text-center">
                   <button
                     type="button"
@@ -2701,7 +2511,83 @@ export default function App() {
         </nav>
       </div>
 
-      {/* Semester Switcher Bottom Sheet (1-Tap Switch Between Sem 1–8) */}
+      {/* Previous Semester SGPA Popup (Shown ONLY right after new signup when Sem > 1) */}
+      {prevSemPromptOpen && (
+        <div className="fixed inset-0 z-50 flex items-end justify-center">
+          <div
+            ref={prevSemBackdropRef}
+            onClick={closePrevSemPrompt}
+            className="fixed inset-0 backdrop-blur-md"
+            style={{ background: "var(--backdrop-scrim)" }}
+          />
+          <div
+            ref={prevSemSheetRef}
+            className="glass-sheet relative z-10 w-full max-w-md max-h-[86vh] overflow-y-auto rounded-t-[32px] p-6 pb-8 space-y-5"
+          >
+            <div className="flex justify-center">
+              <div className="w-11 h-1 rounded-full bg-current opacity-20" />
+            </div>
+
+            <div className="text-center space-y-1.5">
+              <h3 className="font-display text-xl font-bold text-theme">
+                Add Previous Semester SGPA
+              </h3>
+              <p className="text-xs text-theme-sub leading-relaxed max-w-xs mx-auto">
+                Please fill in your previous semester SGPA so you can track your CGPA
+                and progress right away.
+              </p>
+            </div>
+
+            <form onSubmit={handleSavePrevSemSgpas} className="space-y-3">
+              <div className="grid grid-cols-2 gap-2.5">
+                {Object.keys(prevSemValues)
+                  .sort((a, b) => Number(a) - Number(b))
+                  .map((semKey) => (
+                    <label
+                      key={semKey}
+                      className="glass-input rounded-2xl px-3.5 py-2.5 block"
+                    >
+                      <span className="text-[11px] font-mono text-theme-sub block">
+                        Semester {semKey}
+                      </span>
+                      <input
+                        type="text"
+                        inputMode="decimal"
+                        value={prevSemValues[semKey]}
+                        onChange={(e) =>
+                          setPrevSemValues((prev) => ({
+                            ...prev,
+                            [semKey]: e.target.value,
+                          }))
+                        }
+                        placeholder="Enter SGPA"
+                        className="w-full bg-transparent text-base font-mono font-bold text-theme placeholder:opacity-35 outline-none mt-0.5"
+                      />
+                    </label>
+                  ))}
+              </div>
+
+              <div className="grid grid-cols-2 gap-2.5 pt-2">
+                <button
+                  type="button"
+                  onClick={closePrevSemPrompt}
+                  className="py-3.5 rounded-full glass-input text-theme-sub text-sm font-semibold cursor-pointer"
+                >
+                  Skip for now
+                </button>
+                <button
+                  type="submit"
+                  className="py-3.5 rounded-full btn-primary text-sm font-semibold cursor-pointer active:scale-[0.98] transition"
+                >
+                  Save & Continue
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Semester Switcher Bottom Sheet */}
       {semSwitcherOpen && (
         <div className="fixed inset-0 z-50 flex items-end justify-center">
           <div
@@ -2759,11 +2645,11 @@ export default function App() {
                     >
                       {isCurrent
                         ? "Current Sem"
-                        : s.subjectCount > 0
-                        ? `${s.subjectCount} courses`
+                        : s.source === "marks"
+                        ? `${s.gradedSubjects}/${s.subjectCount} graded`
                         : s.source === "quick"
                         ? "Quick SGPA"
-                        : "Empty"}
+                        : `${s.subjectCount} subjects`}
                     </p>
                   </button>
                 );
@@ -2777,142 +2663,6 @@ export default function App() {
             >
               Close
             </button>
-          </div>
-        </div>
-      )}
-
-      {/* + Add Subject Sheet (For Any Semester) */}
-      {addSubOpen && (
-        <div className="fixed inset-0 z-50 flex items-end justify-center">
-          <div
-            ref={addSubBackdropRef}
-            onClick={closeAddSubject}
-            className="fixed inset-0 backdrop-blur-md"
-            style={{ background: "var(--backdrop-scrim)" }}
-          />
-          <div
-            ref={addSubSheetRef}
-            className="glass-sheet relative z-10 w-full max-w-md max-h-[88vh] overflow-y-auto rounded-t-[32px] p-6 pb-8 space-y-5"
-          >
-            <div className="flex justify-center">
-              <div className="w-11 h-1 rounded-full bg-current opacity-20" />
-            </div>
-
-            <div className="text-center">
-              <h3 className="font-display text-xl font-bold text-theme">
-                Add Course to Sem {viewingSem}
-              </h3>
-              <p className="text-xs text-theme-sub mt-0.5">
-                Pick a marking preset or set custom max marks
-              </p>
-            </div>
-
-            <form onSubmit={handleCreateSubject} className="space-y-4">
-              <div className="space-y-1.5">
-                <label className="text-xs text-theme-sub">Course Name</label>
-                <input
-                  required
-                  type="text"
-                  value={newSubName}
-                  onChange={(e) => setNewSubName(e.target.value)}
-                  placeholder="e.g. Digital Signal Processing"
-                  className="w-full glass-input rounded-2xl px-4 py-3 text-sm text-theme outline-none"
-                />
-              </div>
-
-              <div className="space-y-1.5">
-                <label className="text-xs text-theme-sub">
-                  Course Code <span className="text-theme-muted">(Optional)</span>
-                </label>
-                <input
-                  type="text"
-                  value={newSubCode}
-                  onChange={(e) => setNewSubCode(e.target.value)}
-                  placeholder={`e.g. S${viewingSem}C0${subjects.length + 1}`}
-                  className="w-full glass-input rounded-2xl px-4 py-3 text-sm font-mono text-theme outline-none"
-                />
-              </div>
-
-              <div className="space-y-2">
-                <label className="text-xs text-theme-sub">Marking Pattern</label>
-                <div className="flex flex-wrap gap-1.5">
-                  {SUBJECT_PATTERNS.map((pat) => (
-                    <button
-                      key={pat.id}
-                      type="button"
-                      onClick={() => pickPattern(pat)}
-                      className={`px-3 py-2 rounded-full text-xs font-semibold cursor-pointer transition-all ${
-                        newSubPattern === pat.id
-                          ? "btn-primary"
-                          : "glass-input text-theme-sub"
-                      }`}
-                    >
-                      {pat.label}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              <div className="grid grid-cols-4 gap-2">
-                <label className="glass-input rounded-xl px-2.5 py-2 block">
-                  <span className="text-[10px] font-mono text-theme-sub block">Credits</span>
-                  <input
-                    type="number"
-                    min="1"
-                    max="10"
-                    value={newSubCredits}
-                    onChange={(e) => setNewSubCredits(e.target.value)}
-                    className="w-full bg-transparent text-sm font-mono font-bold text-theme outline-none mt-0.5"
-                  />
-                </label>
-                <label className="glass-input rounded-xl px-2.5 py-2 block">
-                  <span className="text-[10px] font-mono text-theme-sub block">ISA Max</span>
-                  <input
-                    type="number"
-                    min="0"
-                    value={newSubIsaMax}
-                    onChange={(e) => setNewSubIsaMax(e.target.value)}
-                    className="w-full bg-transparent text-sm font-mono font-bold text-theme outline-none mt-0.5"
-                  />
-                </label>
-                <label className="glass-input rounded-xl px-2.5 py-2 block">
-                  <span className="text-[10px] font-mono text-theme-sub block">MSE Max</span>
-                  <input
-                    type="number"
-                    min="0"
-                    value={newSubMseMax}
-                    onChange={(e) => setNewSubMseMax(e.target.value)}
-                    className="w-full bg-transparent text-sm font-mono font-bold text-theme outline-none mt-0.5"
-                  />
-                </label>
-                <label className="glass-input rounded-xl px-2.5 py-2 block">
-                  <span className="text-[10px] font-mono text-theme-sub block">ESE Max</span>
-                  <input
-                    type="number"
-                    min="0"
-                    value={newSubEseMax}
-                    onChange={(e) => setNewSubEseMax(e.target.value)}
-                    className="w-full bg-transparent text-sm font-mono font-bold text-theme outline-none mt-0.5"
-                  />
-                </label>
-              </div>
-
-              <div className="grid grid-cols-2 gap-2.5 pt-2">
-                <button
-                  type="button"
-                  onClick={closeAddSubject}
-                  className="py-3.5 rounded-full glass-input text-theme-sub text-sm font-semibold cursor-pointer"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  className="py-3.5 rounded-full btn-primary text-sm font-semibold cursor-pointer active:scale-[0.98] transition"
-                >
-                  Add Course
-                </button>
-              </div>
-            </form>
           </div>
         </div>
       )}
@@ -2994,7 +2744,7 @@ export default function App() {
                     rows={4}
                     value={bugMessage}
                     onChange={(e) => setBugMessage(e.target.value)}
-                    placeholder="Describe what went wrong..."
+                    placeholder="Describe the issue"
                     className="w-full glass-input rounded-2xl px-4 py-3 text-sm text-theme placeholder:text-theme-muted outline-none resize-none"
                   />
 
@@ -3085,7 +2835,7 @@ export default function App() {
         </div>
       )}
 
-      {/* Account Details & Permanent Delete Sheet */}
+      {/* Account Details & Permanent Delete Sheet (MDM only for Sem 3 & 4) */}
       {accountOpen && (
         <div className="fixed inset-0 z-50 flex items-end justify-center">
           <div
@@ -3120,7 +2870,8 @@ export default function App() {
                   type="text"
                   value={editForm.name}
                   onChange={(e) => setEditForm({ ...editForm, name: e.target.value })}
-                  className="w-full glass-input rounded-2xl px-4 py-3 text-sm text-theme outline-none"
+                  placeholder="Full name"
+                  className="w-full glass-input rounded-2xl px-4 py-3 text-sm text-theme placeholder:text-theme-muted outline-none"
                 />
               </div>
 
@@ -3131,7 +2882,8 @@ export default function App() {
                   type="text"
                   value={editForm.rollNo}
                   onChange={(e) => setEditForm({ ...editForm, rollNo: e.target.value })}
-                  className="w-full glass-input rounded-2xl px-4 py-3 text-sm text-theme outline-none"
+                  placeholder="Roll number"
+                  className="w-full glass-input rounded-2xl px-4 py-3 text-sm text-theme placeholder:text-theme-muted outline-none"
                 />
               </div>
 
@@ -3182,7 +2934,7 @@ export default function App() {
                 <div className="flex items-center justify-between text-xs">
                   <span className="text-theme-sub">Target Pointer</span>
                   <span className="font-mono text-emerald-500">
-                    {formatPointer(editForm.targetPointer)} SGPI
+                    {formatPointer(editForm.targetPointer)} SGPA
                   </span>
                 </div>
 
@@ -3210,7 +2962,7 @@ export default function App() {
 
                 <div className="glass-input rounded-2xl px-4 py-2.5 flex items-center justify-between gap-3">
                   <span className="text-[11px] text-theme-sub shrink-0">
-                    Custom SGPI
+                    Custom Target
                   </span>
                   <input
                     type="text"
@@ -3223,56 +2975,59 @@ export default function App() {
                         setEditForm((prev) => ({ ...prev, targetPointer: val }));
                       }
                     }}
-                    placeholder="e.g. 9.25"
+                    placeholder="Enter SGPA"
                     className="w-full text-right bg-transparent text-xs font-mono text-theme placeholder:opacity-40 outline-none"
                   />
                 </div>
               </div>
 
-              <div className="space-y-2">
-                <label className="text-xs text-theme-sub">
-                  MDM Elective <span className="text-theme-muted">(Optional)</span>
-                </label>
-                <div className="flex flex-wrap gap-1.5">
-                  <button
-                    type="button"
-                    onClick={() => setEditForm({ ...editForm, mdm: "" })}
-                    className={`px-3.5 py-2 rounded-full text-xs font-semibold cursor-pointer transition ${
-                      editForm.mdm === "" ? "btn-primary" : "glass-input text-theme-sub"
-                    }`}
-                  >
-                    No MDM
-                  </button>
-                  {MDM_LIST.map((opt) => (
+              {showEditMdm && (
+                <div className="space-y-2">
+                  <label className="text-xs text-theme-sub">
+                    MDM Elective <span className="text-theme-muted">(Optional)</span>
+                  </label>
+                  <div className="flex flex-wrap gap-1.5">
                     <button
-                      key={opt.code}
                       type="button"
-                      onClick={() => setEditForm({ ...editForm, mdm: opt.name })}
+                      onClick={() => setEditForm({ ...editForm, mdm: "" })}
                       className={`px-3.5 py-2 rounded-full text-xs font-semibold cursor-pointer transition ${
-                        editForm.mdm === opt.name
-                          ? "btn-primary"
-                          : "glass-input text-theme-sub"
+                        editForm.mdm === "" ? "btn-primary" : "glass-input text-theme-sub"
                       }`}
                     >
-                      {opt.name}
+                      No MDM
                     </button>
-                  ))}
+                    {MDM_LIST.map((opt) => (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => setEditForm({ ...editForm, mdm: opt.name })}
+                        className={`px-3.5 py-2 rounded-full text-xs font-semibold cursor-pointer transition ${
+                          editForm.mdm === opt.name
+                            ? "btn-primary"
+                            : "glass-input text-theme-sub"
+                        }`}
+                      >
+                        {opt.name}
+                      </button>
+                    ))}
+                  </div>
                 </div>
-              </div>
-
-              {Number(editForm.currentSem) === 4 && (
-                <label className="flex items-start gap-2.5 text-xs text-theme-sub cursor-pointer pt-1">
-                  <input
-                    type="checkbox"
-                    checked={editForm.resetSubjects}
-                    onChange={(e) =>
-                      setEditForm({ ...editForm, resetSubjects: e.target.checked })
-                    }
-                    className="mt-0.5"
-                  />
-                  <span>Reload Sem 4 subjects for selected MDM (clears Sem 4 marks)</span>
-                </label>
               )}
+
+              <label className="flex items-start gap-2.5 text-xs text-theme-sub cursor-pointer pt-1">
+                <input
+                  type="checkbox"
+                  checked={editForm.resetSubjects}
+                  onChange={(e) =>
+                    setEditForm({ ...editForm, resetSubjects: e.target.checked })
+                  }
+                  className="mt-0.5"
+                />
+                <span>
+                  Reload Sem {editForm.currentSem} subjects (clears entered marks for
+                  this sem)
+                </span>
+              </label>
 
               <div className="grid grid-cols-2 gap-2.5 pt-2">
                 <button
@@ -3321,7 +3076,7 @@ export default function App() {
                     type="text"
                     value={deleteConfirmText}
                     onChange={(e) => setDeleteConfirmText(e.target.value)}
-                    placeholder="Type DELETE to confirm"
+                    placeholder="Type DELETE"
                     className="w-full glass-input rounded-xl px-3.5 py-2.5 text-xs font-mono text-theme outline-none"
                   />
                   {deleteError && (
@@ -3423,7 +3178,6 @@ export default function App() {
         subject={activeSubject}
         onClose={closeSubjectSheet}
         onUpdate={updateMark}
-        onDelete={deleteSubject}
       />
     </div>
   );

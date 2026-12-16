@@ -1,15 +1,12 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 import gsap from "gsap";
-import { Trash2 } from "lucide-react";
 import { calcSubjectStats } from "../data/vitTemplates";
 
-export default function SubjectDrawer({ subject, onClose, onUpdate, onDelete }) {
+export default function SubjectDrawer({ subject, onClose, onUpdate }) {
   const backdropRef = useRef(null);
   const sheetRef = useRef(null);
-  const [confirmRemove, setConfirmRemove] = useState(false);
 
   useEffect(() => {
-    setConfirmRemove(false);
     if (!subject) return;
     gsap.fromTo(
       backdropRef.current,
@@ -66,7 +63,7 @@ export default function SubjectDrawer({ subject, onClose, onUpdate, onDelete }) 
         <div className="px-5 pb-6 space-y-5 overflow-y-auto flex-1">
           <div className="text-center pt-1">
             <p className="text-[11px] font-mono text-theme-sub uppercase tracking-wider">
-              {subject.code} · {subject.credits} Credits · {subject.mode}
+              {subject.mode}
             </p>
             <h3 className="font-display text-xl font-bold text-theme mt-1 leading-snug">
               {subject.name}
@@ -157,7 +154,7 @@ export default function SubjectDrawer({ subject, onClose, onUpdate, onDelete }) 
             </p>
             {!hasInternal ? (
               <div className="glass-input rounded-2xl p-4 text-xs text-theme-sub">
-                Enter your MSE / ISA marks first to see exact ESE targets.
+                Enter your internal marks first to see exact ESE targets.
               </div>
             ) : (
               <div className="grid grid-cols-2 gap-2.5">
@@ -180,41 +177,6 @@ export default function SubjectDrawer({ subject, onClose, onUpdate, onDelete }) 
               </div>
             )}
           </div>
-
-          {onDelete && (
-            <div className="pt-2 border-t border-theme">
-              {!confirmRemove ? (
-                <button
-                  type="button"
-                  onClick={() => setConfirmRemove(true)}
-                  className="w-full py-2.5 rounded-2xl text-xs font-semibold text-rose-500/85 hover:bg-rose-500/10 flex items-center justify-center gap-1.5 cursor-pointer transition"
-                >
-                  <Trash2 size={13} />
-                  Remove Course from Semester
-                </button>
-              ) : (
-                <div className="flex items-center justify-between gap-2 glass-input rounded-2xl px-3.5 py-2.5">
-                  <span className="text-xs text-theme-sub">Remove this course?</span>
-                  <div className="flex gap-1.5">
-                    <button
-                      type="button"
-                      onClick={() => setConfirmRemove(false)}
-                      className="px-3 py-1.5 rounded-full glass-card text-xs font-semibold text-theme-sub cursor-pointer"
-                    >
-                      Keep
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => onDelete(subject.code)}
-                      className="px-3 py-1.5 rounded-full bg-rose-500 text-white text-xs font-semibold cursor-pointer"
-                    >
-                      Remove
-                    </button>
-                  </div>
-                </div>
-              )}
-            </div>
-          )}
         </div>
 
         <div className="p-4 pt-2">

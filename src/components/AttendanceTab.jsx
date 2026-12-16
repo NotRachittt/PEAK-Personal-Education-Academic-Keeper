@@ -22,7 +22,6 @@ export default function AttendanceTab({
   attendanceLogs,
   viewingSem,
   onSaveSemPatch,
-  onOpenAddSubject,
 }) {
   const [subTab, setSubTab] = useState("today");
   const [selectedDate, setSelectedDate] = useState(getTodayISO());
@@ -34,7 +33,6 @@ export default function AttendanceTab({
   const safeTimetable = timetable || {};
   const logs = attendanceLogs || {};
 
-  // Sync dropdown when user switches semesters or adds subjects
   useEffect(() => {
     setNewCourse((prev) =>
       subjects.some((s) => s.code === prev) ? prev : subjects[0]?.code || ""
@@ -101,7 +99,8 @@ export default function AttendanceTab({
         if (!subjectStats[entry.courseCode]) {
           subjectStats[entry.courseCode] = {
             code: entry.courseCode,
-            name: entry.courseCode,
+            name: "Course",
+            mode: "Theory",
             attended: 0,
             conducted: 0,
           };
@@ -130,7 +129,7 @@ export default function AttendanceTab({
   };
 
   const overallInsight = getInsight(totalAttended, totalConducted);
-  const courseMap = Object.fromEntries(subjects.map((s) => [s.code, s.name]));
+  const courseMap = Object.fromEntries(subjects.map((s) => [s.code, s]));
 
   return (
     <div className="space-y-4">
@@ -250,6 +249,7 @@ export default function AttendanceTab({
               <div className="space-y-2">
                 {todaysSlots.map((slot) => {
                   const status = dayLog[slot.id]?.status;
+                  const meta = courseMap[slot.courseCode];
                   return (
                     <div
                       key={slot.id}
@@ -257,10 +257,10 @@ export default function AttendanceTab({
                     >
                       <div className="min-w-0">
                         <p className="text-sm font-semibold text-theme truncate">
-                          {courseMap[slot.courseCode] || slot.courseCode}
+                          {meta?.name || "Course"}
                         </p>
                         <p className="text-[11px] font-mono text-theme-sub flex items-center gap-1.5 mt-0.5">
-                          <Clock size={11} /> {slot.time} · {slot.courseCode}
+                          <Clock size={11} /> {slot.time} · {meta?.mode || "Lecture"}
                         </p>
                       </div>
 
@@ -323,58 +323,43 @@ export default function AttendanceTab({
               ))}
             </div>
 
-            {subjects.length === 0 ? (
-              <div className="glass-card rounded-2xl p-6 text-center space-y-3">
-                <p className="text-xs text-theme-sub">
-                  Add subjects to Semester {viewingSem} first to build its timetable.
-                </p>
-                <button
-                  type="button"
-                  onClick={onOpenAddSubject}
-                  className="px-4 py-2 btn-primary rounded-full text-xs font-semibold cursor-pointer"
+            <form onSubmit={addSlot} className="glass-card rounded-2xl p-4 space-y-3">
+              <div>
+                <label className="text-[11px] text-theme-sub">Subject / Lab</label>
+                <select
+                  value={newCourse}
+                  onChange={(e) => setNewCourse(e.target.value)}
+                  className="mt-1 w-full glass-input rounded-xl px-3.5 py-2.5 text-xs text-theme outline-none"
                 >
-                  + Add Subject
+                  {subjects.map((s) => (
+                    <option
+                      key={s.code}
+                      value={s.code}
+                      style={{
+                        backgroundColor: "var(--select-option-bg)",
+                        color: "var(--text-primary)",
+                      }}
+                    >
+                      {s.name} ({s.mode})
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="flex gap-2">
+                <input
+                  type="time"
+                  value={newTime}
+                  onChange={(e) => setNewTime(e.target.value)}
+                  className="glass-input rounded-xl px-3.5 py-2.5 text-xs text-theme outline-none"
+                />
+                <button
+                  type="submit"
+                  className="flex-1 flex items-center justify-center gap-1.5 py-2.5 btn-primary rounded-full text-xs font-semibold cursor-pointer active:scale-[0.98] transition"
+                >
+                  <Plus size={14} /> Add to {editDay}
                 </button>
               </div>
-            ) : (
-              <form onSubmit={addSlot} className="glass-card rounded-2xl p-4 space-y-3">
-                <div>
-                  <label className="text-[11px] text-theme-sub">Subject / Lab</label>
-                  <select
-                    value={newCourse}
-                    onChange={(e) => setNewCourse(e.target.value)}
-                    className="mt-1 w-full glass-input rounded-xl px-3.5 py-2.5 text-xs text-theme outline-none"
-                  >
-                    {subjects.map((s) => (
-                      <option
-                        key={s.code}
-                        value={s.code}
-                        style={{
-                          backgroundColor: "var(--select-option-bg)",
-                          color: "var(--text-primary)",
-                        }}
-                      >
-                        {s.code} — {s.name} ({s.mode})
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <div className="flex gap-2">
-                  <input
-                    type="time"
-                    value={newTime}
-                    onChange={(e) => setNewTime(e.target.value)}
-                    className="glass-input rounded-xl px-3.5 py-2.5 text-xs text-theme outline-none"
-                  />
-                  <button
-                    type="submit"
-                    className="flex-1 flex items-center justify-center gap-1.5 py-2.5 btn-primary rounded-full text-xs font-semibold cursor-pointer active:scale-[0.98] transition"
-                  >
-                    <Plus size={14} /> Add to {editDay}
-                  </button>
-                </div>
-              </form>
-            )}
+            </form>
 
             <div className="space-y-2">
               {(safeTimetable[editDay] || []).length === 0 ? (
@@ -390,7 +375,7 @@ export default function AttendanceTab({
                     <div className="min-w-0">
                       <span className="font-mono text-theme-sub mr-2.5">{slot.time}</span>
                       <span className="font-semibold text-theme">
-                        {courseMap[slot.courseCode] || slot.courseCode}
+                        {courseMap[slot.courseCode]?.name || "Course"}
                       </span>
                     </div>
                     <button
@@ -408,42 +393,36 @@ export default function AttendanceTab({
 
         {subTab === "stats" && (
           <div className="space-y-2">
-            {Object.values(subjectStats).length === 0 ? (
-              <div className="glass-card rounded-2xl p-6 text-center text-xs text-theme-sub">
-                No subjects in Semester {viewingSem} yet.
-              </div>
-            ) : (
-              Object.values(subjectStats).map((s) => {
-                const pct =
-                  s.conducted > 0 ? ((s.attended / s.conducted) * 100).toFixed(0) : null;
-                const ins = getInsight(s.attended, s.conducted);
-                return (
-                  <div
-                    key={s.code}
-                    className="glass-card rounded-2xl px-4 py-3.5 flex items-center justify-between gap-3"
-                  >
-                    <div className="min-w-0">
-                      <p className="text-sm font-semibold text-theme truncate">{s.name}</p>
-                      <p
-                        className={`text-[11px] mt-0.5 ${
-                          ins.safe ? "text-theme-sub" : "text-rose-500 font-medium"
-                        }`}
-                      >
-                        {s.code} · {ins.text}
-                      </p>
-                    </div>
-                    <div className="text-right shrink-0 font-mono">
-                      <p className="text-base font-bold text-theme">
-                        {pct === null ? "--" : `${pct}%`}
-                      </p>
-                      <p className="text-[11px] text-theme-muted">
-                        {s.attended}/{s.conducted}
-                      </p>
-                    </div>
+            {Object.values(subjectStats).map((s) => {
+              const pct =
+                s.conducted > 0 ? ((s.attended / s.conducted) * 100).toFixed(0) : null;
+              const ins = getInsight(s.attended, s.conducted);
+              return (
+                <div
+                  key={s.code}
+                  className="glass-card rounded-2xl px-4 py-3.5 flex items-center justify-between gap-3"
+                >
+                  <div className="min-w-0">
+                    <p className="text-sm font-semibold text-theme truncate">{s.name}</p>
+                    <p
+                      className={`text-[11px] mt-0.5 ${
+                        ins.safe ? "text-theme-sub" : "text-rose-500 font-medium"
+                      }`}
+                    >
+                      {s.mode} · {ins.text}
+                    </p>
                   </div>
-                );
-              })
-            )}
+                  <div className="text-right shrink-0 font-mono">
+                    <p className="text-base font-bold text-theme">
+                      {pct === null ? "--" : `${pct}%`}
+                    </p>
+                    <p className="text-[11px] text-theme-muted">
+                      {s.attended}/{s.conducted}
+                    </p>
+                  </div>
+                </div>
+              );
+            })}
           </div>
         )}
       </div>

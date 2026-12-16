@@ -1,17 +1,23 @@
-export const APP_VERSION = "v2.2.0";
+export const APP_VERSION = "v2.3.0";
 export const APP_RELEASE_DATE = "2026-12-16";
 
 export const VERSION_HISTORY = [
+  {
+    version: "v2.3.0",
+    date: "2026-12-16",
+    changes: [
+      "Preloaded core Semester 1–8 subjects and labs for EXTC, CMPN, INFT, EXCS, and BIOM (excluding filler electives)",
+      "Added a post-signup prompt for students starting above Semester 1 to quickly fill previous semester SGPA",
+      "Removed course codes, credits, marking pattern selectors, and manual Add Subject clutter across the entire app",
+      "Cleaned up all input placeholders app-wide and scoped MDM selection strictly to Semesters 3 and 4",
+    ],
+  },
   {
     version: "v2.2.0",
     date: "2026-12-16",
     changes: [
       "Added a dedicated 4th Stats & CGPA tab between Attendance and Profile inside the 5-icon Liquid Glass capsule nav",
-      "Built isolated per-semester storage (Sem 1 to Sem 8) so moving to a new semester starts clean while keeping every past semester's full marks, timetable, and attendance intact",
-      "Added an interactive 8-semester SGPA curve graph with a target line, Previous vs Current comparison, Best Semester, and Next-Sem Target CGPA radar",
-      "Turned the top Branch · Sem pill into a 1-tap Semester Switcher with live Archive indicator",
-      "Added + Add Subject (with standard marking presets) and subject deletion so any semester can track full marks from scratch",
-      "Supported Quick SGPA entry alongside full subject-wise marks for older semesters",
+      "Built isolated per-semester storage (Sem 1 to Sem 8) with an 8-semester SGPA curve graph and 1-tap Semester Switcher",
     ],
   },
   {
@@ -30,21 +36,10 @@ export const VERSION_HISTORY = [
     ],
   },
   {
-    version: "v2.1.1",
-    date: "2026-12-16",
-    changes: [
-      "Replaced masked blur layers with stacked native backdrop-filter bands for reliable top and bottom progressive blur",
-      "Switched Bug Report submission to the activated FormSubmit token and cleaned up the report sheet",
-    ],
-  },
-  {
     version: "v2.1.0",
     date: "2026-12-16",
     changes: [
-      "Tuned the About the Creator card live aurora and silk wave loop to a livelier pace",
-      "Added an in-app Report a Bug sheet with instant confirmation",
-      "Enabled native high-refresh-rate GPU compositing (60Hz / 90Hz / 120Hz)",
-      "Locked clean default preferences with a Reset to Defaults option",
+      "Added an in-app Report a Bug sheet, livelier Creator aurora, native high-FPS GPU compositing, and locked default settings",
     ],
   },
   {
