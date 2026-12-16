@@ -63,7 +63,7 @@ const CREATOR_GITHUB_URL =
 const CREATOR_INSTAGRAM_URL = "https://instagram.com/not.rachittt";
 
 const DEFAULT_PREFS = {
-  theme: "dark", // default always dark
+  theme: "dark",
   reducedMotion: false,
   haptics: true,
   showHomeTargets: true,
@@ -165,7 +165,8 @@ export default function App() {
   const [tab, setTab] = useState("home");
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [changelogOpen, setChangelogOpen] = useState(false);
-  const [navMotion, setNavMotion] = useState("fade"); // "fade" | "forward" | "back"
+  const [signOutOpen, setSignOutOpen] = useState(false);
+  const [navMotion, setNavMotion] = useState("fade");
 
   const [filter, setFilter] = useState("All");
   const [searchQuery, setSearchQuery] = useState("");
@@ -207,6 +208,8 @@ export default function App() {
   const accountSheetRef = useRef(null);
   const changelogBackdropRef = useRef(null);
   const changelogSheetRef = useRef(null);
+  const signOutBackdropRef = useRef(null);
+  const signOutSheetRef = useRef(null);
 
   // History navigation refs
   const historyReadyRef = useRef(false);
@@ -261,6 +264,10 @@ export default function App() {
       } else {
         setProfile(null);
         setSubjects([]);
+        setSignOutOpen(false);
+        setSettingsOpen(false);
+        setAccountOpen(false);
+        setChangelogOpen(false);
         historyReadyRef.current = false;
       }
       setLoading(false);
@@ -296,7 +303,6 @@ export default function App() {
       const st = e.state;
       if (!st || !st.peak) return;
 
-      // If user tapped another nav tab while inside Settings, swap cleanly at depth 1
       if (pendingTabAfterBackRef.current) {
         const targetTab = pendingTabAfterBackRef.current;
         pendingTabAfterBackRef.current = null;
@@ -308,6 +314,7 @@ export default function App() {
         setSettingsOpen(false);
         setAccountOpen(false);
         setChangelogOpen(false);
+        setSignOutOpen(false);
         setActiveCode(null);
         setTab(targetTab);
         return;
@@ -319,6 +326,7 @@ export default function App() {
       setActiveCode(st.overlay === "subject" ? st.subjectCode || null : null);
       setAccountOpen(st.overlay === "account");
       setChangelogOpen(st.overlay === "changelog");
+      setSignOutOpen(st.overlay === "signout");
 
       if (st.overlay !== "account") {
         setDeleteStep(false);
@@ -331,7 +339,7 @@ export default function App() {
     return () => window.removeEventListener("popstate", handlePopState);
   }, []);
 
-  // Scroll-Driven Systematic Collapsing Header (Zero React Re-renders — 60/120fps)
+  // Scroll-Driven Systematic Collapsing Header
   useEffect(() => {
     if (!profile) return;
     let rafId = 0;
@@ -348,7 +356,6 @@ export default function App() {
       if (!rafId) rafId = window.requestAnimationFrame(syncScroll);
     };
 
-    // Reset header to expanded on screen switch
     window.scrollTo({ top: 0, behavior: "instant" });
     syncScroll();
 
@@ -359,7 +366,7 @@ export default function App() {
     };
   }, [tab, settingsOpen, profile]);
 
-  // Smooth Directional Screen Transitions (Forward / Back / Tab)
+  // Smooth Directional Screen Transitions
   useEffect(() => {
     if (!viewRef.current || !profile) return;
     if (prefs.reducedMotion) return;
@@ -474,11 +481,29 @@ export default function App() {
     }
   }, [changelogOpen]);
 
+  // Sign Out Confirmation Sheet GSAP Entrance
+  useEffect(() => {
+    if (!signOutOpen) return;
+    if (signOutBackdropRef.current) {
+      gsap.fromTo(
+        signOutBackdropRef.current,
+        { opacity: 0 },
+        { opacity: 1, duration: 0.24, ease: "power2.out" }
+      );
+    }
+    if (signOutSheetRef.current) {
+      gsap.fromTo(
+        signOutSheetRef.current,
+        { y: "100%", opacity: 0.9 },
+        { y: "0%", opacity: 1, duration: 0.4, ease: "expo.out" }
+      );
+    }
+  }, [signOutOpen]);
+
   // --- HISTORY-SYNCED NAVIGATION ACTIONS ---
   const navigateToTab = (nextTab) => {
     vibrateTap();
 
-    // Tapping active tab scrolls smoothly back to top
     if (tab === nextTab && !settingsOpen) {
       window.scrollTo({ top: 0, behavior: "smooth" });
       return;
@@ -655,6 +680,49 @@ export default function App() {
     });
   };
 
+  const openSignOutConfirm = () => {
+    vibrateTap();
+    const curDepth = window.history.state?.depth ?? 1;
+    window.history.pushState(
+      {
+        peak: true,
+        depth: curDepth + 1,
+        tab,
+        settings: settingsOpen,
+        overlay: "signout",
+      },
+      ""
+    );
+    setSignOutOpen(true);
+  };
+
+  const closeSignOutConfirm = () => {
+    const finish = () => {
+      if (window.history.state?.overlay === "signout") {
+        window.history.back();
+      } else {
+        setSignOutOpen(false);
+      }
+    };
+    if (!signOutSheetRef.current) {
+      finish();
+      return;
+    }
+    gsap.to(signOutBackdropRef.current, { opacity: 0, duration: 0.2 });
+    gsap.to(signOutSheetRef.current, {
+      y: "100%",
+      duration: 0.26,
+      ease: "power3.in",
+      onComplete: finish,
+    });
+  };
+
+  const handleConfirmSignOut = async () => {
+    vibrateTap();
+    setSignOutOpen(false);
+    await signOut(auth);
+  };
+
   const handleExportBackup = () => {
     vibrateTap();
     const payload = {
@@ -679,7 +747,7 @@ export default function App() {
     try {
       await signInWithPopup(auth, googleProvider);
     } catch (err) {
-      alert("Login failed: " + err.message);
+      alert("Sign-in failed: " + err.message);
     }
   };
 
@@ -830,7 +898,7 @@ export default function App() {
             Academic Keeper
           </h1>
           <p className="text-sm text-theme-sub mt-2.5 leading-relaxed">
-            Marks, 9-pointer radar & daily attendance — clean and fluid.
+            Marks, 9-pointer radar & daily attendance — clean, fast, and stress-free.
           </p>
           <button
             onClick={handleLogin}
@@ -1011,7 +1079,6 @@ export default function App() {
   const shortUid = (profile.uid || "00000000").slice(0, 10).toUpperCase();
   const tickerLabel = `${firstName.toUpperCase()}'S CARD`;
 
-  // Header metadata per active screen
   const headerTitle = settingsOpen
     ? "Settings"
     : tab === "home"
@@ -1027,22 +1094,34 @@ export default function App() {
     : tab === "home"
     ? `Hello again, ${firstName}`
     : tab === "marks"
-    ? `${subjects.length} courses · VIT MU 10-pt scale`
+    ? `${subjects.length} courses · 10-pt scale`
     : tab === "attendance"
     ? "Daily check-in & 75% radar"
     : "Your live academic pass & account";
 
   // 3. Main Liquid Glass App Shell
   return (
-    <div className="min-h-screen text-theme pb-28 relative">
+    <div className="min-h-screen text-theme pb-32 relative">
       <div className="liquid-ambient" />
 
-      {/* Progressive Multi-Layer Top Blur (Under Phone Status Bar) */}
+      {/* 5-Stage Progressive Top Blur (Low below -> Strongest at status bar) */}
       <div className="top-progressive-blur" aria-hidden="true">
-        <div className="top-blur-layer top-blur-3" />
-        <div className="top-blur-layer top-blur-2" />
-        <div className="top-blur-layer top-blur-1" />
-        <div className="top-blur-scrim" />
+        <div className="prog-blur-layer top-blur-s1" />
+        <div className="prog-blur-layer top-blur-s2" />
+        <div className="prog-blur-layer top-blur-s3" />
+        <div className="prog-blur-layer top-blur-s4" />
+        <div className="prog-blur-layer top-blur-s5" />
+        <div className="top-blur-tint" />
+      </div>
+
+      {/* 5-Stage Reverse Bottom Blur (Low above -> Strongest behind bottom nav) */}
+      <div className="bottom-progressive-blur" aria-hidden="true">
+        <div className="prog-blur-layer bottom-blur-s1" />
+        <div className="prog-blur-layer bottom-blur-s2" />
+        <div className="prog-blur-layer bottom-blur-s3" />
+        <div className="prog-blur-layer bottom-blur-s4" />
+        <div className="prog-blur-layer bottom-blur-s5" />
+        <div className="bottom-blur-tint" />
       </div>
 
       {/* Scroll-Driven Systematic Collapsing Sticky Header */}
@@ -1069,7 +1148,6 @@ export default function App() {
             </button>
           )}
 
-          {/* Morphing Title: Large Below Header -> Smoothly Shrinks & Slides into Top Bar */}
           <h1
             className={`pointer-events-none absolute left-0 top-1.5 z-10 font-display text-[32px] leading-none font-bold tracking-tight text-theme whitespace-nowrap ${
               settingsOpen ? "collapsing-title-settings" : "collapsing-title-main"
@@ -1078,7 +1156,6 @@ export default function App() {
             {headerTitle}
           </h1>
 
-          {/* Right Top Action */}
           {settingsOpen ? (
             <button
               onClick={() => updatePref("theme", isDark ? "light" : "dark")}
@@ -1119,22 +1196,19 @@ export default function App() {
       {/* Main Content Stage */}
       <main ref={viewRef} className="relative z-10 max-w-md mx-auto px-4 pt-11">
         <div className="screen-stage space-y-5">
-          {/* Subtitle (Fades gently out as header collapses) */}
           <p className="collapsing-subtitle text-xs text-theme-sub -mt-1">
             {headerSubtitle}
           </p>
 
           {/* =================================================
-              SETTINGS SCREEN (Opened from Profile -> Settings)
+              SETTINGS SCREEN
               ================================================= */}
           {settingsOpen && (
             <div className="space-y-5 pb-4">
-              {/* APPEARANCE SECTION */}
               <div className="soothe-enter space-y-2">
                 <p className="text-xs font-medium text-theme-sub px-1">Appearance</p>
 
                 <div className="glass-card rounded-[24px] divide-y divide-[var(--divider)] overflow-hidden">
-                  {/* Theme Toggle with Clear Live Status Label */}
                   <div className="px-4 py-4 flex items-center justify-between gap-3">
                     <div className="flex items-center gap-3 min-w-0">
                       <div className="w-9 h-9 rounded-full glass-input flex items-center justify-center shrink-0 text-theme">
@@ -1162,7 +1236,6 @@ export default function App() {
                     />
                   </div>
 
-                  {/* Reduced Motion */}
                   <div className="px-4 py-4 flex items-center justify-between gap-3">
                     <div className="flex items-center gap-3 min-w-0">
                       <div className="w-9 h-9 rounded-full glass-input flex items-center justify-center shrink-0 text-theme">
@@ -1189,12 +1262,10 @@ export default function App() {
                 </div>
               </div>
 
-              {/* APP BEHAVIOUR SECTION */}
               <div className="soothe-enter space-y-2">
                 <p className="text-xs font-medium text-theme-sub px-1">App Behaviour</p>
 
                 <div className="glass-card rounded-[24px] divide-y divide-[var(--divider)] overflow-hidden">
-                  {/* Show 9-Pointer Radar Hints on Home */}
                   <div className="px-4 py-4 flex items-center justify-between gap-3">
                     <div className="flex items-center gap-3 min-w-0">
                       <div className="w-9 h-9 rounded-full glass-input flex items-center justify-center shrink-0 text-theme">
@@ -1219,7 +1290,6 @@ export default function App() {
                     />
                   </div>
 
-                  {/* Haptic Feedback */}
                   <div className="px-4 py-4 flex items-center justify-between gap-3">
                     <div className="flex items-center gap-3 min-w-0">
                       <div className="w-9 h-9 rounded-full glass-input flex items-center justify-center shrink-0 text-theme">
@@ -1242,7 +1312,6 @@ export default function App() {
                     />
                   </div>
 
-                  {/* Default Landing Tab */}
                   <div className="px-4 py-4 space-y-2.5">
                     <div className="flex items-center gap-3">
                       <div className="w-9 h-9 rounded-full glass-input flex items-center justify-center shrink-0 text-theme">
@@ -1282,7 +1351,6 @@ export default function App() {
                 </div>
               </div>
 
-              {/* ACCOUNT & DATA SECTION */}
               <div className="soothe-enter space-y-2">
                 <p className="text-xs font-medium text-theme-sub px-1">
                   Account & Data
@@ -1559,7 +1627,7 @@ export default function App() {
           )}
 
           {/* =================================================
-              TAB 4: PROFILE (LIVE ID CARD + SETTINGS + CREATOR)
+              TAB 4: PROFILE
               ================================================= */}
           {!settingsOpen && tab === "profile" && (
             <div className="space-y-4">
@@ -1680,7 +1748,7 @@ export default function App() {
                     </div>
                   </div>
 
-                  {/* BACK FACE (Live Scanning Barcode Pass) */}
+                  {/* BACK FACE */}
                   <div className="flip-face flip-back absolute inset-0 id-card-live rounded-[26px] overflow-hidden flex">
                     <div className="card-orb-2 pointer-events-none absolute -top-10 -right-10 w-36 h-36 rounded-full bg-emerald-400/[0.08] blur-2xl" />
 
@@ -1727,7 +1795,7 @@ export default function App() {
                 </div>
               </div>
 
-              {/* Settings & Account Section (Mochy Style — Redundant Flip Button Removed) */}
+              {/* Settings & Account Section */}
               <div className="soothe-enter space-y-2 pt-1">
                 <p className="text-xs text-theme-sub px-1">Settings & Account</p>
 
@@ -1779,47 +1847,50 @@ export default function App() {
                   </span>
                 </div>
 
+                {/* Sign Out now opens confirmation sheet instead of instant logout */}
                 <button
-                  onClick={() => signOut(auth)}
+                  onClick={openSignOutConfirm}
                   className="w-full glass-card hover:bg-rose-500/15 active:scale-[0.99] rounded-2xl px-4 py-4 flex items-center justify-between cursor-pointer text-rose-500"
                 >
                   <div className="flex items-center gap-3">
                     <LogOut size={18} />
                     <span className="text-sm font-semibold">Sign Out</span>
                   </div>
+                  <ChevronRight size={16} className="opacity-60" />
                 </button>
               </div>
 
-              {/* About the Creator */}
+              {/* About the Creator (Soothing Looping Live Aurora Background) */}
               <div className="soothe-enter space-y-2 pt-1">
                 <p className="text-xs text-theme-sub px-1">About the Creator</p>
 
-                <div className="relative overflow-hidden glass-card rounded-[24px] p-4 space-y-3.5">
-                  <div className="card-orb-1 pointer-events-none absolute -top-10 -right-10 w-28 h-28 rounded-full bg-white/[0.06] blur-2xl" />
+                <div className="relative overflow-hidden glass-card rounded-[26px] p-5 space-y-4">
+                  {/* Calm Looping Live Aurora & Silk Wave Background */}
+                  <div className="creator-silk-wave" aria-hidden="true" />
+                  <div className="creator-aurora-blob creator-blob-a" aria-hidden="true" />
+                  <div className="creator-aurora-blob creator-blob-b" aria-hidden="true" />
+                  <div className="creator-aurora-blob creator-blob-c" aria-hidden="true" />
 
-                  <div className="relative z-10 flex items-center justify-between gap-3">
-                    <div>
-                      <p className="text-[10px] font-mono uppercase tracking-[0.18em] text-theme-sub">
-                        CRAFTED BY
-                      </p>
-                      <h3 className="font-display text-base font-bold text-theme mt-0.5">
-                        Rachit
-                      </h3>
-                      <p className="text-[11px] text-theme-sub mt-0.5">
-                        Open-source academic tracker built for students.
-                      </p>
-                    </div>
-                    <span className="text-[10px] font-mono px-2.5 py-1 rounded-full glass-input text-theme-sub shrink-0">
-                      @NotRachittt
-                    </span>
+                  <div className="relative z-10 space-y-1.5">
+                    <p className="text-[10px] font-mono uppercase tracking-[0.2em] text-theme-sub">
+                      BUILT BY
+                    </p>
+                    <h3 className="font-display text-xl font-bold text-theme tracking-tight">
+                      NotRachittt
+                    </h3>
+                    <p className="text-xs text-theme-sub leading-relaxed">
+                      Just a chill open-source side quest built so my fellow homies stop
+                      stressing over pointers and that 75% attendance cliff. Free forever,
+                      zero corporate energy.
+                    </p>
                   </div>
 
-                  <div className="relative z-10 grid grid-cols-2 gap-2">
+                  <div className="relative z-10 grid grid-cols-2 gap-2.5">
                     <a
                       href={CREATOR_GITHUB_URL}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="glass-input hover:opacity-90 active:scale-[0.98] rounded-2xl px-3.5 py-3 flex items-center justify-between gap-2 transition-all duration-200 text-theme"
+                      className="glass-input backdrop-blur-md hover:opacity-90 active:scale-[0.98] rounded-2xl px-3.5 py-3 flex items-center justify-between gap-2 transition-all duration-200 text-theme"
                     >
                       <div className="flex items-center gap-2 min-w-0">
                         <GithubIcon />
@@ -1828,7 +1899,7 @@ export default function App() {
                             GitHub Repo
                           </span>
                           <span className="text-[10px] font-mono text-theme-sub block truncate">
-                            Source code
+                            Peep the code
                           </span>
                         </div>
                       </div>
@@ -1839,13 +1910,13 @@ export default function App() {
                       href={CREATOR_INSTAGRAM_URL}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="glass-input hover:opacity-90 active:scale-[0.98] rounded-2xl px-3.5 py-3 flex items-center justify-between gap-2 transition-all duration-200 text-theme"
+                      className="glass-input backdrop-blur-md hover:opacity-90 active:scale-[0.98] rounded-2xl px-3.5 py-3 flex items-center justify-between gap-2 transition-all duration-200 text-theme"
                     >
                       <div className="flex items-center gap-2 min-w-0">
                         <InstagramIcon />
                         <div className="min-w-0">
                           <span className="text-xs font-semibold block truncate">
-                            Instagram
+                            Hit me up
                           </span>
                           <span className="text-[10px] font-mono text-theme-sub block truncate">
                             @not.rachittt
@@ -1857,7 +1928,7 @@ export default function App() {
                   </div>
                 </div>
 
-                {/* Clean Version Badge (Tap to view Changelog) */}
+                {/* Clean Version Badge */}
                 <div className="pt-3 text-center">
                   <button
                     type="button"
@@ -1873,7 +1944,7 @@ export default function App() {
         </div>
       </main>
 
-      {/* Floating Frosted Liquid Glass Capsule Bottom Nav */}
+      {/* Floating Frosted Liquid Glass Capsule Bottom Nav (Sits above reverse bottom blur) */}
       <div className="fixed bottom-5 inset-x-0 z-30 px-5 pointer-events-none">
         <nav className="max-w-[330px] mx-auto pointer-events-auto glass-capsule backdrop-blur-xl rounded-full p-1.5">
           <div className="relative grid grid-cols-4 items-center">
@@ -1908,6 +1979,57 @@ export default function App() {
           </div>
         </nav>
       </div>
+
+      {/* Sign Out Confirmation Bottom Sheet */}
+      {signOutOpen && (
+        <div className="fixed inset-0 z-50 flex items-end justify-center">
+          <div
+            ref={signOutBackdropRef}
+            onClick={closeSignOutConfirm}
+            className="fixed inset-0 backdrop-blur-md"
+            style={{ background: "var(--backdrop-scrim)" }}
+          />
+
+          <div
+            ref={signOutSheetRef}
+            className="glass-sheet relative z-10 w-full max-w-md rounded-t-[32px] p-6 pb-8 space-y-5"
+          >
+            <div className="flex justify-center">
+              <div className="w-11 h-1 rounded-full bg-current opacity-20" />
+            </div>
+
+            <div className="text-center space-y-2">
+              <div className="w-12 h-12 rounded-full bg-rose-500/12 border border-rose-500/20 text-rose-500 flex items-center justify-center mx-auto">
+                <LogOut size={20} />
+              </div>
+              <h3 className="font-display text-xl font-bold text-theme pt-1">
+                Sign out of PEAK?
+              </h3>
+              <p className="text-xs text-theme-sub leading-relaxed max-w-xs mx-auto">
+                Your marks, attendance, and timetable stay safely synced to your Google
+                account. You can hop back in anytime.
+              </p>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2.5 pt-1">
+              <button
+                type="button"
+                onClick={closeSignOutConfirm}
+                className="py-3.5 rounded-full glass-input text-theme text-sm font-semibold cursor-pointer active:scale-[0.98] transition"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={handleConfirmSignOut}
+                className="py-3.5 rounded-full bg-rose-500 text-white text-sm font-semibold cursor-pointer active:scale-[0.98] transition shadow-[0_8px_22px_rgba(244,63,94,0.28)]"
+              >
+                Yes, Sign Out
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Account Details & Permanent Delete Sheet */}
       {accountOpen && (
@@ -2177,7 +2299,7 @@ export default function App() {
         </div>
       )}
 
-      {/* What's New / Version Changelog Sheet */}
+      {/* Release History / Changelog Sheet */}
       {changelogOpen && (
         <div className="fixed inset-0 z-50 flex items-end justify-center">
           <div

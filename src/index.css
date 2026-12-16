@@ -72,13 +72,25 @@
   --barcode-box-bg: rgba(0, 0, 0, 0.45);
   --barcode-bar: rgba(255, 255, 255, 0.95);
 
-  --top-blur-fade: linear-gradient(
+  /* Light tint scrims so the multi-stage blur itself stays clearly visible */
+  --top-blur-tint: linear-gradient(
     to bottom,
-    rgba(4, 4, 6, 0.88) 0%,
-    rgba(4, 4, 6, 0.56) 42%,
-    rgba(4, 4, 6, 0.18) 76%,
+    rgba(4, 4, 6, 0.42) 0%,
+    rgba(4, 4, 6, 0.16) 48%,
     transparent 100%
   );
+  --bottom-blur-tint: linear-gradient(
+    to top,
+    rgba(4, 4, 6, 0.48) 0%,
+    rgba(4, 4, 6, 0.18) 48%,
+    transparent 100%
+  );
+
+  /* Creator Card Soothing Aurora Palette (Dark) */
+  --creator-blob-1: rgba(96, 165, 250, 0.19);
+  --creator-blob-2: rgba(167, 139, 250, 0.17);
+  --creator-blob-3: rgba(52, 211, 153, 0.14);
+  --creator-wave: rgba(255, 255, 255, 0.055);
 
   --toggle-track-off: rgba(255, 255, 255, 0.13);
   --toggle-track-on: #ffffff;
@@ -158,13 +170,24 @@ html.light {
   --barcode-box-bg: rgba(15, 23, 42, 0.055);
   --barcode-bar: rgba(15, 17, 21, 0.9);
 
-  --top-blur-fade: linear-gradient(
+  --top-blur-tint: linear-gradient(
     to bottom,
-    rgba(242, 244, 248, 0.9) 0%,
-    rgba(242, 244, 248, 0.58) 42%,
-    rgba(242, 244, 248, 0.18) 76%,
+    rgba(242, 244, 248, 0.45) 0%,
+    rgba(242, 244, 248, 0.16) 48%,
     transparent 100%
   );
+  --bottom-blur-tint: linear-gradient(
+    to top,
+    rgba(242, 244, 248, 0.5) 0%,
+    rgba(242, 244, 248, 0.18) 48%,
+    transparent 100%
+  );
+
+  /* Creator Card Soothing Aurora Palette (Light) */
+  --creator-blob-1: rgba(59, 130, 246, 0.18);
+  --creator-blob-2: rgba(139, 92, 246, 0.15);
+  --creator-blob-3: rgba(16, 185, 129, 0.14);
+  --creator-wave: rgba(255, 255, 255, 0.55);
 
   --toggle-track-off: rgba(15, 23, 42, 0.14);
   --toggle-track-on: #111318;
@@ -250,48 +273,116 @@ html.light {
 }
 
 /* =========================================================
-   PROGRESSIVE TOP STATUS-BAR BLUR (Stronger Top -> Smooth Fade)
+   5-STAGE PROGRESSIVE TOP BLUR (Soft Below -> Strongest Top)
    ========================================================= */
 .top-progressive-blur {
   position: fixed;
   top: 0;
   left: 0;
   right: 0;
-  height: calc(96px + env(safe-area-inset-top, 0px));
+  height: calc(108px + env(safe-area-inset-top, 0px));
   z-index: 25;
   pointer-events: none;
 }
 
-.top-blur-layer {
+.prog-blur-layer {
   position: absolute;
   inset: 0;
 }
 
-.top-blur-1 {
-  backdrop-filter: blur(22px) saturate(160%);
-  -webkit-backdrop-filter: blur(22px) saturate(160%);
-  mask-image: linear-gradient(to bottom, #000 0%, #000 32%, transparent 64%);
-  -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 32%, transparent 64%);
+.top-blur-s1 {
+  backdrop-filter: blur(2px) saturate(115%);
+  -webkit-backdrop-filter: blur(2px) saturate(115%);
+  mask-image: linear-gradient(to bottom, #000 0%, #000 68%, transparent 100%);
+  -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 68%, transparent 100%);
 }
 
-.top-blur-2 {
+.top-blur-s2 {
+  backdrop-filter: blur(5px) saturate(125%);
+  -webkit-backdrop-filter: blur(5px) saturate(125%);
+  mask-image: linear-gradient(to bottom, #000 0%, #000 52%, transparent 82%);
+  -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 52%, transparent 82%);
+}
+
+.top-blur-s3 {
   backdrop-filter: blur(11px) saturate(140%);
   -webkit-backdrop-filter: blur(11px) saturate(140%);
-  mask-image: linear-gradient(to bottom, #000 0%, #000 48%, transparent 84%);
-  -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 48%, transparent 84%);
+  mask-image: linear-gradient(to bottom, #000 0%, #000 36%, transparent 64%);
+  -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 36%, transparent 64%);
 }
 
-.top-blur-3 {
-  backdrop-filter: blur(4px);
-  -webkit-backdrop-filter: blur(4px);
-  mask-image: linear-gradient(to bottom, #000 0%, #000 62%, transparent 100%);
-  -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 62%, transparent 100%);
+.top-blur-s4 {
+  backdrop-filter: blur(20px) saturate(155%);
+  -webkit-backdrop-filter: blur(20px) saturate(155%);
+  mask-image: linear-gradient(to bottom, #000 0%, #000 22%, transparent 46%);
+  -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 22%, transparent 46%);
 }
 
-.top-blur-scrim {
+.top-blur-s5 {
+  backdrop-filter: blur(32px) saturate(170%);
+  -webkit-backdrop-filter: blur(32px) saturate(170%);
+  mask-image: linear-gradient(to bottom, #000 0%, #000 10%, transparent 28%);
+  -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 10%, transparent 28%);
+}
+
+.top-blur-tint {
   position: absolute;
   inset: 0;
-  background: var(--top-blur-fade);
+  background: var(--top-blur-tint);
+}
+
+/* =========================================================
+   5-STAGE REVERSE BOTTOM BLUR (Soft Above -> Strongest Bottom)
+   ========================================================= */
+.bottom-progressive-blur {
+  position: fixed;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  height: calc(122px + env(safe-area-inset-bottom, 0px));
+  z-index: 25;
+  pointer-events: none;
+}
+
+.bottom-blur-s1 {
+  backdrop-filter: blur(2px) saturate(115%);
+  -webkit-backdrop-filter: blur(2px) saturate(115%);
+  mask-image: linear-gradient(to top, #000 0%, #000 68%, transparent 100%);
+  -webkit-mask-image: linear-gradient(to top, #000 0%, #000 68%, transparent 100%);
+}
+
+.bottom-blur-s2 {
+  backdrop-filter: blur(5px) saturate(125%);
+  -webkit-backdrop-filter: blur(5px) saturate(125%);
+  mask-image: linear-gradient(to top, #000 0%, #000 52%, transparent 82%);
+  -webkit-mask-image: linear-gradient(to top, #000 0%, #000 52%, transparent 82%);
+}
+
+.bottom-blur-s3 {
+  backdrop-filter: blur(11px) saturate(140%);
+  -webkit-backdrop-filter: blur(11px) saturate(140%);
+  mask-image: linear-gradient(to top, #000 0%, #000 36%, transparent 64%);
+  -webkit-mask-image: linear-gradient(to top, #000 0%, #000 36%, transparent 64%);
+}
+
+.bottom-blur-s4 {
+  backdrop-filter: blur(20px) saturate(155%);
+  -webkit-backdrop-filter: blur(20px) saturate(155%);
+  mask-image: linear-gradient(to top, #000 0%, #000 22%, transparent 46%);
+  -webkit-mask-image: linear-gradient(to top, #000 0%, #000 22%, transparent 46%);
+}
+
+.bottom-blur-s5 {
+  backdrop-filter: blur(32px) saturate(170%);
+  -webkit-backdrop-filter: blur(32px) saturate(170%);
+  mask-image: linear-gradient(to top, #000 0%, #000 10%, transparent 28%);
+  -webkit-mask-image: linear-gradient(to top, #000 0%, #000 10%, transparent 28%);
+}
+
+.bottom-blur-tint {
+  position: absolute;
+  inset: 0;
+  background: var(--bottom-blur-tint);
 }
 
 /* =========================================================
@@ -310,11 +401,7 @@ html.light {
 
 .collapsing-title-main {
   transform-origin: left center;
-  transform: translate3d(
-      0px,
-      calc(42px - var(--scroll-p) * 40px),
-      0
-    )
+  transform: translate3d(0px, calc(42px - var(--scroll-p) * 40px), 0)
     scale(calc(1 - var(--scroll-p) * 0.34));
   will-change: transform;
 }
@@ -422,6 +509,108 @@ html.light {
 .peak-switch.is-on .peak-switch-thumb {
   background: var(--toggle-thumb-on);
   transform: translateX(20px);
+}
+
+/* =========================================================
+   CREATOR CARD SOOTHING LOOPING LIVE BACKGROUND
+   ========================================================= */
+.creator-aurora-blob {
+  position: absolute;
+  border-radius: 999px;
+  filter: blur(36px);
+  pointer-events: none;
+  will-change: transform;
+}
+
+.creator-blob-a {
+  width: 170px;
+  height: 170px;
+  top: -55px;
+  left: -35px;
+  background: var(--creator-blob-1);
+  animation: creatorDriftA 14s ease-in-out infinite;
+}
+
+.creator-blob-b {
+  width: 185px;
+  height: 185px;
+  bottom: -65px;
+  right: -35px;
+  background: var(--creator-blob-2);
+  animation: creatorDriftB 17s ease-in-out infinite;
+}
+
+.creator-blob-c {
+  width: 145px;
+  height: 145px;
+  top: 22%;
+  left: 42%;
+  background: var(--creator-blob-3);
+  animation: creatorDriftC 20s ease-in-out infinite;
+}
+
+.creator-silk-wave {
+  position: absolute;
+  inset: -45%;
+  pointer-events: none;
+  background: conic-gradient(
+    from 0deg at 50% 50%,
+    transparent 0deg,
+    var(--creator-wave) 60deg,
+    transparent 140deg,
+    var(--creator-wave) 220deg,
+    transparent 300deg
+  );
+  filter: blur(28px);
+  animation: creatorSilkSpin 24s linear infinite;
+  will-change: transform;
+}
+
+@keyframes creatorDriftA {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  33% {
+    transform: translate3d(68px, 24px, 0) scale(1.12);
+  }
+  66% {
+    transform: translate3d(26px, 52px, 0) scale(0.94);
+  }
+}
+
+@keyframes creatorDriftB {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  40% {
+    transform: translate3d(-72px, -28px, 0) scale(1.14);
+  }
+  75% {
+    transform: translate3d(-24px, -54px, 0) scale(0.95);
+  }
+}
+
+@keyframes creatorDriftC {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) scale(0.96);
+    opacity: 0.7;
+  }
+  50% {
+    transform: translate3d(-44px, 22px, 0) scale(1.18);
+    opacity: 1;
+  }
+}
+
+@keyframes creatorSilkSpin {
+  0% {
+    transform: rotate(0deg);
+  }
+  100% {
+    transform: rotate(360deg);
+  }
 }
 
 /* =========================================================
@@ -580,7 +769,9 @@ html.light .card-sheen {
 html.reduced-motion .card-sheen,
 html.reduced-motion .card-orb-1,
 html.reduced-motion .card-orb-2,
-html.reduced-motion .barcode-scan-line {
+html.reduced-motion .barcode-scan-line,
+html.reduced-motion .creator-aurora-blob,
+html.reduced-motion .creator-silk-wave {
   animation: none !important;
-  opacity: 0.35;
+  opacity: 0.45;
 }

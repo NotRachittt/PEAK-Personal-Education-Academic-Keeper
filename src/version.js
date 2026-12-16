@@ -1,7 +1,18 @@
-export const APP_VERSION = "v2.0.0";
+export const APP_VERSION = "v2.0.1";
 export const APP_RELEASE_DATE = "2026-12-16";
 
 export const VERSION_HISTORY = [
+  {
+    version: "v2.0.1",
+    date: "2026-12-16",
+    changes: [
+      "Added a confirmation bottom sheet before signing out to prevent accidental logouts",
+      "Upgraded top status-bar progressive blur to a smoother 5-stage blur ramp with lighter scrim so scrolling blur is clearly visible",
+      "Added matching reverse progressive blur behind the bottom navigation capsule (strongest at the bottom edge, fading softly upward)",
+      "Updated the About the Creator card with the NotRachittt name, removed the handle badge, added a chill open-source bio, and introduced a calm looping liquid-aurora background",
+      "Audited all screens, sheets, and prompts to keep the entire app in clean English",
+    ],
+  },
   {
     version: "v2.0.0",
     date: "2026-12-16",
@@ -18,7 +29,7 @@ export const VERSION_HISTORY = [
     date: "2026-12-16",
     changes: [
       "Cleaned up the version badge in Profile to show only the version number",
-      "Added a Built by Rachit creator section with direct links to the GitHub repository and Instagram (@not.rachittt)",
+      "Added a creator section with direct links to the GitHub repository and Instagram (@not.rachittt)",
       "Upgraded the Student ID Card right strip into a seamless vertical live broadcast ticker",
       "Added live motion to the Profile tab: periodic glass sheen sweep, drifting ambient card aura, pulsing SYNCED badge, and an animated barcode scan line",
     ],
