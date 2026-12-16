@@ -1,24 +1,16 @@
 @import "tailwindcss";
-@custom-variant dark (&:where(.dark, .dark *));
 
 @layer base {
   html,
   body {
     font-family: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, sans-serif;
-    background-color: #0e0e0e;
-    color: #f2f2f0;
-    transition: background-color 0.2s ease, color 0.2s ease;
+    background-color: #000000;
+    color: #f4f4f5;
     scrollbar-width: none;
     -ms-overflow-style: none;
+    -webkit-tap-highlight-color: transparent;
   }
 
-  html:not(.dark),
-  html:not(.dark) body {
-    background-color: #f7f7f5;
-    color: #141413;
-  }
-
-  /* Hide right-side browser scrollbar across Chrome, Edge, Safari */
   *::-webkit-scrollbar {
     display: none;
     width: 0;
@@ -29,7 +21,6 @@
     font-family: "JetBrains Mono", monospace;
   }
 
-  /* Hide native up/down number buttons & default dropdown arrows */
   input[type="number"]::-webkit-inner-spin-button,
   input[type="number"]::-webkit-outer-spin-button {
     -webkit-appearance: none;
@@ -42,4 +33,20 @@
     -moz-appearance: textfield;
     appearance: none;
   }
+}
+
+/* Mochy ID Card subtle diagonal texture & vertical strip */
+.id-card-bg {
+  background-color: #161618;
+  background-image: repeating-linear-gradient(
+    -45deg,
+    rgba(255, 255, 255, 0.018) 0px,
+    rgba(255, 255, 255, 0.018) 2px,
+    transparent 2px,
+    transparent 10px
+  );
+}
+
+.vertical-card-text {
+  writing-mode: vertical-rl;
 }

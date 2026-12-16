@@ -95,15 +95,15 @@ export default function AttendanceTab({ uid, subjects, profile, onProfilePatch }
   });
 
   const overallPct =
-    totalConducted > 0 ? ((totalAttended / totalConducted) * 100).toFixed(1) : "--";
+    totalConducted > 0 ? ((totalAttended / totalConducted) * 100).toFixed(1) : null;
 
   const getInsight = (att, cond) => {
-    if (cond === 0) return { text: "No classes logged", safe: true };
+    if (cond === 0) return { text: "No classes logged yet", safe: true };
     const pct = (att / cond) * 100;
     if (pct >= 75) {
       const canSkip = Math.floor(att / 0.75 - cond);
       return {
-        text: canSkip > 0 ? `Safe to skip ${canSkip}` : "On 75% border",
+        text: canSkip > 0 ? `Safe to skip ${canSkip} lectures` : "On 75% border",
         safe: true,
       };
     }
@@ -115,56 +115,67 @@ export default function AttendanceTab({ uid, subjects, profile, onProfilePatch }
   const courseMap = Object.fromEntries(subjects.map((s) => [s.code, s.name]));
 
   return (
-    <div className="space-y-5">
-      {/* Compact Summary Strip */}
-      <div className="bg-white dark:bg-[#141414] border border-neutral-200 dark:border-neutral-800 rounded-2xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <p className="text-xs text-neutral-500">Overall Attendance</p>
-          <div className="flex items-baseline gap-2.5 mt-1">
+    <div className="space-y-4">
+      {/* Mochy Big Numeral Card */}
+      <div className="bg-[#161618] rounded-[22px] p-5 space-y-3">
+        <div className="flex items-center justify-between gap-4">
+          <div className="flex items-baseline gap-1">
             <span
-              className={`text-3xl font-bold tabular-nums ${
-                overallPct === "--"
-                  ? ""
+              className={`text-5xl font-bold tabular-nums tracking-tight ${
+                overallPct === null
+                  ? "text-white"
                   : Number(overallPct) >= 75
-                  ? "text-emerald-600 dark:text-emerald-400"
-                  : "text-rose-600 dark:text-rose-400"
+                  ? "text-white"
+                  : "text-rose-400"
               }`}
             >
-              {overallPct === "--" ? "--" : `${overallPct}%`}
+              {overallPct === null ? "0" : overallPct.split(".")[0]}
             </span>
-            <span className="text-xs font-mono text-neutral-400">
-              ({totalAttended}/{totalConducted} sessions)
-            </span>
+            {overallPct !== null && (
+              <span className="text-xl font-bold text-zinc-400">
+                .{overallPct.split(".")[1]}%
+              </span>
+            )}
+          </div>
+
+          <div className="text-right">
+            <p className="text-xs text-zinc-400 leading-tight">
+              Overall
+              <br />
+              Attendance
+            </p>
+            <p className="text-[11px] font-mono text-zinc-500 mt-1">
+              {totalAttended}/{totalConducted}
+            </p>
           </div>
         </div>
-        <div className="sm:text-right">
-          <p className="text-xs text-neutral-500">75% Status</p>
-          <p
-            className={`text-sm font-semibold mt-1 ${
-              overallInsight.safe
-                ? "text-emerald-600 dark:text-emerald-400"
-                : "text-rose-600 dark:text-rose-400"
-            }`}
+
+        <div className="pt-2.5 border-t border-white/[0.06] flex items-center justify-between text-xs">
+          <span
+            className={
+              overallInsight.safe ? "text-emerald-400 font-medium" : "text-rose-400 font-medium"
+            }
           >
             {overallInsight.text}
-          </p>
+          </span>
+          <span className="font-mono text-zinc-500">Min 75%</span>
         </div>
       </div>
 
-      {/* Sub-tabs */}
-      <div className="flex gap-1.5">
+      {/* Filter Pills */}
+      <div className="flex gap-2">
         {[
-          { id: "today", label: "Daily Check-In" },
+          { id: "today", label: "Check-In" },
           { id: "timetable", label: "Timetable" },
-          { id: "stats", label: "Subject-wise" },
+          { id: "stats", label: "Subjects" },
         ].map((t) => (
           <button
             key={t.id}
             onClick={() => setSubTab(t.id)}
-            className={`px-3.5 py-1.5 rounded-lg text-xs font-medium cursor-pointer transition ${
+            className={`px-4 py-2 rounded-full text-xs font-semibold cursor-pointer transition ${
               subTab === t.id
-                ? "bg-neutral-900 dark:bg-white text-white dark:text-neutral-900"
-                : "text-neutral-500 hover:bg-neutral-200/70 dark:hover:bg-neutral-800"
+                ? "bg-white text-black"
+                : "bg-[#161618] text-zinc-400 hover:text-white"
             }`}
           >
             {t.label}
@@ -172,100 +183,103 @@ export default function AttendanceTab({ uid, subjects, profile, onProfilePatch }
         ))}
       </div>
 
-      {/* 1. TODAY */}
+      {/* 1. CHECK-IN */}
       {subTab === "today" && (
-        <div className="space-y-3">
-          <div className="bg-white dark:bg-[#141414] border border-neutral-200 dark:border-neutral-800 rounded-xl px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+        <div className="space-y-2.5">
+          <div className="bg-[#161618] rounded-2xl px-4 py-3 flex items-center justify-between gap-2">
             <div className="flex items-center gap-2.5">
               <input
                 type="date"
                 value={selectedDate}
                 onChange={(e) => setSelectedDate(e.target.value)}
-                className="bg-neutral-50 dark:bg-neutral-900 border border-neutral-300 dark:border-neutral-700 rounded-lg px-2.5 py-1.5 text-xs font-mono"
+                className="bg-[#0c0c0e] rounded-xl px-3 py-1.5 text-xs font-mono text-white outline-none"
               />
-              <span className="text-xs font-mono text-neutral-500">{dayKey}</span>
+              <span className="text-xs font-mono text-zinc-400">{dayKey}</span>
             </div>
 
             <button
               onClick={toggleHoliday}
-              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium cursor-pointer border transition ${
+              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium cursor-pointer transition ${
                 isHoliday
-                  ? "bg-amber-50 dark:bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-300 dark:border-amber-500/40"
-                  : "border-neutral-200 dark:border-neutral-700 text-neutral-500 hover:text-neutral-900 dark:hover:text-white"
+                  ? "bg-amber-500/20 text-amber-300"
+                  : "bg-[#0c0c0e] text-zinc-400 hover:text-white"
               }`}
             >
-              <CalendarOff size={14} />
-              {isHoliday ? "Holiday Marked" : "Mark Holiday"}
+              <CalendarOff size={13} />
+              {isHoliday ? "Holiday" : "Mark Holiday"}
             </button>
           </div>
 
           {isHoliday ? (
-            <div className="bg-white dark:bg-[#141414] border border-neutral-200 dark:border-neutral-800 rounded-2xl p-8 text-center text-sm text-neutral-500">
-              Holiday — no sessions counted for {selectedDate}.
+            <div className="bg-[#161618] rounded-2xl p-8 text-center text-xs text-zinc-400">
+              Holiday marked — no lectures counted for {selectedDate}.
             </div>
           ) : todaysSlots.length === 0 ? (
-            <div className="bg-white dark:bg-[#141414] border border-neutral-200 dark:border-neutral-800 rounded-2xl p-8 text-center space-y-2.5">
-              <p className="text-sm text-neutral-500">
-                No lectures scheduled for <strong>{dayKey}</strong> yet.
+            <div className="bg-[#161618] rounded-2xl p-8 text-center space-y-3">
+              <p className="text-xs text-zinc-400">
+                No lectures scheduled for <strong className="text-white">{dayKey}</strong>.
               </p>
               <button
                 onClick={() => {
                   if (dayKey !== "Sun") setEditDay(dayKey);
                   setSubTab("timetable");
                 }}
-                className="px-4 py-2 bg-neutral-900 dark:bg-white text-white dark:text-neutral-900 rounded-lg text-xs font-semibold cursor-pointer"
+                className="px-4 py-2 bg-white text-black rounded-full text-xs font-bold cursor-pointer"
               >
-                Add {dayKey} Timetable
+                Setup {dayKey} Timetable
               </button>
             </div>
           ) : (
-            <div className="bg-white dark:bg-[#141414] border border-neutral-200 dark:border-neutral-800 rounded-2xl divide-y divide-neutral-200/80 dark:divide-neutral-800/80 overflow-hidden">
+            <div className="space-y-2">
               {todaysSlots.map((slot) => {
                 const status = dayLog[slot.id]?.status;
                 return (
                   <div
                     key={slot.id}
-                    className="px-4 sm:px-5 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                    className="bg-[#161618] rounded-2xl p-4 flex items-center justify-between gap-3"
                   >
-                    <div>
-                      <p className="text-sm font-semibold">
+                    <div className="min-w-0">
+                      <p className="text-sm font-semibold text-white truncate">
                         {courseMap[slot.courseCode] || slot.courseCode}
                       </p>
-                      <p className="text-xs font-mono text-neutral-400 flex items-center gap-1.5 mt-0.5">
-                        <Clock size={12} /> {slot.time} · {slot.courseCode}
+                      <p className="text-[11px] font-mono text-zinc-500 flex items-center gap-1.5 mt-0.5">
+                        <Clock size={11} /> {slot.time} · {slot.courseCode}
                       </p>
                     </div>
 
-                    <div className="flex items-center gap-1.5">
+                    <div className="flex items-center gap-1.5 shrink-0">
                       <button
                         onClick={() => markSlot(slot, "present")}
-                        className={`flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-medium cursor-pointer border transition ${
+                        className={`w-9 h-9 rounded-full flex items-center justify-center cursor-pointer transition ${
                           status === "present"
-                            ? "bg-emerald-600 text-white border-emerald-600"
-                            : "border-neutral-200 dark:border-neutral-800 text-neutral-500 hover:border-emerald-500"
+                            ? "bg-emerald-500 text-black"
+                            : "bg-[#0c0c0e] text-zinc-400 hover:text-emerald-400"
                         }`}
+                        title="Present"
                       >
-                        <Check size={13} /> Present
+                        <Check size={15} />
                       </button>
                       <button
                         onClick={() => markSlot(slot, "absent")}
-                        className={`flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-medium cursor-pointer border transition ${
+                        className={`w-9 h-9 rounded-full flex items-center justify-center cursor-pointer transition ${
                           status === "absent"
-                            ? "bg-rose-600 text-white border-rose-600"
-                            : "border-neutral-200 dark:border-neutral-800 text-neutral-500 hover:border-rose-500"
+                            ? "bg-rose-500 text-white"
+                            : "bg-[#0c0c0e] text-zinc-400 hover:text-rose-400"
                         }`}
+                        title="Absent"
                       >
-                        <X size={13} /> Absent
+                        <X size={15} />
                       </button>
                       <button
                         onClick={() => markSlot(slot, "cancelled")}
-                        className={`flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-medium cursor-pointer border transition ${
+                        className={`w-9 h-9 rounded-full flex items-center justify-center cursor-pointer transition ${
                           status === "cancelled"
-                            ? "bg-neutral-800 dark:bg-neutral-200 text-white dark:text-neutral-900 border-transparent"
-                            : "border-neutral-200 dark:border-neutral-800 text-neutral-400"
+                            ? "bg-zinc-600 text-white"
+                            : "bg-[#0c0c0e] text-zinc-500"
                         }`}
+                        title="Cancelled"
                       >
-                        <Ban size={12} /> Off
+                        <Ban size={13} />
                       </button>
                     </div>
                   </div>
@@ -279,15 +293,15 @@ export default function AttendanceTab({ uid, subjects, profile, onProfilePatch }
       {/* 2. TIMETABLE */}
       {subTab === "timetable" && (
         <div className="space-y-3">
-          <div className="flex gap-1.5 overflow-x-auto pb-1">
+          <div className="flex gap-1.5 overflow-x-auto">
             {DAYS.map((d) => (
               <button
                 key={d}
                 onClick={() => setEditDay(d)}
-                className={`px-3 py-1.5 rounded-lg text-xs font-medium cursor-pointer ${
+                className={`px-3.5 py-1.5 rounded-full text-xs font-semibold cursor-pointer shrink-0 ${
                   editDay === d
-                    ? "bg-neutral-900 dark:bg-white text-white dark:text-neutral-900"
-                    : "bg-white dark:bg-[#141414] border border-neutral-200 dark:border-neutral-800 text-neutral-500"
+                    ? "bg-white text-black"
+                    : "bg-[#161618] text-zinc-400"
                 }`}
               >
                 {d} ({(timetable[d] || []).length})
@@ -297,14 +311,14 @@ export default function AttendanceTab({ uid, subjects, profile, onProfilePatch }
 
           <form
             onSubmit={addSlot}
-            className="bg-white dark:bg-[#141414] border border-neutral-200 dark:border-neutral-800 rounded-xl p-4 flex flex-wrap gap-3 items-end"
+            className="bg-[#161618] rounded-2xl p-4 space-y-3"
           >
-            <div className="flex-1 min-w-[200px]">
-              <label className="text-xs text-neutral-500">Subject / Lab</label>
+            <div>
+              <label className="text-[11px] text-zinc-500">Subject / Lab</label>
               <select
                 value={newCourse}
                 onChange={(e) => setNewCourse(e.target.value)}
-                className="mt-1 w-full bg-neutral-50 dark:bg-neutral-900 border border-neutral-300 dark:border-neutral-700 rounded-lg px-3 py-2 text-sm"
+                className="mt-1 w-full bg-[#0c0c0e] rounded-xl px-3.5 py-2.5 text-xs text-white outline-none"
               >
                 {subjects.map((s) => (
                   <option key={s.code} value={s.code}>
@@ -313,45 +327,44 @@ export default function AttendanceTab({ uid, subjects, profile, onProfilePatch }
                 ))}
               </select>
             </div>
-            <div>
-              <label className="text-xs text-neutral-500">Time</label>
+            <div className="flex gap-2">
               <input
                 type="time"
                 value={newTime}
                 onChange={(e) => setNewTime(e.target.value)}
-                className="mt-1 block bg-neutral-50 dark:bg-neutral-900 border border-neutral-300 dark:border-neutral-700 rounded-lg px-3 py-2 text-sm"
+                className="bg-[#0c0c0e] rounded-xl px-3.5 py-2.5 text-xs text-white outline-none"
               />
+              <button
+                type="submit"
+                className="flex-1 flex items-center justify-center gap-1.5 py-2.5 bg-white text-black rounded-full text-xs font-bold cursor-pointer"
+              >
+                <Plus size={14} /> Add to {editDay}
+              </button>
             </div>
-            <button
-              type="submit"
-              className="flex items-center gap-1.5 px-4 py-2 bg-neutral-900 dark:bg-white text-white dark:text-neutral-900 rounded-lg text-xs font-semibold cursor-pointer"
-            >
-              <Plus size={15} /> Add
-            </button>
           </form>
 
-          <div className="bg-white dark:bg-[#141414] border border-neutral-200 dark:border-neutral-800 rounded-2xl divide-y divide-neutral-200/80 dark:divide-neutral-800/80 overflow-hidden">
+          <div className="space-y-2">
             {(timetable[editDay] || []).length === 0 ? (
-              <p className="text-xs text-neutral-400 p-6 text-center">
+              <p className="text-xs text-zinc-500 p-6 text-center bg-[#161618] rounded-2xl">
                 No classes added for {editDay} yet.
               </p>
             ) : (
               (timetable[editDay] || []).map((slot) => (
                 <div
                   key={slot.id}
-                  className="px-4 py-3 flex items-center justify-between text-sm"
+                  className="bg-[#161618] rounded-2xl px-4 py-3.5 flex items-center justify-between text-xs"
                 >
-                  <div>
-                    <span className="text-xs font-mono text-neutral-400 mr-3">{slot.time}</span>
-                    <span className="font-medium">
+                  <div className="min-w-0">
+                    <span className="font-mono text-zinc-400 mr-2.5">{slot.time}</span>
+                    <span className="font-semibold text-white">
                       {courseMap[slot.courseCode] || slot.courseCode}
                     </span>
                   </div>
                   <button
                     onClick={() => removeSlot(editDay, slot.id)}
-                    className="text-neutral-400 hover:text-rose-600 p-1 cursor-pointer"
+                    className="text-zinc-500 hover:text-rose-400 p-1 cursor-pointer shrink-0"
                   >
-                    <Trash2 size={15} />
+                    <Trash2 size={14} />
                   </button>
                 </div>
               ))
@@ -362,30 +375,30 @@ export default function AttendanceTab({ uid, subjects, profile, onProfilePatch }
 
       {/* 3. SUBJECT STATS */}
       {subTab === "stats" && (
-        <div className="bg-white dark:bg-[#141414] border border-neutral-200 dark:border-neutral-800 rounded-2xl divide-y divide-neutral-200/80 dark:divide-neutral-800/80 overflow-hidden">
+        <div className="space-y-2">
           {Object.values(subjectStats).map((s) => {
-            const pct = s.conducted > 0 ? ((s.attended / s.conducted) * 100).toFixed(1) : null;
+            const pct = s.conducted > 0 ? ((s.attended / s.conducted) * 100).toFixed(0) : null;
             const ins = getInsight(s.attended, s.conducted);
             return (
               <div
                 key={s.code}
-                className="px-4 sm:px-5 py-3.5 flex items-center justify-between gap-4"
+                className="bg-[#161618] rounded-2xl px-4 py-3.5 flex items-center justify-between gap-3"
               >
                 <div className="min-w-0">
-                  <p className="text-sm font-semibold truncate">{s.name}</p>
+                  <p className="text-sm font-semibold text-white truncate">{s.name}</p>
                   <p
-                    className={`text-xs mt-0.5 ${
-                      ins.safe
-                        ? "text-neutral-500"
-                        : "text-rose-600 dark:text-rose-400 font-medium"
+                    className={`text-[11px] mt-0.5 ${
+                      ins.safe ? "text-zinc-500" : "text-rose-400 font-medium"
                     }`}
                   >
                     {s.code} · {ins.text}
                   </p>
                 </div>
                 <div className="text-right shrink-0 font-mono">
-                  <p className="text-sm font-bold">{pct === null ? "--" : `${pct}%`}</p>
-                  <p className="text-[11px] text-neutral-400">
+                  <p className="text-base font-bold text-white">
+                    {pct === null ? "--" : `${pct}%`}
+                  </p>
+                  <p className="text-[11px] text-zinc-500">
                     {s.attended}/{s.conducted}
                   </p>
                 </div>
@@ -396,4 +409,4 @@ export default function AttendanceTab({ uid, subjects, profile, onProfilePatch }
       )}
     </div>
   );
-} 
+}
