@@ -37,7 +37,15 @@ import {
   Eye,
   Compass,
   SlidersHorizontal,
+  Bug,
+  Send,
+  CheckCircle2,
+  RotateCcw,
 } from "lucide-react";
+
+// Match native display refresh rate (60Hz / 90Hz / 120Hz+) with GPU 3D compositing
+gsap.config({ force3D: true, nullTargetWarn: false });
+gsap.ticker.lagSmoothing(500, 33);
 
 const MDM_LIST = [
   { code: "MDMIN01", name: "Innovation" },
@@ -50,6 +58,7 @@ const MDM_LIST = [
 const BRANCH_LIST = ["EXTC", "CMPN", "IT", "ECS", "BIOM"];
 const SEM_LIST = [1, 2, 3, 4, 5, 6, 7, 8];
 const POINTER_PRESETS = [8.0, 8.5, 9.0, 9.5, 10];
+const BUG_CATEGORIES = ["Bug / Glitch", "UI Issue", "Marks / Calc", "Idea"];
 
 const NAV_ITEMS = [
   { id: "home", icon: Home, label: "Home" },
@@ -61,7 +70,10 @@ const NAV_ITEMS = [
 const CREATOR_GITHUB_URL =
   "https://github.com/NotRachittt/PEAK-Personal-Education-Academic-Keeper";
 const CREATOR_INSTAGRAM_URL = "https://instagram.com/not.rachittt";
+const DEV_SUPPORT_EMAIL = "shriramerachit@gmail.com";
+const BUG_REPORT_ENDPOINT = `https://formsubmit.co/ajax/${DEV_SUPPORT_EMAIL}`;
 
+// Locked default settings for every user until they customize them
 const DEFAULT_PREFS = {
   theme: "dark",
   reducedMotion: false,
@@ -70,13 +82,31 @@ const DEFAULT_PREFS = {
   defaultTab: "home",
 };
 
+const PREFS_STORAGE_KEY = "peak_prefs_v2";
+
 function loadPrefs() {
   try {
-    const raw = localStorage.getItem("peak_prefs_v2");
-    if (!raw) return DEFAULT_PREFS;
-    return { ...DEFAULT_PREFS, ...JSON.parse(raw) };
+    const raw = localStorage.getItem(PREFS_STORAGE_KEY);
+    if (!raw) return { ...DEFAULT_PREFS };
+    const parsed = JSON.parse(raw);
+    return {
+      theme: parsed.theme === "light" ? "light" : "dark",
+      reducedMotion:
+        typeof parsed.reducedMotion === "boolean"
+          ? parsed.reducedMotion
+          : DEFAULT_PREFS.reducedMotion,
+      haptics:
+        typeof parsed.haptics === "boolean" ? parsed.haptics : DEFAULT_PREFS.haptics,
+      showHomeTargets:
+        typeof parsed.showHomeTargets === "boolean"
+          ? parsed.showHomeTargets
+          : DEFAULT_PREFS.showHomeTargets,
+      defaultTab: ["home", "marks", "attendance"].includes(parsed.defaultTab)
+        ? parsed.defaultTab
+        : DEFAULT_PREFS.defaultTab,
+    };
   } catch {
-    return DEFAULT_PREFS;
+    return { ...DEFAULT_PREFS };
   }
 }
 
@@ -166,6 +196,7 @@ export default function App() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [changelogOpen, setChangelogOpen] = useState(false);
   const [signOutOpen, setSignOutOpen] = useState(false);
+  const [bugOpen, setBugOpen] = useState(false);
   const [navMotion, setNavMotion] = useState("fade");
 
   const [filter, setFilter] = useState("All");
@@ -173,6 +204,14 @@ export default function App() {
   const [activeCode, setActiveCode] = useState(null);
   const [idFlipped, setIdFlipped] = useState(false);
   const [exportToast, setExportToast] = useState("");
+  const [prefsResetToast, setPrefsResetToast] = useState(false);
+
+  // Bug Report state
+  const [bugCategory, setBugCategory] = useState("Bug / Glitch");
+  const [bugMessage, setBugMessage] = useState("");
+  const [bugSending, setBugSending] = useState(false);
+  const [bugSent, setBugSent] = useState(false);
+  const [bugError, setBugError] = useState("");
 
   // Onboarding
   const [fullName, setFullName] = useState("");
@@ -200,8 +239,8 @@ export default function App() {
   const [deletingAccount, setDeletingAccount] = useState(false);
   const [deleteError, setDeleteError] = useState("");
 
+  const appShellRef = useRef(null);
   const viewRef = useRef(null);
-  const headerShellRef = useRef(null);
   const navPillRef = useRef(null);
   const navMountedRef = useRef(false);
   const accountBackdropRef = useRef(null);
@@ -210,8 +249,9 @@ export default function App() {
   const changelogSheetRef = useRef(null);
   const signOutBackdropRef = useRef(null);
   const signOutSheetRef = useRef(null);
+  const bugBackdropRef = useRef(null);
+  const bugSheetRef = useRef(null);
 
-  // History navigation refs
   const historyReadyRef = useRef(false);
   const pendingTabAfterBackRef = useRef(null);
 
@@ -226,12 +266,24 @@ export default function App() {
     setPrefs((prev) => {
       const next = { ...prev, [key]: value };
       try {
-        localStorage.setItem("peak_prefs_v2", JSON.stringify(next));
+        localStorage.setItem(PREFS_STORAGE_KEY, JSON.stringify(next));
       } catch {
         // ignore storage quota
       }
       return next;
     });
+  };
+
+  const resetPrefsToDefault = () => {
+    vibrateTap();
+    setPrefs({ ...DEFAULT_PREFS });
+    try {
+      localStorage.setItem(PREFS_STORAGE_KEY, JSON.stringify(DEFAULT_PREFS));
+    } catch {
+      // ignore storage quota
+    }
+    setPrefsResetToast(true);
+    setTimeout(() => setPrefsResetToast(false), 2200);
   };
 
   // Apply Dark / Light Theme + Reduced Motion + Mobile Status Bar theme-color
@@ -268,6 +320,7 @@ export default function App() {
         setSettingsOpen(false);
         setAccountOpen(false);
         setChangelogOpen(false);
+        setBugOpen(false);
         historyReadyRef.current = false;
       }
       setLoading(false);
@@ -275,7 +328,7 @@ export default function App() {
     return () => unsub();
   }, []);
 
-  // Initialize Clean History Stack (Depth 0 = Home -> Hardware Back Minimises App)
+  // Clean History Stack (Depth 0 = Home -> Hardware Back Minimises App)
   useEffect(() => {
     if (!profile || historyReadyRef.current) return;
     historyReadyRef.current = true;
@@ -315,6 +368,7 @@ export default function App() {
         setAccountOpen(false);
         setChangelogOpen(false);
         setSignOutOpen(false);
+        setBugOpen(false);
         setActiveCode(null);
         setTab(targetTab);
         return;
@@ -327,6 +381,7 @@ export default function App() {
       setAccountOpen(st.overlay === "account");
       setChangelogOpen(st.overlay === "changelog");
       setSignOutOpen(st.overlay === "signout");
+      setBugOpen(st.overlay === "bug");
 
       if (st.overlay !== "account") {
         setDeleteStep(false);
@@ -339,16 +394,21 @@ export default function App() {
     return () => window.removeEventListener("popstate", handlePopState);
   }, []);
 
-  // Scroll-Driven Systematic Collapsing Header
+  // Scroll-Driven Systematic Collapsing Header (Runs at Native 60/90/120Hz via rAF)
   useEffect(() => {
     if (!profile) return;
     let rafId = 0;
 
     const syncScroll = () => {
       rafId = 0;
-      const p = Math.min(1, Math.max(0, window.scrollY / 64));
-      if (headerShellRef.current) {
-        headerShellRef.current.style.setProperty("--scroll-p", p.toFixed(4));
+      const scrollTop =
+        window.scrollY ||
+        document.documentElement.scrollTop ||
+        document.body.scrollTop ||
+        0;
+      const p = Math.min(1, Math.max(0, scrollTop / 68));
+      if (appShellRef.current) {
+        appShellRef.current.style.setProperty("--scroll-p", p.toFixed(4));
       }
     };
 
@@ -443,7 +503,7 @@ export default function App() {
     }
   }, [activeNavIndex, profile, prefs.reducedMotion]);
 
-  // Account Sheet GSAP Entrance
+  // Sheet GSAP Entrances
   useEffect(() => {
     if (!accountOpen) return;
     if (accountBackdropRef.current) {
@@ -462,7 +522,6 @@ export default function App() {
     }
   }, [accountOpen]);
 
-  // Changelog Sheet GSAP Entrance
   useEffect(() => {
     if (!changelogOpen) return;
     if (changelogBackdropRef.current) {
@@ -481,7 +540,6 @@ export default function App() {
     }
   }, [changelogOpen]);
 
-  // Sign Out Confirmation Sheet GSAP Entrance
   useEffect(() => {
     if (!signOutOpen) return;
     if (signOutBackdropRef.current) {
@@ -499,6 +557,24 @@ export default function App() {
       );
     }
   }, [signOutOpen]);
+
+  useEffect(() => {
+    if (!bugOpen) return;
+    if (bugBackdropRef.current) {
+      gsap.fromTo(
+        bugBackdropRef.current,
+        { opacity: 0 },
+        { opacity: 1, duration: 0.26, ease: "power2.out" }
+      );
+    }
+    if (bugSheetRef.current) {
+      gsap.fromTo(
+        bugSheetRef.current,
+        { y: "100%", opacity: 0.9 },
+        { y: "0%", opacity: 1, duration: 0.44, ease: "expo.out" }
+      );
+    }
+  }, [bugOpen]);
 
   // --- HISTORY-SYNCED NAVIGATION ACTIONS ---
   const navigateToTab = (nextTab) => {
@@ -715,6 +791,92 @@ export default function App() {
       ease: "power3.in",
       onComplete: finish,
     });
+  };
+
+  const openBugReport = () => {
+    vibrateTap();
+    setBugCategory("Bug / Glitch");
+    setBugMessage("");
+    setBugSent(false);
+    setBugError("");
+    const curDepth = window.history.state?.depth ?? (settingsOpen ? 2 : 1);
+    window.history.pushState(
+      {
+        peak: true,
+        depth: curDepth + 1,
+        tab,
+        settings: settingsOpen,
+        overlay: "bug",
+      },
+      ""
+    );
+    setBugOpen(true);
+  };
+
+  const closeBugReport = () => {
+    const finish = () => {
+      if (window.history.state?.overlay === "bug") {
+        window.history.back();
+      } else {
+        setBugOpen(false);
+      }
+    };
+    if (!bugSheetRef.current) {
+      finish();
+      return;
+    }
+    gsap.to(bugBackdropRef.current, { opacity: 0, duration: 0.2 });
+    gsap.to(bugSheetRef.current, {
+      y: "100%",
+      duration: 0.28,
+      ease: "power3.in",
+      onComplete: finish,
+    });
+  };
+
+  const handleSubmitBugReport = async (e) => {
+    e.preventDefault();
+    const trimmed = bugMessage.trim();
+    if (!trimmed) return;
+
+    vibrateTap();
+    setBugSending(true);
+    setBugError("");
+
+    const deviceInfo = `${window.innerWidth}x${window.innerHeight} · ${navigator.userAgent}`;
+
+    try {
+      const res = await fetch(BUG_REPORT_ENDPOINT, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Accept: "application/json",
+        },
+        body: JSON.stringify({
+          _subject: `[PEAK ${APP_VERSION}] ${bugCategory} from ${profile.name}`,
+          _template: "table",
+          _captcha: "false",
+          Category: bugCategory,
+          Message: trimmed,
+          Student: `${profile.name} (${profile.rollNo})`,
+          Email: profile.email || user.email || "Unknown",
+          Academic: `${profile.branch} · Sem ${profile.currentSem}`,
+          AppVersion: APP_VERSION,
+          Theme: prefs.theme,
+          Device: deviceInfo,
+        }),
+      });
+
+      if (!res.ok) throw new Error("Could not deliver report right now.");
+      setBugSent(true);
+      setBugMessage("");
+    } catch {
+      setBugError(
+        "Couldn't send directly over the network. You can retry or send via your email app below."
+      );
+    } finally {
+      setBugSending(false);
+    }
   };
 
   const handleConfirmSignOut = async () => {
@@ -1107,36 +1269,41 @@ export default function App() {
     ? "Daily check-in & 75% radar"
     : "Your live academic pass & account";
 
+  const mailtoFallbackHref = `mailto:${DEV_SUPPORT_EMAIL}?subject=${encodeURIComponent(
+    `[PEAK ${APP_VERSION}] ${bugCategory}`
+  )}&body=${encodeURIComponent(
+    `${bugMessage}\n\n---\nStudent: ${profile.name} (${profile.rollNo})\nBranch/Sem: ${profile.branch} Sem ${profile.currentSem}\nVersion: ${APP_VERSION}`
+  )}`;
+
   // 3. Main Liquid Glass App Shell
   return (
-    <div className="min-h-screen text-theme pb-32 relative">
+    <div ref={appShellRef} className="peak-app-shell min-h-screen text-theme pb-36 relative">
       <div className="liquid-ambient" />
 
-      {/* 5-Stage Progressive Top Blur (Low below -> Strongest at status bar) */}
+      {/* Progressive Top Blur (Light below -> Heavy toward notification bar) */}
       <div className="top-progressive-blur" aria-hidden="true">
-        <div className="prog-blur-layer top-blur-s1" />
-        <div className="prog-blur-layer top-blur-s2" />
-        <div className="prog-blur-layer top-blur-s3" />
-        <div className="prog-blur-layer top-blur-s4" />
-        <div className="prog-blur-layer top-blur-s5" />
+        <div className="prog-blur-band top-band-1" />
+        <div className="prog-blur-band top-band-2" />
+        <div className="prog-blur-band top-band-3" />
+        <div className="prog-blur-band top-band-4" />
+        <div className="prog-blur-band top-band-5" />
+        <div className="prog-blur-band top-band-edge" />
         <div className="top-blur-tint" />
       </div>
 
-      {/* 5-Stage Reverse Bottom Blur (Low above -> Strongest behind bottom nav) */}
+      {/* Reverse Bottom Blur (Light above -> Heavy behind bottom nav capsule) */}
       <div className="bottom-progressive-blur" aria-hidden="true">
-        <div className="prog-blur-layer bottom-blur-s1" />
-        <div className="prog-blur-layer bottom-blur-s2" />
-        <div className="prog-blur-layer bottom-blur-s3" />
-        <div className="prog-blur-layer bottom-blur-s4" />
-        <div className="prog-blur-layer bottom-blur-s5" />
+        <div className="prog-blur-band bottom-band-1" />
+        <div className="prog-blur-band bottom-band-2" />
+        <div className="prog-blur-band bottom-band-3" />
+        <div className="prog-blur-band bottom-band-4" />
+        <div className="prog-blur-band bottom-band-5" />
+        <div className="prog-blur-band bottom-band-edge" />
         <div className="bottom-blur-tint" />
       </div>
 
       {/* Scroll-Driven Systematic Collapsing Sticky Header */}
-      <div
-        ref={headerShellRef}
-        className="collapsing-header-shell sticky top-0 z-30 max-w-md mx-auto px-4"
-      >
+      <div className="collapsing-header-shell sticky top-0 z-30 max-w-md mx-auto px-4">
         <div className="relative h-12 flex items-center justify-between">
           {settingsOpen ? (
             <button
@@ -1202,7 +1369,7 @@ export default function App() {
       </div>
 
       {/* Main Content Stage */}
-      <main ref={viewRef} className="relative z-10 max-w-md mx-auto px-4 pt-11">
+      <main ref={viewRef} className="relative z-10 max-w-md mx-auto px-4 pt-12">
         <div className="screen-stage space-y-5">
           <p className="collapsing-subtitle text-xs text-theme-sub -mt-1">
             {headerSubtitle}
@@ -1256,7 +1423,7 @@ export default function App() {
                         <p className="text-[11px] text-theme-sub mt-0.5">
                           {prefs.reducedMotion
                             ? "Minimal animations for battery & speed"
-                            : "Full fluid liquid-glass motion active"}
+                            : "Full fluid high-FPS motion active"}
                         </p>
                       </div>
                     </div>
@@ -1361,7 +1528,7 @@ export default function App() {
 
               <div className="soothe-enter space-y-2">
                 <p className="text-xs font-medium text-theme-sub px-1">
-                  Account & Data
+                  Account, Support & Data
                 </p>
 
                 <div className="glass-card rounded-[24px] divide-y divide-[var(--divider)] overflow-hidden">
@@ -1379,6 +1546,26 @@ export default function App() {
                         </span>
                         <span className="text-[11px] text-theme-sub">
                           Edit profile, semester, MDM or delete account
+                        </span>
+                      </div>
+                    </div>
+                    <ChevronRight size={16} className="text-theme-muted shrink-0" />
+                  </button>
+
+                  <button
+                    onClick={openBugReport}
+                    className="w-full px-4 py-4 flex items-center justify-between gap-3 glass-card-interactive transition cursor-pointer"
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div className="w-9 h-9 rounded-full glass-input flex items-center justify-center shrink-0 text-theme">
+                        <Bug size={16} />
+                      </div>
+                      <div className="text-left min-w-0">
+                        <span className="text-sm font-semibold text-theme block">
+                          Report a Bug
+                        </span>
+                        <span className="text-[11px] text-theme-sub">
+                          Found a glitch? Send it straight to the dev
                         </span>
                       </div>
                     </div>
@@ -1423,6 +1610,27 @@ export default function App() {
                       </div>
                     </div>
                     <ChevronRight size={16} className="text-theme-muted shrink-0" />
+                  </button>
+
+                  <button
+                    onClick={resetPrefsToDefault}
+                    className="w-full px-4 py-4 flex items-center justify-between gap-3 glass-card-interactive transition cursor-pointer"
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div className="w-9 h-9 rounded-full glass-input flex items-center justify-center shrink-0 text-theme-sub">
+                        <RotateCcw size={15} />
+                      </div>
+                      <div className="text-left min-w-0">
+                        <span className="text-sm font-semibold text-theme block">
+                          Reset Settings to Default
+                        </span>
+                        <span className="text-[11px] text-theme-sub">
+                          {prefsResetToast
+                            ? "Default settings restored"
+                            : "Dark mode, full motion, haptics & Home start"}
+                        </span>
+                      </div>
+                    </div>
                   </button>
                 </div>
               </div>
@@ -1843,6 +2051,25 @@ export default function App() {
                   <ChevronRight size={16} className="text-theme-muted" />
                 </button>
 
+                {/* New Report a Bug Option */}
+                <button
+                  onClick={openBugReport}
+                  className="w-full glass-card glass-card-interactive active:scale-[0.99] rounded-2xl px-4 py-4 flex items-center justify-between cursor-pointer"
+                >
+                  <div className="flex items-center gap-3">
+                    <Bug size={18} className="text-theme" />
+                    <div className="text-left">
+                      <span className="text-sm font-semibold text-theme block">
+                        Report a Bug
+                      </span>
+                      <span className="text-[11px] text-theme-sub">
+                        Spotted a glitch? Send it straight to the dev
+                      </span>
+                    </div>
+                  </div>
+                  <ChevronRight size={16} className="text-theme-muted" />
+                </button>
+
                 <div className="w-full glass-card rounded-2xl px-4 py-4 flex items-center justify-between opacity-65">
                   <div className="flex items-center gap-3">
                     <Shield size={18} className="text-theme-sub" />
@@ -1855,7 +2082,6 @@ export default function App() {
                   </span>
                 </div>
 
-                {/* Sign Out now opens confirmation sheet instead of instant logout */}
                 <button
                   onClick={openSignOutConfirm}
                   className="w-full glass-card hover:bg-rose-500/15 active:scale-[0.99] rounded-2xl px-4 py-4 flex items-center justify-between cursor-pointer text-rose-500"
@@ -1868,12 +2094,11 @@ export default function App() {
                 </button>
               </div>
 
-              {/* About the Creator (Soothing Looping Live Aurora Background) */}
+              {/* About the Creator (Livelier Soothing Looping Aurora Background) */}
               <div className="soothe-enter space-y-2 pt-1">
                 <p className="text-xs text-theme-sub px-1">About the Creator</p>
 
                 <div className="relative overflow-hidden glass-card rounded-[26px] p-5 space-y-4">
-                  {/* Calm Looping Live Aurora & Silk Wave Background */}
                   <div className="creator-silk-wave" aria-hidden="true" />
                   <div className="creator-aurora-blob creator-blob-a" aria-hidden="true" />
                   <div className="creator-aurora-blob creator-blob-b" aria-hidden="true" />
@@ -1952,7 +2177,7 @@ export default function App() {
         </div>
       </main>
 
-      {/* Floating Frosted Liquid Glass Capsule Bottom Nav (Sits above reverse bottom blur) */}
+      {/* Floating Frosted Liquid Glass Capsule Bottom Nav */}
       <div className="fixed bottom-5 inset-x-0 z-30 px-5 pointer-events-none">
         <nav className="max-w-[330px] mx-auto pointer-events-auto glass-capsule backdrop-blur-xl rounded-full p-1.5">
           <div className="relative grid grid-cols-4 items-center">
@@ -1987,6 +2212,134 @@ export default function App() {
           </div>
         </nav>
       </div>
+
+      {/* Report a Bug / Issue Bottom Sheet */}
+      {bugOpen && (
+        <div className="fixed inset-0 z-50 flex items-end justify-center">
+          <div
+            ref={bugBackdropRef}
+            onClick={closeBugReport}
+            className="fixed inset-0 backdrop-blur-md"
+            style={{ background: "var(--backdrop-scrim)" }}
+          />
+
+          <div
+            ref={bugSheetRef}
+            className="glass-sheet relative z-10 w-full max-w-md max-h-[88vh] overflow-y-auto rounded-t-[32px] p-6 pb-8 space-y-5"
+          >
+            <div className="flex justify-center">
+              <div className="w-11 h-1 rounded-full bg-current opacity-20" />
+            </div>
+
+            {bugSent ? (
+              <div className="py-5 text-center space-y-3">
+                <div className="w-14 h-14 rounded-full bg-emerald-500/15 border border-emerald-500/25 text-emerald-500 flex items-center justify-center mx-auto">
+                  <CheckCircle2 size={26} />
+                </div>
+                <h3 className="font-display text-xl font-bold text-theme pt-1">
+                  Report sent — thank you!
+                </h3>
+                <p className="text-xs text-theme-sub leading-relaxed max-w-xs mx-auto">
+                  Got it loud and clear. Don't stress about it anymore — it's our
+                  problem now and we'll get it fixed soon.
+                </p>
+                <div className="pt-3">
+                  <button
+                    type="button"
+                    onClick={closeBugReport}
+                    className="w-full py-3.5 rounded-full btn-primary text-sm font-semibold cursor-pointer active:scale-[0.98] transition"
+                  >
+                    Done
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <>
+                <div className="text-center">
+                  <h3 className="font-display text-xl font-bold text-theme">
+                    Report a Bug
+                  </h3>
+                  <p className="text-xs text-theme-sub mt-1">
+                    Something acting weird? Drop it here and it goes straight to the dev.
+                  </p>
+                </div>
+
+                <form onSubmit={handleSubmitBugReport} className="space-y-4">
+                  <div className="space-y-2">
+                    <label className="text-xs text-theme-sub">What kind of issue?</label>
+                    <div className="flex flex-wrap gap-1.5">
+                      {BUG_CATEGORIES.map((cat) => (
+                        <button
+                          key={cat}
+                          type="button"
+                          onClick={() => {
+                            vibrateTap();
+                            setBugCategory(cat);
+                          }}
+                          className={`px-3.5 py-2 rounded-full text-xs font-semibold cursor-pointer transition-all ${
+                            bugCategory === cat
+                              ? "btn-primary"
+                              : "glass-input text-theme-sub"
+                          }`}
+                        >
+                          {cat}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <label className="text-xs text-theme-sub">Describe what happened</label>
+                    <textarea
+                      required
+                      rows={4}
+                      value={bugMessage}
+                      onChange={(e) => setBugMessage(e.target.value)}
+                      placeholder="Tell us which screen you were on and what broke..."
+                      className="w-full glass-input rounded-2xl px-4 py-3 text-sm text-theme placeholder:text-theme-muted outline-none resize-none"
+                    />
+                  </div>
+
+                  <p className="text-[10px] font-mono text-theme-muted px-1">
+                    Auto-attaches {APP_VERSION} · {profile.branch} Sem {profile.currentSem}{" "}
+                    · {prefs.theme} theme for faster debugging
+                  </p>
+
+                  {bugError && (
+                    <div className="p-3 rounded-2xl bg-rose-500/10 border border-rose-500/20 space-y-2">
+                      <p className="text-[11px] text-rose-400">{bugError}</p>
+                      <a
+                        href={mailtoFallbackHref}
+                        className="inline-flex items-center gap-1 text-xs font-semibold text-theme underline"
+                      >
+                        Open in Mail app <ArrowUpRight size={13} />
+                      </a>
+                    </div>
+                  )}
+
+                  <div className="grid grid-cols-2 gap-2.5 pt-1">
+                    <button
+                      type="button"
+                      onClick={closeBugReport}
+                      className="py-3.5 rounded-full glass-input text-theme-sub text-sm font-semibold cursor-pointer"
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      type="submit"
+                      disabled={bugSending || !bugMessage.trim()}
+                      className="py-3.5 rounded-full btn-primary disabled:opacity-45 text-sm font-semibold flex items-center justify-center gap-2 cursor-pointer active:scale-[0.98] transition"
+                    >
+                      <Send size={14} />
+                      <span>{bugSending ? "Sending..." : "Send Report"}</span>
+                    </button>
+                  </div>
+                </form>
+              </>
+            )}
+          </div>
+        </div>
+      )}
 
       {/* Sign Out Confirmation Bottom Sheet */}
       {signOutOpen && (
