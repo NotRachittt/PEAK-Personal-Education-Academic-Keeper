@@ -72,17 +72,18 @@
   --barcode-box-bg: rgba(0, 0, 0, 0.45);
   --barcode-bar: rgba(255, 255, 255, 0.95);
 
+  /* Stronger top tint so collapsed header text never clashes with scrolling cards */
   --top-blur-tint: linear-gradient(
     to bottom,
-    rgba(4, 4, 6, 0.72) 0%,
-    rgba(4, 4, 6, 0.34) 44%,
-    rgba(4, 4, 6, 0.08) 76%,
+    rgba(4, 4, 6, 0.88) 0%,
+    rgba(4, 4, 6, 0.62) 52%,
+    rgba(4, 4, 6, 0.18) 82%,
     transparent 100%
   );
   --bottom-blur-tint: linear-gradient(
     to top,
-    rgba(4, 4, 6, 0.78) 0%,
-    rgba(4, 4, 6, 0.36) 44%,
+    rgba(4, 4, 6, 0.8) 0%,
+    rgba(4, 4, 6, 0.38) 46%,
     rgba(4, 4, 6, 0.08) 78%,
     transparent 100%
   );
@@ -173,15 +174,15 @@ html.light {
 
   --top-blur-tint: linear-gradient(
     to bottom,
-    rgba(242, 244, 248, 0.76) 0%,
-    rgba(242, 244, 248, 0.36) 44%,
-    rgba(242, 244, 248, 0.08) 76%,
+    rgba(242, 244, 248, 0.9) 0%,
+    rgba(242, 244, 248, 0.65) 52%,
+    rgba(242, 244, 248, 0.2) 82%,
     transparent 100%
   );
   --bottom-blur-tint: linear-gradient(
     to top,
-    rgba(242, 244, 248, 0.82) 0%,
-    rgba(242, 244, 248, 0.38) 44%,
+    rgba(242, 244, 248, 0.84) 0%,
+    rgba(242, 244, 248, 0.4) 46%,
     rgba(242, 244, 248, 0.08) 78%,
     transparent 100%
   );
@@ -289,7 +290,6 @@ html.light {
 
 /* =========================================================
    PROGRESSIVE TOP BLUR (Cumulative Stacked Bands — No mask-image)
-   Activates smoothly as user scrolls so top stays sharp at rest
    ========================================================= */
 .peak-app-shell {
   --scroll-p: 0;
@@ -301,7 +301,7 @@ html.light {
   top: 0;
   left: 0;
   right: 0;
-  height: calc(82px + env(safe-area-inset-top, 0px));
+  height: calc(96px + env(safe-area-inset-top, 0px));
   z-index: 25;
   pointer-events: none;
   opacity: var(--top-blur-o);
@@ -324,37 +324,37 @@ html.light {
 
 .top-band-2 {
   top: 0;
-  height: 80%;
-  backdrop-filter: blur(1.5px);
-  -webkit-backdrop-filter: blur(1.5px);
+  height: 82%;
+  backdrop-filter: blur(2px);
+  -webkit-backdrop-filter: blur(2px);
 }
 
 .top-band-3 {
   top: 0;
-  height: 62%;
-  backdrop-filter: blur(2.5px);
-  -webkit-backdrop-filter: blur(2.5px);
+  height: 64%;
+  backdrop-filter: blur(3px);
+  -webkit-backdrop-filter: blur(3px);
 }
 
 .top-band-4 {
   top: 0;
-  height: 46%;
-  backdrop-filter: blur(4px);
-  -webkit-backdrop-filter: blur(4px);
+  height: 48%;
+  backdrop-filter: blur(5px);
+  -webkit-backdrop-filter: blur(5px);
 }
 
 .top-band-5 {
   top: 0;
-  height: 30%;
-  backdrop-filter: blur(7px);
-  -webkit-backdrop-filter: blur(7px);
+  height: 32%;
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
 }
 
 .top-band-6 {
   top: 0;
-  height: 16%;
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
+  height: 18%;
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
 }
 
 .top-blur-tint {
@@ -371,7 +371,7 @@ html.light {
   bottom: 0;
   left: 0;
   right: 0;
-  height: calc(114px + env(safe-area-inset-bottom, 0px));
+  height: calc(116px + env(safe-area-inset-bottom, 0px));
   z-index: 25;
   pointer-events: none;
 }
@@ -385,37 +385,37 @@ html.light {
 
 .bottom-band-2 {
   bottom: 0;
-  height: 80%;
-  backdrop-filter: blur(1.5px);
-  -webkit-backdrop-filter: blur(1.5px);
+  height: 82%;
+  backdrop-filter: blur(2px);
+  -webkit-backdrop-filter: blur(2px);
 }
 
 .bottom-band-3 {
   bottom: 0;
-  height: 62%;
-  backdrop-filter: blur(2.5px);
-  -webkit-backdrop-filter: blur(2.5px);
+  height: 64%;
+  backdrop-filter: blur(3px);
+  -webkit-backdrop-filter: blur(3px);
 }
 
 .bottom-band-4 {
   bottom: 0;
-  height: 46%;
-  backdrop-filter: blur(4px);
-  -webkit-backdrop-filter: blur(4px);
+  height: 48%;
+  backdrop-filter: blur(5px);
+  -webkit-backdrop-filter: blur(5px);
 }
 
 .bottom-band-5 {
   bottom: 0;
-  height: 30%;
-  backdrop-filter: blur(7px);
-  -webkit-backdrop-filter: blur(7px);
+  height: 32%;
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
 }
 
 .bottom-band-6 {
   bottom: 0;
-  height: 16%;
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
+  height: 18%;
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
 }
 
 .bottom-blur-tint {
@@ -425,17 +425,30 @@ html.light {
 }
 
 /* =========================================================
-   SETTINGS COLLAPSING HEADER (Clean Back Bar)
+   SCROLL-DRIVEN SYSTEMATIC COLLAPSING HEADER (All Screens)
    ========================================================= */
-.settings-header-shell {
+.collapsing-header-shell {
   padding-top: calc(14px + env(safe-area-inset-top, 0px));
+}
+
+.collapsing-top-pill {
+  opacity: calc(1 - var(--scroll-p) * 1.8);
+  transform: translate3d(0, calc(var(--scroll-p) * -10px), 0);
+  will-change: transform, opacity;
+}
+
+.collapsing-title-main {
+  transform-origin: left center;
+  transform: translate3d(0px, calc(46px - var(--scroll-p) * 46px), 0)
+    scale(calc(1 - var(--scroll-p) * 0.36));
+  will-change: transform;
 }
 
 .collapsing-title-settings {
   transform-origin: left center;
   transform: translate3d(
       calc(var(--scroll-p) * 46px),
-      calc(46px - var(--scroll-p) * 42px),
+      calc(46px - var(--scroll-p) * 46px),
       0
     )
     scale(calc(1 - var(--scroll-p) * 0.36));
@@ -443,7 +456,7 @@ html.light {
 }
 
 .collapsing-subtitle {
-  opacity: calc(1 - var(--scroll-p) * 1.85);
+  opacity: calc(1 - var(--scroll-p) * 1.9);
   transform: translate3d(0, calc(var(--scroll-p) * -14px), 0);
   will-change: transform, opacity;
 }

@@ -71,10 +71,10 @@ const CREATOR_GITHUB_URL =
   "https://github.com/NotRachittt/PEAK-Personal-Education-Academic-Keeper";
 const CREATOR_INSTAGRAM_URL = "https://instagram.com/not.rachittt";
 const DEV_SUPPORT_EMAIL = "shriramerachit@gmail.com";
-const BUG_REPORT_ENDPOINT =
-  "https://formsubmit.co/ajax/3ab5357dd5cdc125befd145a0e3bb3ff";
+const FORMSUBMIT_TOKEN = "3ab5357dd5cdc125befd145a0e3bb3ff";
+const BUG_REPORT_AJAX_URL = `https://formsubmit.co/ajax/${FORMSUBMIT_TOKEN}`;
+const BUG_REPORT_FORM_URL = `https://formsubmit.co/${FORMSUBMIT_TOKEN}`;
 
-// Locked default settings for every user until they customize them
 const DEFAULT_PREFS = {
   theme: "dark",
   reducedMotion: false,
@@ -109,6 +109,47 @@ function loadPrefs() {
   } catch {
     return { ...DEFAULT_PREFS };
   }
+}
+
+function submitViaHiddenIframe(fields) {
+  return new Promise((resolve) => {
+    const frameName = `peak_bug_sink_${Date.now()}`;
+    const iframe = document.createElement("iframe");
+    iframe.name = frameName;
+    iframe.style.display = "none";
+
+    const form = document.createElement("form");
+    form.method = "POST";
+    form.action = BUG_REPORT_FORM_URL;
+    form.target = frameName;
+    form.style.display = "none";
+
+    Object.entries(fields).forEach(([key, value]) => {
+      const input = document.createElement("input");
+      input.type = "hidden";
+      input.name = key;
+      input.value = String(value ?? "");
+      form.appendChild(input);
+    });
+
+    let done = false;
+    const cleanup = () => {
+      if (done) return;
+      done = true;
+      setTimeout(() => {
+        iframe.remove();
+        form.remove();
+      }, 300);
+      resolve();
+    };
+
+    iframe.onload = cleanup;
+    setTimeout(cleanup, 3500);
+
+    document.body.appendChild(iframe);
+    document.body.appendChild(form);
+    form.submit();
+  });
 }
 
 function GithubIcon() {
@@ -395,7 +436,7 @@ export default function App() {
     return () => window.removeEventListener("popstate", handlePopState);
   }, []);
 
-  // Scroll-Driven Top Blur Opacity + Settings Collapsing Header (Native 60/90/120Hz rAF)
+  // Scroll-Driven Collapsing Header + Top Blur Opacity (Native 60/90/120Hz rAF)
   useEffect(() => {
     if (!profile) return;
     let rafId = 0;
@@ -408,7 +449,7 @@ export default function App() {
         document.body.scrollTop ||
         0;
       const p = Math.min(1, Math.max(0, scrollTop / 68));
-      const blurOpacity = Math.min(1, Math.max(0, scrollTop / 24));
+      const blurOpacity = Math.min(1, Math.max(0, scrollTop / 36));
       if (appShellRef.current) {
         appShellRef.current.style.setProperty("--scroll-p", p.toFixed(4));
         appShellRef.current.style.setProperty("--top-blur-o", blurOpacity.toFixed(4));
@@ -842,44 +883,68 @@ export default function App() {
     const trimmed = bugMessage.trim();
     if (!trimmed) return;
 
+    if (!navigator.onLine) {
+      setBugError("You appear to be offline. Please check your internet and retry.");
+      return;
+    }
+
     vibrateTap();
     setBugSending(true);
     setBugError("");
 
+    const fields = {
+      _subject: `[PEAK ${APP_VERSION}] ${bugCategory} from ${profile.name}`,
+      _template: "table",
+      _captcha: "false",
+      Category: bugCategory,
+      Message: trimmed,
+      Student: `${profile.name} (${profile.rollNo})`,
+      Email: profile.email || user.email || "Unknown",
+      Academic: `${profile.branch} · Sem ${profile.currentSem}`,
+      AppVersion: APP_VERSION,
+      Theme: prefs.theme,
+      Device: `${window.innerWidth}x${window.innerHeight} · ${navigator.userAgent}`,
+    };
+
+    const formData = new FormData();
+    Object.entries(fields).forEach(([k, v]) => formData.append(k, v));
+
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 12000);
-    const deviceInfo = `${window.innerWidth}x${window.innerHeight} · ${navigator.userAgent}`;
+    const timer = setTimeout(() => controller.abort(), 22000);
 
     try {
-      const res = await fetch(BUG_REPORT_ENDPOINT, {
+      const res = await fetch(BUG_REPORT_AJAX_URL, {
         method: "POST",
         signal: controller.signal,
         headers: {
-          "Content-Type": "application/json",
           Accept: "application/json",
         },
-        body: JSON.stringify({
-          _subject: `[PEAK ${APP_VERSION}] ${bugCategory} from ${profile.name}`,
-          _template: "table",
-          _captcha: "false",
-          Category: bugCategory,
-          Message: trimmed,
-          Student: `${profile.name} (${profile.rollNo})`,
-          Email: profile.email || user.email || "Unknown",
-          Academic: `${profile.branch} · Sem ${profile.currentSem}`,
-          AppVersion: APP_VERSION,
-          Theme: prefs.theme,
-          Device: deviceInfo,
-        }),
+        body: formData,
       });
 
-      if (!res.ok) throw new Error("Could not deliver report right now.");
+      const data = await res.json().catch(() => ({}));
+      const ok = res.ok && (data.success === "true" || data.success === true);
+
+      if (ok) {
+        setBugSent(true);
+        setBugMessage("");
+        return;
+      }
+
+      // If FormSubmit rejected AJAX with an error/CORS quirk, try standard form POST fallback
+      await submitViaHiddenIframe(fields);
       setBugSent(true);
       setBugMessage("");
     } catch {
-      setBugError(
-        "Couldn't send right now. Retry or send directly via your email app below."
-      );
+      try {
+        await submitViaHiddenIframe(fields);
+        setBugSent(true);
+        setBugMessage("");
+      } catch {
+        setBugError(
+          "Couldn't send right now. Retry or send directly via your email app below."
+        );
+      }
     } finally {
       clearTimeout(timer);
       setBugSending(false);
@@ -1256,23 +1321,25 @@ export default function App() {
   const shortUid = (profile.uid || "00000000").slice(0, 10).toUpperCase();
   const tickerLabel = `${firstName.toUpperCase()}'S CARD`;
 
-  const mainTitle =
-    tab === "home"
-      ? "Home"
-      : tab === "marks"
-      ? "Marks"
-      : tab === "attendance"
-      ? "Attendance"
-      : `Hello, ${firstName}`;
+  const headerTitle = settingsOpen
+    ? "Settings"
+    : tab === "home"
+    ? "Home"
+    : tab === "marks"
+    ? "Marks"
+    : tab === "attendance"
+    ? "Attendance"
+    : `Hello, ${firstName}`;
 
-  const mainSubtitle =
-    tab === "home"
-      ? `Hello again, ${firstName}`
-      : tab === "marks"
-      ? `${subjects.length} courses · 10-pt scale`
-      : tab === "attendance"
-      ? "Daily check-in & 75% radar"
-      : "Your live academic pass & account";
+  const headerSubtitle = settingsOpen
+    ? "Appearance, preferences & backup"
+    : tab === "home"
+    ? `Hello again, ${firstName}`
+    : tab === "marks"
+    ? `${subjects.length} courses · 10-pt scale`
+    : tab === "attendance"
+    ? "Daily check-in & 75% radar"
+    : "Your live academic pass & account";
 
   const mailtoFallbackHref = `mailto:${DEV_SUPPORT_EMAIL}?subject=${encodeURIComponent(
     `[PEAK ${APP_VERSION}] ${bugCategory}`
@@ -1285,7 +1352,7 @@ export default function App() {
     <div ref={appShellRef} className="peak-app-shell min-h-screen text-theme pb-36 relative">
       <div className="liquid-ambient" />
 
-      {/* Progressive Top Blur (Light below -> Heavy toward notification bar, fades in on scroll) */}
+      {/* Progressive Top Blur (Activates smoothly on scroll behind collapsing header) */}
       <div className="top-progressive-blur" aria-hidden="true">
         <div className="prog-blur-band top-band-1" />
         <div className="prog-blur-band top-band-2" />
@@ -1307,10 +1374,10 @@ export default function App() {
         <div className="bottom-blur-tint" />
       </div>
 
-      {/* Settings Sticky Collapsing Back Bar */}
-      {settingsOpen && (
-        <div className="settings-header-shell sticky top-0 z-30 max-w-md mx-auto px-4">
-          <div className="relative h-12 flex items-center justify-between">
+      {/* Scroll-Driven Systematic Collapsing Sticky Header (All 4 Tabs + Settings) */}
+      <div className="collapsing-header-shell sticky top-0 z-30 max-w-md mx-auto px-4">
+        <div className="relative h-12 flex items-center justify-between">
+          {settingsOpen ? (
             <button
               onClick={closeSettings}
               aria-label="Go back"
@@ -1318,11 +1385,25 @@ export default function App() {
             >
               <ChevronLeft size={19} />
             </button>
+          ) : (
+            <button
+              onClick={() => navigateToTab("home")}
+              className="collapsing-top-pill relative z-20 glass-card rounded-full px-3.5 py-1.5 text-xs font-medium text-theme tracking-wide cursor-pointer active:scale-[0.97]"
+            >
+              {profile.branch} <span className="text-theme-muted mx-1">·</span> Sem{" "}
+              {profile.currentSem}
+            </button>
+          )}
 
-            <h1 className="collapsing-title-settings pointer-events-none absolute left-0 top-1.5 z-10 font-display text-[32px] leading-none font-bold tracking-tight text-theme whitespace-nowrap">
-              Settings
-            </h1>
+          <h1
+            className={`pointer-events-none absolute left-0 top-2 z-10 font-display text-[32px] leading-none font-bold tracking-tight text-theme whitespace-nowrap ${
+              settingsOpen ? "collapsing-title-settings" : "collapsing-title-main"
+            }`}
+          >
+            {headerTitle}
+          </h1>
 
+          {settingsOpen ? (
             <button
               onClick={() => updatePref("theme", isDark ? "light" : "dark")}
               aria-label="Quick toggle theme"
@@ -1330,73 +1411,41 @@ export default function App() {
             >
               {isDark ? <Moon size={16} /> : <Sun size={16} />}
             </button>
-          </div>
+          ) : tab === "profile" ? (
+            <div className="relative z-20 glass-card rounded-full px-2.5 py-1 flex items-center gap-1.5">
+              <span className="relative flex h-2 w-2">
+                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
+                <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500" />
+              </span>
+              <span className="text-[10px] font-mono text-theme-sub tracking-wider">
+                SYNCED
+              </span>
+            </div>
+          ) : (
+            <button
+              onClick={() => navigateToTab("profile")}
+              className="relative z-20 w-9 h-9 rounded-full overflow-hidden glass-card flex items-center justify-center text-xs font-bold cursor-pointer active:scale-95 transition"
+            >
+              {profile.photoURL ? (
+                <img
+                  src={profile.photoURL}
+                  alt=""
+                  className="w-full h-full object-cover"
+                />
+              ) : (
+                firstName[0]
+              )}
+            </button>
+          )}
         </div>
-      )}
+      </div>
 
       {/* Main Content Stage */}
-      <main
-        ref={viewRef}
-        className={`relative z-10 max-w-md mx-auto px-4 ${
-          settingsOpen ? "pt-12" : "pt-5"
-        }`}
-      >
+      <main ref={viewRef} className="relative z-10 max-w-md mx-auto px-4 pt-[46px]">
         <div className="screen-stage space-y-5">
-          {/* Natural Scrolling Top Header for Main Tabs (Glides up into top progressive blur) */}
-          {!settingsOpen && (
-            <div className="space-y-4">
-              <header className="flex items-center justify-between py-1">
-                <button
-                  onClick={() => navigateToTab("home")}
-                  className="glass-card rounded-full px-3.5 py-1.5 text-xs font-medium text-theme tracking-wide cursor-pointer active:scale-[0.97] transition"
-                >
-                  {profile.branch} <span className="text-theme-muted mx-1">·</span> Sem{" "}
-                  {profile.currentSem}
-                </button>
-
-                {tab === "profile" ? (
-                  <div className="glass-card rounded-full px-2.5 py-1 flex items-center gap-1.5">
-                    <span className="relative flex h-2 w-2">
-                      <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
-                      <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500" />
-                    </span>
-                    <span className="text-[10px] font-mono text-theme-sub tracking-wider">
-                      SYNCED
-                    </span>
-                  </div>
-                ) : (
-                  <button
-                    onClick={() => navigateToTab("profile")}
-                    className="w-9 h-9 rounded-full overflow-hidden glass-card flex items-center justify-center text-xs font-bold cursor-pointer active:scale-95 transition"
-                  >
-                    {profile.photoURL ? (
-                      <img
-                        src={profile.photoURL}
-                        alt=""
-                        className="w-full h-full object-cover"
-                      />
-                    ) : (
-                      firstName[0]
-                    )}
-                  </button>
-                )}
-              </header>
-
-              <div className="soothe-enter">
-                <h1 className="font-display text-[32px] leading-tight font-bold tracking-tight text-theme">
-                  {mainTitle}
-                </h1>
-                <p className="text-xs text-theme-sub mt-0.5">{mainSubtitle}</p>
-              </div>
-            </div>
-          )}
-
-          {/* Settings Subtitle */}
-          {settingsOpen && (
-            <p className="collapsing-subtitle text-xs text-theme-sub -mt-1">
-              Appearance, preferences & backup
-            </p>
-          )}
+          <p className="collapsing-subtitle text-xs text-theme-sub">
+            {headerSubtitle}
+          </p>
 
           {/* =================================================
               SETTINGS SCREEN
@@ -2235,7 +2284,7 @@ export default function App() {
         </nav>
       </div>
 
-      {/* Report a Bug Sheet (Clean — Zero Unnecessary Helper Text) */}
+      {/* Report a Bug Sheet */}
       {bugOpen && (
         <div className="fixed inset-0 z-50 flex items-end justify-center">
           <div

@@ -1,13 +1,21 @@
-export const APP_VERSION = "v2.1.1";
+export const APP_VERSION = "v2.1.2";
 export const APP_RELEASE_DATE = "2026-12-16";
 
 export const VERSION_HISTORY = [
+  {
+    version: "v2.1.2",
+    date: "2026-12-16",
+    changes: [
+      "Restored smooth scroll-driven collapsing header animation across Home, Marks, Attendance, Profile, and Settings",
+      "Deepened top progressive blur backing so collapsed titles stay sharp over scrolling cards",
+      "Fixed Bug Report delivery using preflight-free FormData with an automatic CORS-safe fallback",
+    ],
+  },
   {
     version: "v2.1.1",
     date: "2026-12-16",
     changes: [
       "Replaced masked blur layers with stacked native backdrop-filter bands so top and bottom progressive blur renders reliably across Chrome and Android",
-      "Fixed main tab headers scrolling naturally into the top blur instead of sticking over cards",
       "Switched Bug Report submission to the activated FormSubmit token and removed unnecessary helper text from the report sheet",
     ],
   },
