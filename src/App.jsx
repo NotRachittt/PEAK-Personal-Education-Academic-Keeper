@@ -512,6 +512,18 @@ export default function App() {
   const viewRef = useRef(null);
   const navPillRef = useRef(null);
   const navMountedRef = useRef(false);
+  const navCapsuleRef = useRef(null);
+  const prevNavIdxRef = useRef(0);
+  const squashTimerRef = useRef(null);
+  const tabSwipeRef = useRef({
+    startX: 0,
+    startY: 0,
+    startTime: 0,
+    dx: 0,
+    locked: null,
+    active: false,
+  });
+  const [squashingTab, setSquashingTab] = useState("");
   const idTiltRef = useRef(null);
   const lastPointerRef = useRef({ x: 0, y: 0, t: 0 });
   const sheetDragRef = useRef({ startY: 0, dy: 0, active: false });
@@ -834,7 +846,7 @@ export default function App() {
         0;
       const p = Math.min(1, Math.max(0, scrollTop / 64));
       const exitP = Math.min(1, Math.max(0, (scrollTop - 44) / 60));
-      const blurOpacity = Math.min(1, Math.max(0, scrollTop / 36));
+      const blurOpacity = Math.min(1, Math.max(0, scrollTop / 20));
       if (appShellRef.current) {
         appShellRef.current.style.setProperty("--scroll-p", p.toFixed(4));
         appShellRef.current.style.setProperty("--exit-p", exitP.toFixed(4));
@@ -911,29 +923,75 @@ export default function App() {
     return () => ctx.revert();
   }, [tab, settingsOpen, viewingSem, profile, navMotion, prefs.reducedMotion]);
 
-  // Liquid Glass Swiping Capsule Indicator Animation (5 tabs)
+ // Liquid Glass Swiping Capsule Indicator Animation (5 tabs + Squashy Motion)
   const activeNavIndex = NAV_ITEMS.findIndex((n) => n.id === tab);
   useEffect(() => {
     if (!navPillRef.current || !profile) return;
     if (!navMountedRef.current) {
       gsap.set(navPillRef.current, { xPercent: activeNavIndex * 100 });
+      prevNavIdxRef.current = activeNavIndex;
       navMountedRef.current = true;
       return;
     }
 
+    const prevIdx = prevNavIdxRef.current;
+    const dir = activeNavIndex === prevIdx ? 0 : activeNavIndex > prevIdx ? 1 : -1;
+    const dist = Math.max(1, Math.abs(activeNavIndex - prevIdx));
+    prevNavIdxRef.current = activeNavIndex;
+
     gsap.killTweensOf(navPillRef.current);
     gsap.to(navPillRef.current, {
       xPercent: activeNavIndex * 100,
-      duration: prefs.reducedMotion ? 0.18 : 0.52,
+      duration: prefs.reducedMotion ? 0.18 : 0.48,
       ease: "power3.out",
     });
 
     if (!prefs.reducedMotion) {
-      gsap.fromTo(
-        navPillRef.current,
-        { scaleX: 1.18, scaleY: 0.9 },
-        { scaleX: 1, scaleY: 1, duration: 0.58, ease: "elastic.out(1, 0.72)" }
-      );
+      const stretchX = Math.min(1.42, 1.24 + dist * 0.05);
+      gsap
+        .timeline()
+        .to(navPillRef.current, {
+          scaleX: stretchX,
+          scaleY: 0.78,
+          duration: 0.14,
+          ease: "power2.out",
+        })
+        .to(navPillRef.current, {
+          scaleX: 0.91,
+          scaleY: 1.1,
+          duration: 0.14,
+          ease: "power2.inOut",
+        })
+        .to(navPillRef.current, {
+          scaleX: 1,
+          scaleY: 1,
+          duration: 0.42,
+          ease: "elastic.out(1, 0.55)",
+        });
+
+      if (navCapsuleRef.current && dir !== 0) {
+        gsap.killTweensOf(navCapsuleRef.current);
+        gsap
+          .timeline()
+          .to(navCapsuleRef.current, {
+            x: dir * 5,
+            scaleX: 1.025,
+            scaleY: 0.96,
+            duration: 0.13,
+            ease: "power2.out",
+          })
+          .to(navCapsuleRef.current, {
+            x: 0,
+            scaleX: 1,
+            scaleY: 1,
+            duration: 0.46,
+            ease: "elastic.out(1, 0.58)",
+          });
+      }
+
+      setSquashingTab(tab);
+      if (squashTimerRef.current) clearTimeout(squashTimerRef.current);
+      squashTimerRef.current = setTimeout(() => setSquashingTab(""), 480);
     }
   }, [activeNavIndex, profile, prefs.reducedMotion]);
 
@@ -975,8 +1033,7 @@ export default function App() {
     }
   }, [prevSemPromptOpen]);
 
-  // --- HISTORY-SYNCED NAVIGATION ACTIONS ---
-  const navigateToTab = (nextTab) => {
+  const navigateToTab = (nextTab, motionOverride = "fade") => {
     vibrateTap();
 
     if (tab === nextTab && !settingsOpen) {
@@ -1001,7 +1058,7 @@ export default function App() {
         { peak: true, depth: 1, tab: nextTab, settings: false, overlay: null },
         ""
       );
-      setNavMotion("fade");
+      setNavMotion(motionOverride);
       setTab(nextTab);
     } else if (tab !== "home" && nextTab === "home") {
       window.history.back();
@@ -1010,8 +1067,82 @@ export default function App() {
         { peak: true, depth: 1, tab: nextTab, settings: false, overlay: null },
         ""
       );
-      setNavMotion("fade");
+      setNavMotion(motionOverride);
       setTab(nextTab);
+    }
+  };
+
+  // Horizontal Swipe Gesture Handlers (Switch Nav Tabs + Rubber-Band Edge)
+  const handleStageTouchStart = (e) => {
+    if (settingsOpen || anySheetOpen || semMenuOpen) return;
+    if (e.touches.length !== 1) return;
+    if (e.target.closest("input, textarea, select, .overflow-x-auto, [data-no-swipe]")) {
+      return;
+    }
+    const t = e.touches[0];
+    tabSwipeRef.current = {
+      startX: t.clientX,
+      startY: t.clientY,
+      startTime: performance.now(),
+      dx: 0,
+      locked: null,
+      active: true,
+    };
+  };
+
+  const handleStageTouchMove = (e) => {
+    const sw = tabSwipeRef.current;
+    if (!sw.active || e.touches.length !== 1) return;
+    const t = e.touches[0];
+    const dx = t.clientX - sw.startX;
+    const dy = t.clientY - sw.startY;
+    sw.dx = dx;
+
+    if (sw.locked === null && Math.hypot(dx, dy) > 10) {
+      sw.locked = Math.abs(dx) > Math.abs(dy) * 1.35 ? "x" : "y";
+    }
+
+    if (sw.locked === "x") {
+      const stageEl = viewRef.current?.querySelector(".screen-stage");
+      if (!stageEl) return;
+      const atEdge =
+        (activeNavIndex === 0 && dx > 0) ||
+        (activeNavIndex === NAV_ITEMS.length - 1 && dx < 0);
+      const damped = atEdge
+        ? Math.sign(dx) * Math.min(20, Math.sqrt(Math.abs(dx)) * 1.9)
+        : Math.max(-52, Math.min(52, dx * 0.24));
+      gsap.set(stageEl, { x: damped });
+    }
+  };
+
+  const handleStageTouchEnd = () => {
+    const sw = tabSwipeRef.current;
+    if (!sw.active) return;
+    sw.active = false;
+
+    if (sw.locked !== "x") return;
+
+    const dt = performance.now() - sw.startTime;
+    const dx = sw.dx;
+    const shouldSwitch = Math.abs(dx) > 54 || (Math.abs(dx) > 30 && dt < 220);
+
+    if (shouldSwitch && dx < 0 && activeNavIndex < NAV_ITEMS.length - 1) {
+      navigateToTab(NAV_ITEMS[activeNavIndex + 1].id, "forward");
+      return;
+    }
+    if (shouldSwitch && dx > 0 && activeNavIndex > 0) {
+      navigateToTab(NAV_ITEMS[activeNavIndex - 1].id, "back");
+      return;
+    }
+
+    const stageEl = viewRef.current?.querySelector(".screen-stage");
+    if (stageEl) {
+      gsap.to(stageEl, {
+        x: 0,
+        duration: 0.44,
+        ease: "elastic.out(1, 0.7)",
+        clearProps: "transform",
+      });
     }
   };
 
@@ -1708,7 +1839,7 @@ export default function App() {
   return (
     <div
       ref={appShellRef}
-      className="peak-app-shell min-h-screen text-theme pb-36 relative handoff-reveal"
+      className="peak-app-shell min-h-screen text-theme pb-36 relative"
     >
       <div className="liquid-ambient" />
 
@@ -1898,7 +2029,14 @@ export default function App() {
         </div>
 
         {/* Main Content Stage */}
-        <main ref={viewRef} className="relative z-10 max-w-md mx-auto px-4 pt-[46px]">
+        <main
+          ref={viewRef}
+          onTouchStart={handleStageTouchStart}
+          onTouchMove={handleStageTouchMove}
+          onTouchEnd={handleStageTouchEnd}
+          onTouchCancel={handleStageTouchEnd}
+          className="swipe-tab-stage relative z-10 max-w-md mx-auto px-4 pt-[46px]"
+        >
           <div className="screen-stage space-y-5">
             <p className="collapsing-subtitle text-xs text-theme-sub">
               {headerSubtitle}
@@ -2851,24 +2989,29 @@ export default function App() {
       </div>
 
       {/* 5-Icon Floating Frosted Liquid Glass Capsule Bottom Nav */}
-      <div className="fixed bottom-5 inset-x-0 z-30 px-4 pointer-events-none">
-        <nav className="max-w-[356px] mx-auto pointer-events-auto glass-capsule backdrop-blur-xl rounded-full p-1.5">
+      <div className="fixed bottom-5 inset-x-0 z-40 px-4 pointer-events-none">
+        <nav
+          ref={navCapsuleRef}
+          className="nav-capsule-squash max-w-[356px] mx-auto pointer-events-auto glass-capsule backdrop-blur-xl rounded-full p-1.5"
+        >
           <div className="relative grid grid-cols-5 items-center">
             <div
               ref={navPillRef}
-              className="pointer-events-none absolute top-0 bottom-0 left-0 w-1/5 rounded-full glass-active-pill"
-              style={{ willChange: "transform" }}
+              className="nav-pill-squash pointer-events-none absolute top-0 bottom-0 left-0 w-1/5 rounded-full glass-active-pill"
             />
 
             {NAV_ITEMS.map((item) => {
               const Icon = item.icon;
               const active = tab === item.id;
+              const isSquashing = squashingTab === item.id;
               return (
                 <button
                   key={item.id}
                   onClick={() => navigateToTab(item.id)}
                   aria-label={item.label}
-                  className={`relative z-10 h-12 rounded-full flex items-center justify-center transition-colors duration-300 cursor-pointer ${
+                  className={`nav-icon-btn relative z-10 h-12 rounded-full flex items-center justify-center cursor-pointer ${
+                    isSquashing ? "is-squashing" : ""
+                  } ${
                     active ? "text-theme" : "text-theme-muted hover:text-theme-sub"
                   }`}
                 >

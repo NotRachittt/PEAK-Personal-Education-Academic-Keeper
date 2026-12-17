@@ -300,59 +300,47 @@ html.light {
   --top-blur-o: 0;
 }
 
-.top-progressive-blur {
-  position: fixed;
-  top: 0;
-  left: 0;
-  right: 0;
-  height: calc(76px + env(safe-area-inset-top, 0px));
-  z-index: 25;
-  pointer-events: none;
-  opacity: var(--top-blur-o);
-  will-change: opacity;
+/* =========================================================
+   BOTTOM NAV SQUASHY MOVEMENT & SWIPE STAGE
+   ========================================================= */
+.nav-capsule-squash {
+  transition: transform 0.34s cubic-bezier(0.34, 1.56, 0.64, 1);
+  will-change: transform;
 }
 
-.prog-blur-band {
-  position: absolute;
-  left: 0;
-  right: 0;
-  pointer-events: none;
+.nav-capsule-squash:active {
+  transform: scaleX(1.035) scaleY(0.94);
 }
 
-.top-band-1 { top: 0; height: 100%; backdrop-filter: blur(1px); -webkit-backdrop-filter: blur(1px); }
-.top-band-2 { top: 0; height: 82%; backdrop-filter: blur(2px); -webkit-backdrop-filter: blur(2px); }
-.top-band-3 { top: 0; height: 64%; backdrop-filter: blur(3px); -webkit-backdrop-filter: blur(3px); }
-.top-band-4 { top: 0; height: 48%; backdrop-filter: blur(5px); -webkit-backdrop-filter: blur(5px); }
-.top-band-5 { top: 0; height: 32%; backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
-.top-band-6 { top: 0; height: 18%; backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); }
-
-.top-blur-tint {
-  position: absolute;
-  inset: 0;
-  background: var(--top-blur-tint);
+.nav-pill-squash {
+  transform-origin: center center;
+  will-change: transform;
 }
 
-.bottom-progressive-blur {
-  position: fixed;
-  bottom: 0;
-  left: 0;
-  right: 0;
-  height: calc(116px + env(safe-area-inset-bottom, 0px));
-  z-index: 25;
-  pointer-events: none;
+.nav-icon-btn {
+  transition:
+    color 0.24s ease,
+    transform 0.24s cubic-bezier(0.34, 1.56, 0.64, 1);
 }
 
-.bottom-band-1 { bottom: 0; height: 100%; backdrop-filter: blur(1px); -webkit-backdrop-filter: blur(1px); }
-.bottom-band-2 { bottom: 0; height: 82%; backdrop-filter: blur(2px); -webkit-backdrop-filter: blur(2px); }
-.bottom-band-3 { bottom: 0; height: 64%; backdrop-filter: blur(3px); -webkit-backdrop-filter: blur(3px); }
-.bottom-band-4 { bottom: 0; height: 48%; backdrop-filter: blur(5px); -webkit-backdrop-filter: blur(5px); }
-.bottom-band-5 { bottom: 0; height: 32%; backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
-.bottom-band-6 { bottom: 0; height: 18%; backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); }
+.nav-icon-btn:active {
+  transform: scaleX(1.18) scaleY(0.82);
+}
 
-.bottom-blur-tint {
-  position: absolute;
-  inset: 0;
-  background: var(--bottom-blur-tint);
+.nav-icon-btn.is-squashing {
+  animation: navIconSquashBounce 0.48s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+@keyframes navIconSquashBounce {
+  0% { transform: scale(1, 1); }
+  25% { transform: scale(1.22, 0.78); }
+  58% { transform: scale(0.9, 1.14); }
+  82% { transform: scale(1.04, 0.96); }
+  100% { transform: scale(1, 1); }
+}
+
+.swipe-tab-stage {
+  touch-action: pan-y;
 }
 
 /* =========================================================

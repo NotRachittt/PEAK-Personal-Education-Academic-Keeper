@@ -1,7 +1,17 @@
-export const APP_VERSION = "v2.4.0";
-export const APP_RELEASE_DATE = "2026-12-16";
+export const APP_VERSION = "v2.4.1";
+export const APP_RELEASE_DATE = "2026-12-17";
 
 export const VERSION_HISTORY = [
+  {
+    version: "v2.4.1",
+    date: "2026-12-17",
+    changes: [
+      "Fixed bottom navigation bar and top/bottom progressive blur detaching from the viewport due to root transform containment",
+      "Restored crisp top & bottom progressive blur and dark edge fade while scrolling",
+      "Added horizontal swipe gestures to switch smoothly between Home, Marks, Attendance, Stats, and Profile",
+      "Added rubbery squash-and-stretch motion to the bottom navigation capsule pill and icons",
+    ],
+  },
   {
     version: "v2.4.0",
     date: "2026-12-16",
