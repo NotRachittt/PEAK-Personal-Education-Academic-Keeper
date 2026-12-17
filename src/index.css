@@ -209,6 +209,8 @@ html.light {
   html {
     background-color: var(--bg-app);
     color: var(--text-primary);
+    overflow-x: clip;
+    overscroll-behavior-y: none;
     scrollbar-width: none;
     -ms-overflow-style: none;
     -webkit-tap-highlight-color: transparent;
@@ -220,6 +222,7 @@ html.light {
     background-color: var(--bg-app);
     color: var(--text-primary);
     overflow-x: clip;
+    overscroll-behavior-y: none;
     scrollbar-width: none;
     -ms-overflow-style: none;
     transition: background-color 0.32s ease, color 0.32s ease;
@@ -301,15 +304,11 @@ html.light {
 }
 
 /* =========================================================
-   BOTTOM NAV SQUASHY MOVEMENT & SWIPE STAGE
+   BOTTOM NAV SQUASHY MOVEMENT & SWIPE / ELASTIC STAGE
    ========================================================= */
 .nav-capsule-squash {
-  transition: transform 0.34s cubic-bezier(0.34, 1.56, 0.64, 1);
+  transform: translate3d(0, 0, 0);
   will-change: transform;
-}
-
-.nav-capsule-squash:active {
-  transform: scaleX(1.035) scaleY(0.94);
 }
 
 .nav-pill-squash {
@@ -324,23 +323,28 @@ html.light {
 }
 
 .nav-icon-btn:active {
-  transform: scaleX(1.18) scaleY(0.82);
+  transform: scaleX(1.14) scaleY(0.86);
 }
 
 .nav-icon-btn.is-squashing {
-  animation: navIconSquashBounce 0.48s cubic-bezier(0.34, 1.56, 0.64, 1);
+  animation: navIconSquashBounce 0.44s cubic-bezier(0.34, 1.56, 0.64, 1);
 }
 
 @keyframes navIconSquashBounce {
   0% { transform: scale(1, 1); }
-  25% { transform: scale(1.22, 0.78); }
-  58% { transform: scale(0.9, 1.14); }
-  82% { transform: scale(1.04, 0.96); }
+  28% { transform: scale(1.2, 0.8); }
+  60% { transform: scale(0.92, 1.12); }
+  84% { transform: scale(1.03, 0.97); }
   100% { transform: scale(1, 1); }
 }
 
 .swipe-tab-stage {
   touch-action: pan-y;
+  overflow-x: clip;
+}
+
+.elastic-scroll-stage {
+  will-change: transform;
 }
 
 /* =========================================================

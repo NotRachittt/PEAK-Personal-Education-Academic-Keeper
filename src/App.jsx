@@ -524,6 +524,14 @@ export default function App() {
     active: false,
   });
   const [squashingTab, setSquashingTab] = useState("");
+  const elasticStateRef = useRef({
+    active: false,
+    edge: null,
+    anchorY: 0,
+    pull: 0,
+    wheelPull: 0,
+    wheelTimer: null,
+  });
   const idTiltRef = useRef(null);
   const lastPointerRef = useRef({ x: 0, y: 0, t: 0 });
   const sheetDragRef = useRef({ startY: 0, dy: 0, active: false });
@@ -872,21 +880,29 @@ export default function App() {
     };
   }, [tab, settingsOpen, viewingSem, profile]);
 
-  // Smooth Directional Screen Transitions
+  // Smooth Directional Screen Transitions (Always clears stale X/Y transforms)
   useEffect(() => {
     if (!viewRef.current || !profile) return;
+
+    const stageEl = viewRef.current.querySelector(".screen-stage");
+    gsap.killTweensOf(viewRef.current);
+    gsap.set(viewRef.current, { y: 0, clearProps: "transform" });
+    if (stageEl) {
+      gsap.killTweensOf(stageEl);
+      gsap.set(stageEl, { x: 0, clearProps: "transform" });
+    }
+
     if (prefs.reducedMotion) return;
 
     const ctx = gsap.context(() => {
       if (navMotion === "forward") {
         gsap.fromTo(
           ".screen-stage",
-          { opacity: 0, x: 26, scale: 0.99 },
+          { opacity: 0, x: 24 },
           {
             opacity: 1,
             x: 0,
-            scale: 1,
-            duration: 0.4,
+            duration: 0.36,
             ease: "power3.out",
             clearProps: "transform",
           }
@@ -894,12 +910,11 @@ export default function App() {
       } else if (navMotion === "back") {
         gsap.fromTo(
           ".screen-stage",
-          { opacity: 0, x: -24, scale: 0.99 },
+          { opacity: 0, x: -24 },
           {
             opacity: 1,
             x: 0,
-            scale: 1,
-            duration: 0.36,
+            duration: 0.34,
             ease: "power3.out",
             clearProps: "transform",
           }
@@ -911,8 +926,8 @@ export default function App() {
           {
             opacity: 1,
             y: 0,
-            duration: 0.38,
-            stagger: 0.04,
+            duration: 0.36,
+            stagger: 0.038,
             ease: "power3.out",
             clearProps: "transform",
           }
@@ -922,6 +937,59 @@ export default function App() {
 
     return () => ctx.revert();
   }, [tab, settingsOpen, viewingSem, profile, navMotion, prefs.reducedMotion]);
+
+  // Elastic Wheel Overscroll (Desktop/Trackpad) + iOS Pinch Zoom Lock
+  useEffect(() => {
+    const preventGesture = (e) => e.preventDefault();
+    document.addEventListener("gesturestart", preventGesture, { passive: false });
+
+    const onWheel = (e) => {
+      if (!viewRef.current || !profile || anySheetOpen || semMenuOpen || prefs.reducedMotion) {
+        return;
+      }
+      if (Math.abs(e.deltaY) < Math.abs(e.deltaX)) return;
+
+      const scrollTop = window.scrollY || document.documentElement.scrollTop || 0;
+      const maxScroll = Math.max(
+        0,
+        document.documentElement.scrollHeight - window.innerHeight
+      );
+      const atTop = scrollTop <= 1;
+      const atBottom = scrollTop >= maxScroll - 2;
+
+      if ((atTop && e.deltaY < 0) || (atBottom && e.deltaY > 0)) {
+        const es = elasticStateRef.current;
+        es.wheelPull = Math.max(-180, Math.min(180, es.wheelPull - e.deltaY * 0.45));
+        const damped =
+          Math.sign(es.wheelPull) *
+          Math.min(44, Math.pow(Math.abs(es.wheelPull), 0.72) * 1.9);
+
+        gsap.killTweensOf(viewRef.current);
+        gsap.set(viewRef.current, { y: damped });
+
+        if (es.wheelTimer) clearTimeout(es.wheelTimer);
+        es.wheelTimer = setTimeout(() => {
+          es.wheelPull = 0;
+          if (!viewRef.current) return;
+          gsap.to(viewRef.current, {
+            y: 0,
+            duration: 0.48,
+            ease: "elastic.out(1, 0.72)",
+            clearProps: "transform",
+          });
+        }, 120);
+      }
+    };
+
+    window.addEventListener("wheel", onWheel, { passive: true });
+    return () => {
+      document.removeEventListener("gesturestart", preventGesture);
+      window.removeEventListener("wheel", onWheel);
+      if (elasticStateRef.current.wheelTimer) {
+        clearTimeout(elasticStateRef.current.wheelTimer);
+      }
+    };
+  }, [profile, anySheetOpen, semMenuOpen, prefs.reducedMotion]);
 
  // Liquid Glass Swiping Capsule Indicator Animation (5 tabs + Squashy Motion)
   const activeNavIndex = NAV_ITEMS.findIndex((n) => n.id === tab);
@@ -974,18 +1042,14 @@ export default function App() {
         gsap
           .timeline()
           .to(navCapsuleRef.current, {
-            x: dir * 5,
-            scaleX: 1.025,
-            scaleY: 0.96,
-            duration: 0.13,
+            x: dir * 3,
+            duration: 0.12,
             ease: "power2.out",
           })
           .to(navCapsuleRef.current, {
             x: 0,
-            scaleX: 1,
-            scaleY: 1,
-            duration: 0.46,
-            ease: "elastic.out(1, 0.58)",
+            duration: 0.42,
+            ease: "elastic.out(1, 0.62)",
           });
       }
 
@@ -1072,9 +1136,9 @@ export default function App() {
     }
   };
 
-  // Horizontal Swipe Gesture Handlers (Switch Nav Tabs + Rubber-Band Edge)
+  // Horizontal Tab Swipe + Vertical Top/Bottom Elastic Scroll Resistance
   const handleStageTouchStart = (e) => {
-    if (settingsOpen || anySheetOpen || semMenuOpen) return;
+    if (anySheetOpen || semMenuOpen) return;
     if (e.touches.length !== 1) return;
     if (e.target.closest("input, textarea, select, .overflow-x-auto, [data-no-swipe]")) {
       return;
@@ -1083,25 +1147,33 @@ export default function App() {
     tabSwipeRef.current = {
       startX: t.clientX,
       startY: t.clientY,
+      lastY: t.clientY,
       startTime: performance.now(),
       dx: 0,
       locked: null,
       active: true,
     };
+    elasticStateRef.current.active = false;
+    elasticStateRef.current.edge = null;
+    elasticStateRef.current.pull = 0;
   };
 
   const handleStageTouchMove = (e) => {
     const sw = tabSwipeRef.current;
     if (!sw.active || e.touches.length !== 1) return;
+
     const t = e.touches[0];
     const dx = t.clientX - sw.startX;
     const dy = t.clientY - sw.startY;
+    const stepY = t.clientY - (sw.lastY ?? t.clientY);
+    sw.lastY = t.clientY;
     sw.dx = dx;
 
-    if (sw.locked === null && Math.hypot(dx, dy) > 10) {
-      sw.locked = Math.abs(dx) > Math.abs(dy) * 1.35 ? "x" : "y";
+    if (sw.locked === null && Math.hypot(dx, dy) > 8) {
+      sw.locked = !settingsOpen && Math.abs(dx) > Math.abs(dy) * 1.35 ? "x" : "y";
     }
 
+    // Horizontal tab drag
     if (sw.locked === "x") {
       const stageEl = viewRef.current?.querySelector(".screen-stage");
       if (!stageEl) return;
@@ -1112,6 +1184,51 @@ export default function App() {
         ? Math.sign(dx) * Math.min(20, Math.sqrt(Math.abs(dx)) * 1.9)
         : Math.max(-52, Math.min(52, dx * 0.24));
       gsap.set(stageEl, { x: damped });
+      return;
+    }
+
+    // Vertical elastic rubber-band resistance at top & bottom boundaries
+    if (sw.locked === "y" && viewRef.current && !prefs.reducedMotion) {
+      const es = elasticStateRef.current;
+      const scrollTop = window.scrollY || document.documentElement.scrollTop || 0;
+      const maxScroll = Math.max(
+        0,
+        document.documentElement.scrollHeight - window.innerHeight
+      );
+      const atTop = scrollTop <= 1;
+      const atBottom = scrollTop >= maxScroll - 2;
+
+      if (!es.active) {
+        if (atTop && stepY > 0.5) {
+          es.active = true;
+          es.edge = "top";
+          es.anchorY = t.clientY;
+        } else if (atBottom && stepY < -0.5) {
+          es.active = true;
+          es.edge = "bottom";
+          es.anchorY = t.clientY;
+        }
+      }
+
+      if (es.active) {
+        const rawPull = t.clientY - es.anchorY;
+        if (
+          (es.edge === "top" && rawPull <= 0) ||
+          (es.edge === "bottom" && rawPull >= 0)
+        ) {
+          es.active = false;
+          es.edge = null;
+          es.pull = 0;
+          gsap.set(viewRef.current, { y: 0, clearProps: "transform" });
+        } else {
+          const dampedY =
+            Math.sign(rawPull) *
+            Math.min(64, Math.pow(Math.abs(rawPull), 0.72) * 2.3);
+          es.pull = dampedY;
+          gsap.killTweensOf(viewRef.current);
+          gsap.set(viewRef.current, { y: dampedY });
+        }
+      }
     }
   };
 
@@ -1120,22 +1237,45 @@ export default function App() {
     if (!sw.active) return;
     sw.active = false;
 
+    const es = elasticStateRef.current;
+    if (es.active || es.pull !== 0) {
+      es.active = false;
+      es.edge = null;
+      es.pull = 0;
+      if (viewRef.current) {
+        gsap.to(viewRef.current, {
+          y: 0,
+          duration: 0.48,
+          ease: "elastic.out(1, 0.72)",
+          clearProps: "transform",
+        });
+      }
+    }
+
     if (sw.locked !== "x") return;
 
+    const stageEl = viewRef.current?.querySelector(".screen-stage");
     const dt = performance.now() - sw.startTime;
     const dx = sw.dx;
     const shouldSwitch = Math.abs(dx) > 54 || (Math.abs(dx) > 30 && dt < 220);
 
     if (shouldSwitch && dx < 0 && activeNavIndex < NAV_ITEMS.length - 1) {
+      if (stageEl) {
+        gsap.killTweensOf(stageEl);
+        gsap.set(stageEl, { x: 0, clearProps: "transform" });
+      }
       navigateToTab(NAV_ITEMS[activeNavIndex + 1].id, "forward");
       return;
     }
     if (shouldSwitch && dx > 0 && activeNavIndex > 0) {
+      if (stageEl) {
+        gsap.killTweensOf(stageEl);
+        gsap.set(stageEl, { x: 0, clearProps: "transform" });
+      }
       navigateToTab(NAV_ITEMS[activeNavIndex - 1].id, "back");
       return;
     }
 
-    const stageEl = viewRef.current?.querySelector(".screen-stage");
     if (stageEl) {
       gsap.to(stageEl, {
         x: 0,
@@ -2035,7 +2175,7 @@ export default function App() {
           onTouchMove={handleStageTouchMove}
           onTouchEnd={handleStageTouchEnd}
           onTouchCancel={handleStageTouchEnd}
-          className="swipe-tab-stage relative z-10 max-w-md mx-auto px-4 pt-[46px]"
+          className="swipe-tab-stage elastic-scroll-stage relative z-10 max-w-md mx-auto px-4 pt-[46px]"
         >
           <div className="screen-stage space-y-5">
             <p className="collapsing-subtitle text-xs text-theme-sub">

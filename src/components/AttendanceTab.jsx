@@ -258,21 +258,21 @@ export default function AttendanceTab({
       <div ref={panelRef}>
         {subTab === "today" && (
           <div className="space-y-2.5">
-            <div className="glass-card rounded-2xl px-4 py-3 flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2.5">
+            <div className="glass-card rounded-2xl px-3.5 py-3 flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2 min-w-0">
                 <input
                   type="date"
                   value={selectedDate}
                   onChange={(e) => setSelectedDate(e.target.value)}
-                  className="glass-input rounded-xl px-3 py-2 text-xs font-mono text-theme outline-none"
+                  className="glass-input rounded-xl px-2.5 py-2 text-xs font-mono text-theme outline-none max-w-[144px]"
                 />
-                <span className="text-xs font-mono text-theme-sub">{dayKey}</span>
+                <span className="text-xs font-mono text-theme-sub shrink-0">{dayKey}</span>
               </div>
 
               <button
                 type="button"
                 onClick={toggleHoliday}
-                className={`pulse-confirm flex items-center gap-1.5 px-3.5 h-10 rounded-full text-xs font-medium cursor-pointer transition-all duration-300 ${
+                className={`pulse-confirm flex items-center gap-1.5 px-3 h-10 rounded-full text-xs font-medium shrink-0 cursor-pointer transition-all duration-300 ${
                   pulsingKey === "holiday_toggle" ? "is-pulsing" : ""
                 } ${
                   isHoliday
@@ -281,7 +281,7 @@ export default function AttendanceTab({
                 }`}
               >
                 <CalendarOff size={14} />
-                {isHoliday ? "Holiday" : "Mark Holiday"}
+                <span>{isHoliday ? "Holiday" : "Holiday?"}</span>
               </button>
             </div>
 

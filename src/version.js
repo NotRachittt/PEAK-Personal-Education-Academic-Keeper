@@ -1,7 +1,17 @@
-export const APP_VERSION = "v2.4.1";
+export const APP_VERSION = "v2.4.2";
 export const APP_RELEASE_DATE = "2026-12-17";
 
 export const VERSION_HISTORY = [
+  {
+    version: "v2.4.2",
+    date: "2026-12-17",
+    changes: [
+      "Fixed bottom navigation bar vertical dip when switching between tabs",
+      "Fixed screen staying shifted horizontally after combining swipe gestures with bottom nav taps",
+      "Locked mobile viewport and touch handling to prevent accidental double-tap screen zoom",
+      "Added iOS-style elastic rubber-band overscroll resistance at both the top and bottom edges",
+    ],
+  },
   {
     version: "v2.4.1",
     date: "2026-12-17",
