@@ -303,6 +303,63 @@ html.light {
   --top-blur-o: 0;
 }
 
+.top-progressive-blur {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: calc(92px + env(safe-area-inset-top, 0px));
+  z-index: 25;
+  pointer-events: none;
+  opacity: var(--top-blur-o);
+  transition: opacity 0.12s linear;
+  will-change: opacity;
+}
+
+.prog-blur-band {
+  position: absolute;
+  left: 0;
+  right: 0;
+  pointer-events: none;
+  transform: translate3d(0, 0, 0);
+}
+
+.top-band-1 { top: 0; height: 100%; backdrop-filter: blur(1.5px); -webkit-backdrop-filter: blur(1.5px); }
+.top-band-2 { top: 0; height: 82%; backdrop-filter: blur(2.5px); -webkit-backdrop-filter: blur(2.5px); }
+.top-band-3 { top: 0; height: 64%; backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px); }
+.top-band-4 { top: 0; height: 48%; backdrop-filter: blur(6.5px); -webkit-backdrop-filter: blur(6.5px); }
+.top-band-5 { top: 0; height: 32%; backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
+.top-band-6 { top: 0; height: 18%; backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); }
+
+.top-blur-tint {
+  position: absolute;
+  inset: 0;
+  background: var(--top-blur-tint);
+}
+
+.bottom-progressive-blur {
+  position: fixed;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  height: calc(132px + env(safe-area-inset-bottom, 0px));
+  z-index: 25;
+  pointer-events: none;
+}
+
+.bottom-band-1 { bottom: 0; height: 100%; backdrop-filter: blur(1.5px); -webkit-backdrop-filter: blur(1.5px); }
+.bottom-band-2 { bottom: 0; height: 82%; backdrop-filter: blur(2.5px); -webkit-backdrop-filter: blur(2.5px); }
+.bottom-band-3 { bottom: 0; height: 64%; backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px); }
+.bottom-band-4 { bottom: 0; height: 48%; backdrop-filter: blur(6.5px); -webkit-backdrop-filter: blur(6.5px); }
+.bottom-band-5 { bottom: 0; height: 32%; backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
+.bottom-band-6 { bottom: 0; height: 18%; backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); }
+
+.bottom-blur-tint {
+  position: absolute;
+  inset: 0;
+  background: var(--bottom-blur-tint);
+}
+
 /* =========================================================
    BOTTOM NAV SQUASHY MOVEMENT & SWIPE / ELASTIC STAGE
    ========================================================= */
@@ -626,12 +683,12 @@ html.light {
 }
 
 .handoff-reveal {
-  animation: handoffFade 0.42s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: handoffFade 0.38s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 @keyframes handoffFade {
-  from { opacity: 0; transform: translate3d(0, 8px, 0) scale(0.99); }
-  to { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+  from { opacity: 0; }
+  to { opacity: 1; }
 }
 
 /* =========================================================

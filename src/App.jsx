@@ -718,6 +718,17 @@ export default function App() {
 
   const subjects = activeSemBucket.subjects || [];
 
+  const activeSubject = subjects.find((s) => s.code === activeCode) || null;
+  const isDark = prefs.theme !== "light";
+  const anySheetOpen = Boolean(
+    accountOpen ||
+      changelogOpen ||
+      signOutOpen ||
+      bugOpen ||
+      prevSemPromptOpen ||
+      activeSubject
+  );
+
   // All 8 Semesters Summaries + Pure Average CGPA
   const semSummaries = useMemo(() => {
     if (!profile) return [];
@@ -1741,16 +1752,7 @@ export default function App() {
     return true;
   });
 
-  const activeSubject = subjects.find((s) => s.code === activeCode) || null;
-  const isDark = prefs.theme !== "light";
-  const anySheetOpen = Boolean(
-    accountOpen ||
-      changelogOpen ||
-      signOutOpen ||
-      bugOpen ||
-      prevSemPromptOpen ||
-      activeSubject
-  );
+  
 
 
   // ====== END OF PART 1 — PASTE PART 2 RIGHT BELOW THIS LINE ======
