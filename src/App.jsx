@@ -949,10 +949,124 @@ export default function App() {
     return () => ctx.revert();
   }, [tab, settingsOpen, viewingSem, profile, navMotion, prefs.reducedMotion]);
 
-  // Elastic Wheel Overscroll (Desktop/Trackpad) + iOS Pinch Zoom Lock
+  // Elastic Top & Bottom Scroll Resistance (Touch + Wheel) + iOS Pinch Zoom Lock
   useEffect(() => {
     const preventGesture = (e) => e.preventDefault();
     document.addEventListener("gesturestart", preventGesture, { passive: false });
+
+    const rubberBand = (dist, max = 110, coeff = 0.55) => {
+      const abs = Math.abs(dist);
+      return Math.sign(dist) * ((coeff * max * abs) / (max + coeff * abs));
+    };
+
+    const getScrollBounds = () => {
+      const scrollTop =
+        window.scrollY ||
+        document.documentElement.scrollTop ||
+        document.body.scrollTop ||
+        0;
+      const maxScroll = Math.max(
+        0,
+        document.documentElement.scrollHeight - window.innerHeight
+      );
+      return {
+        atTop: scrollTop <= 2,
+        atBottom: scrollTop >= maxScroll - 4,
+      };
+    };
+
+    const springBackY = () => {
+      const es = elasticStateRef.current;
+      es.active = false;
+      es.edge = null;
+      es.pull = 0;
+      if (!viewRef.current) return;
+      gsap.killTweensOf(viewRef.current);
+      gsap.to(viewRef.current, {
+        y: 0,
+        duration: 0.48,
+        ease: "elastic.out(1, 0.74)",
+        clearProps: "transform",
+      });
+    };
+
+    const onTouchStart = (e) => {
+      if (!viewRef.current || !profile || anySheetOpen || semMenuOpen || prefs.reducedMotion) {
+        return;
+      }
+      if (e.touches.length !== 1) return;
+      if (e.target.closest("input, textarea, select, .overflow-x-auto")) return;
+
+      const t = e.touches[0];
+      const es = elasticStateRef.current;
+      es.startX = t.clientX;
+      es.startY = t.clientY;
+      es.lastY = t.clientY;
+      es.axis = null;
+      es.active = false;
+      es.edge = null;
+      es.pull = 0;
+      es.tracking = true;
+    };
+
+    const onTouchMove = (e) => {
+      const es = elasticStateRef.current;
+      if (!es.tracking || !viewRef.current || e.touches.length !== 1) return;
+
+      const t = e.touches[0];
+      const dx = t.clientX - es.startX;
+      const dy = t.clientY - es.startY;
+      const stepY = t.clientY - es.lastY;
+      es.lastY = t.clientY;
+
+      if (es.axis === null && Math.hypot(dx, dy) > 6) {
+        es.axis = Math.abs(dx) > Math.abs(dy) * 1.2 ? "x" : "y";
+      }
+      if (es.axis !== "y") return;
+
+      const { atTop, atBottom } = getScrollBounds();
+
+      if (!es.active) {
+        if (atTop && stepY > 0.3) {
+          es.active = true;
+          es.edge = "top";
+          es.anchorY = t.clientY - stepY;
+        } else if (atBottom && stepY < -0.3) {
+          es.active = true;
+          es.edge = "bottom";
+          es.anchorY = t.clientY - stepY;
+        }
+      }
+
+      if (es.active) {
+        const rawPull = t.clientY - es.anchorY;
+        if (
+          (es.edge === "top" && rawPull < 0) ||
+          (es.edge === "bottom" && rawPull > 0)
+        ) {
+          es.active = false;
+          es.edge = null;
+          es.pull = 0;
+          gsap.set(viewRef.current, { y: 0, clearProps: "transform" });
+          return;
+        }
+
+        if (e.cancelable) e.preventDefault();
+        const dampedY = rubberBand(rawPull);
+        es.pull = dampedY;
+        gsap.killTweensOf(viewRef.current);
+        gsap.set(viewRef.current, { y: dampedY });
+      }
+    };
+
+    const onTouchEnd = () => {
+      const es = elasticStateRef.current;
+      if (!es.tracking) return;
+      es.tracking = false;
+      if (es.active || es.pull !== 0) {
+        springBackY();
+      }
+    };
 
     const onWheel = (e) => {
       if (!viewRef.current || !profile || anySheetOpen || semMenuOpen || prefs.reducedMotion) {
@@ -960,20 +1074,11 @@ export default function App() {
       }
       if (Math.abs(e.deltaY) < Math.abs(e.deltaX)) return;
 
-      const scrollTop = window.scrollY || document.documentElement.scrollTop || 0;
-      const maxScroll = Math.max(
-        0,
-        document.documentElement.scrollHeight - window.innerHeight
-      );
-      const atTop = scrollTop <= 1;
-      const atBottom = scrollTop >= maxScroll - 2;
-
+      const { atTop, atBottom } = getScrollBounds();
       if ((atTop && e.deltaY < 0) || (atBottom && e.deltaY > 0)) {
         const es = elasticStateRef.current;
-        es.wheelPull = Math.max(-180, Math.min(180, es.wheelPull - e.deltaY * 0.45));
-        const damped =
-          Math.sign(es.wheelPull) *
-          Math.min(44, Math.pow(Math.abs(es.wheelPull), 0.72) * 1.9);
+        es.wheelPull = Math.max(-240, Math.min(240, es.wheelPull - e.deltaY * 0.55));
+        const damped = rubberBand(es.wheelPull);
 
         gsap.killTweensOf(viewRef.current);
         gsap.set(viewRef.current, { y: damped });
@@ -981,20 +1086,23 @@ export default function App() {
         if (es.wheelTimer) clearTimeout(es.wheelTimer);
         es.wheelTimer = setTimeout(() => {
           es.wheelPull = 0;
-          if (!viewRef.current) return;
-          gsap.to(viewRef.current, {
-            y: 0,
-            duration: 0.48,
-            ease: "elastic.out(1, 0.72)",
-            clearProps: "transform",
-          });
-        }, 120);
+          springBackY();
+        }, 115);
       }
     };
 
+    window.addEventListener("touchstart", onTouchStart, { passive: true });
+    window.addEventListener("touchmove", onTouchMove, { passive: false });
+    window.addEventListener("touchend", onTouchEnd, { passive: true });
+    window.addEventListener("touchcancel", onTouchEnd, { passive: true });
     window.addEventListener("wheel", onWheel, { passive: true });
+
     return () => {
       document.removeEventListener("gesturestart", preventGesture);
+      window.removeEventListener("touchstart", onTouchStart);
+      window.removeEventListener("touchmove", onTouchMove);
+      window.removeEventListener("touchend", onTouchEnd);
+      window.removeEventListener("touchcancel", onTouchEnd);
       window.removeEventListener("wheel", onWheel);
       if (elasticStateRef.current.wheelTimer) {
         clearTimeout(elasticStateRef.current.wheelTimer);
@@ -1147,9 +1255,9 @@ export default function App() {
     }
   };
 
-  // Horizontal Tab Swipe + Vertical Top/Bottom Elastic Scroll Resistance
+  // Horizontal Tab Swipe Gesture Handlers (Switch Nav Tabs + Rubber-Band Edge)
   const handleStageTouchStart = (e) => {
-    if (anySheetOpen || semMenuOpen) return;
+    if (settingsOpen || anySheetOpen || semMenuOpen) return;
     if (e.touches.length !== 1) return;
     if (e.target.closest("input, textarea, select, .overflow-x-auto, [data-no-swipe]")) {
       return;
@@ -1158,15 +1266,11 @@ export default function App() {
     tabSwipeRef.current = {
       startX: t.clientX,
       startY: t.clientY,
-      lastY: t.clientY,
       startTime: performance.now(),
       dx: 0,
       locked: null,
       active: true,
     };
-    elasticStateRef.current.active = false;
-    elasticStateRef.current.edge = null;
-    elasticStateRef.current.pull = 0;
   };
 
   const handleStageTouchMove = (e) => {
@@ -1176,15 +1280,12 @@ export default function App() {
     const t = e.touches[0];
     const dx = t.clientX - sw.startX;
     const dy = t.clientY - sw.startY;
-    const stepY = t.clientY - (sw.lastY ?? t.clientY);
-    sw.lastY = t.clientY;
     sw.dx = dx;
 
     if (sw.locked === null && Math.hypot(dx, dy) > 8) {
-      sw.locked = !settingsOpen && Math.abs(dx) > Math.abs(dy) * 1.35 ? "x" : "y";
+      sw.locked = Math.abs(dx) > Math.abs(dy) * 1.35 ? "x" : "y";
     }
 
-    // Horizontal tab drag
     if (sw.locked === "x") {
       const stageEl = viewRef.current?.querySelector(".screen-stage");
       if (!stageEl) return;
@@ -1195,51 +1296,6 @@ export default function App() {
         ? Math.sign(dx) * Math.min(20, Math.sqrt(Math.abs(dx)) * 1.9)
         : Math.max(-52, Math.min(52, dx * 0.24));
       gsap.set(stageEl, { x: damped });
-      return;
-    }
-
-    // Vertical elastic rubber-band resistance at top & bottom boundaries
-    if (sw.locked === "y" && viewRef.current && !prefs.reducedMotion) {
-      const es = elasticStateRef.current;
-      const scrollTop = window.scrollY || document.documentElement.scrollTop || 0;
-      const maxScroll = Math.max(
-        0,
-        document.documentElement.scrollHeight - window.innerHeight
-      );
-      const atTop = scrollTop <= 1;
-      const atBottom = scrollTop >= maxScroll - 2;
-
-      if (!es.active) {
-        if (atTop && stepY > 0.5) {
-          es.active = true;
-          es.edge = "top";
-          es.anchorY = t.clientY;
-        } else if (atBottom && stepY < -0.5) {
-          es.active = true;
-          es.edge = "bottom";
-          es.anchorY = t.clientY;
-        }
-      }
-
-      if (es.active) {
-        const rawPull = t.clientY - es.anchorY;
-        if (
-          (es.edge === "top" && rawPull <= 0) ||
-          (es.edge === "bottom" && rawPull >= 0)
-        ) {
-          es.active = false;
-          es.edge = null;
-          es.pull = 0;
-          gsap.set(viewRef.current, { y: 0, clearProps: "transform" });
-        } else {
-          const dampedY =
-            Math.sign(rawPull) *
-            Math.min(64, Math.pow(Math.abs(rawPull), 0.72) * 2.3);
-          es.pull = dampedY;
-          gsap.killTweensOf(viewRef.current);
-          gsap.set(viewRef.current, { y: dampedY });
-        }
-      }
     }
   };
 
@@ -1247,21 +1303,6 @@ export default function App() {
     const sw = tabSwipeRef.current;
     if (!sw.active) return;
     sw.active = false;
-
-    const es = elasticStateRef.current;
-    if (es.active || es.pull !== 0) {
-      es.active = false;
-      es.edge = null;
-      es.pull = 0;
-      if (viewRef.current) {
-        gsap.to(viewRef.current, {
-          y: 0,
-          duration: 0.48,
-          ease: "elastic.out(1, 0.72)",
-          clearProps: "transform",
-        });
-      }
-    }
 
     if (sw.locked !== "x") return;
 
