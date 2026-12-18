@@ -139,44 +139,48 @@ export default function SubjectDrawer({ subject, onClose, onUpdate }) {
                 value={subject.isaDirect}
                 onChange={(v) => onUpdate(subject.code, "isaDirect", v)}
               />
-              <InputTile
-                label="ESE"
-                max={subject.eseMax}
-                value={subject.ese}
-                onChange={(v) => onUpdate(subject.code, "ese", v)}
-              />
+              {subject.eseMax > 0 && (
+                <InputTile
+                  label="ESE"
+                  max={subject.eseMax}
+                  value={subject.ese}
+                  onChange={(v) => onUpdate(subject.code, "ese", v)}
+                />
+              )}
             </div>
           </div>
 
-          <div className="space-y-2.5">
-            <p className="text-xs font-medium text-theme-sub px-1">
-              ESE Target Radar
-            </p>
-            {!hasInternal ? (
-              <div className="glass-input rounded-2xl p-4 text-xs text-theme-sub">
-                Enter your internal marks first to see exact ESE targets.
-              </div>
-            ) : (
-              <div className="grid grid-cols-2 gap-2.5">
-                <div className="glass-input rounded-2xl p-3.5">
-                  <span className="text-[11px] text-theme-sub">For A (9 Pt)</span>
-                  <p className="text-lg font-bold font-mono text-theme mt-1">
-                    {st.needForA === null
-                      ? "Not possible"
-                      : `${st.needForA}/${subject.eseMax}`}
-                  </p>
+         {subject.eseMax > 0 && (
+            <div className="space-y-2.5">
+              <p className="text-xs font-medium text-theme-sub px-1">
+                ESE Target Radar
+              </p>
+              {!hasInternal ? (
+                <div className="glass-input rounded-2xl p-4 text-xs text-theme-sub">
+                  Enter your internal marks first to see exact ESE targets.
                 </div>
-                <div className="glass-input rounded-2xl p-3.5">
-                  <span className="text-[11px] text-theme-sub">For O (10 Pt)</span>
-                  <p className="text-lg font-bold font-mono text-emerald-500 mt-1">
-                    {st.needForO === null
-                      ? "Not possible"
-                      : `${st.needForO}/${subject.eseMax}`}
-                  </p>
+              ) : (
+                <div className="grid grid-cols-2 gap-2.5">
+                  <div className="glass-input rounded-2xl p-3.5">
+                    <span className="text-[11px] text-theme-sub">For A (9 Pt)</span>
+                    <p className="text-lg font-bold font-mono text-theme mt-1">
+                      {st.needForA === null
+                        ? "Not possible"
+                        : `${st.needForA}/${subject.eseMax}`}
+                    </p>
+                  </div>
+                  <div className="glass-input rounded-2xl p-3.5">
+                    <span className="text-[11px] text-theme-sub">For O (10 Pt)</span>
+                    <p className="text-lg font-bold font-mono text-emerald-500 mt-1">
+                      {st.needForO === null
+                        ? "Not possible"
+                        : `${st.needForO}/${subject.eseMax}`}
+                    </p>
+                  </div>
                 </div>
-              </div>
-            )}
-          </div>
+              )}
+            </div>
+          )}
         </div>
 
         <div className="p-4 pt-2">

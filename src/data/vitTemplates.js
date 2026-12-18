@@ -86,7 +86,7 @@ const CURRICULUM = {
       lab("et3_edcl", "EDC Lab"),
       th("et3_nttl", "Network Theory & Lines"),
       lab("et3_nttll", "NTTL Lab"),
-      lab("et3_sbl1", "Skill Lab 1"),
+     lab("et3_sbl1", "Skill Lab 1", 50, 0),
     ],
     4: [
       th("et4_mtc", "Math Theory of Comm."),
@@ -489,6 +489,14 @@ export function buildBranchSemSubjects(branch, semNum) {
 
 export function buildSem4Subjects() {
   return buildBranchSemSubjects("EXTC", 4);
+}
+
+export function getSubjectCredits(sub) {
+  if (Number(sub?.credits) > 0) return Number(sub.credits);
+  const total = Number(sub?.totalMax) || 0;
+  if (sub?.mode === "Lab") return 1;
+  if (sub?.mode === "Project") return total >= 200 ? 6 : 2;
+  return total >= 100 ? 3 : 2;
 }
 
 export function calcSubjectStats(sub) {

@@ -14,6 +14,7 @@ import {
   normalizeBranch,
   buildBranchSemSubjects,
   calcSubjectStats,
+  getSubjectCredits,
 } from "./data/vitTemplates";
 import { APP_VERSION, VERSION_HISTORY } from "./version";
 import SubjectDrawer from "./components/SubjectDrawer";
@@ -132,7 +133,13 @@ function emptySemBucket(branch, semNum) {
 }
 
 function stripLegacyMdm(subs) {
-  return (subs || []).filter((s) => s.mode !== "MDM" && !s.isMdm);
+  return (subs || [])
+    .filter((s) => s.mode !== "MDM" && !s.isMdm)
+    .map((s) =>
+      s.code === "et3_sbl1"
+        ? { ...s, isaMax: 50, mseMax: 0, eseMax: 0, totalMax: 50, ese: "" }
+        : s
+    );
 }
 
 function normalizeProfile(raw) {
@@ -176,13 +183,14 @@ function computeSemSummary(branch, semNum, bucket) {
       ? bucket.subjects
       : buildBranchSemSubjects(branch, semNum);
 
-  const graded = subs
-    .map((s) => calcSubjectStats(s))
+ const graded = subs
+    .map((s) => ({ ...calcSubjectStats(s), weight: getSubjectCredits(s) }))
     .filter((s) => s.points !== null);
 
+  const totalWeight = graded.reduce((a, b) => a + b.weight, 0);
   const marksSgpi =
-    graded.length > 0
-      ? graded.reduce((a, b) => a + b.points, 0) / graded.length
+    totalWeight > 0
+      ? graded.reduce((a, b) => a + b.points * b.weight, 0) / totalWeight
       : null;
 
   const rawManual = bucket?.manualSgpi;
