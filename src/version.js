@@ -1,7 +1,15 @@
-export const APP_VERSION = "v2.5.1";
+export const APP_VERSION = "v2.5.2";
 export const APP_RELEASE_DATE = "2026-12-18";
 
 export const VERSION_HISTORY = [
+  {
+    version: "v2.5.2",
+    date: "2026-12-18",
+    changes: [
+      "Auto-purged attendance logs when a timetable slot is deleted so ghost counts never linger",
+      "Added a 2-tap Reset Logs option inside Term settings to clear semester attendance logs",
+    ],
+  },
   {
     version: "v2.5.1",
     date: "2026-12-18",

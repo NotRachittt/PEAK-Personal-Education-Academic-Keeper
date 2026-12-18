@@ -17,6 +17,7 @@ import {
   ChevronLeft,
   ChevronRight,
   SlidersHorizontal,
+  RotateCcw,
 } from "lucide-react";
 
 const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri"];
@@ -132,7 +133,7 @@ function resetMagnetic(el) {
   el.style.setProperty("--my", "0px");
 }
 
-function summarizeDayLog(dLog) {
+function summarizeDayLog(dLog, activeSlotIds) {
   if (!dLog) return { present: 0, absent: 0, cancelled: 0, holiday: false };
   if (dLog.__holiday) return { present: 0, absent: 0, cancelled: 0, holiday: true };
   let present = 0;
@@ -140,6 +141,7 @@ function summarizeDayLog(dLog) {
   let cancelled = 0;
   Object.entries(dLog).forEach(([k, v]) => {
     if (k === "__holiday" || !v?.status) return;
+    if (activeSlotIds && !activeSlotIds.has(k)) return;
     if (v.status === "present") present += 1;
     else if (v.status === "absent") absent += 1;
     else if (v.status === "cancelled") cancelled += 1;
@@ -153,6 +155,7 @@ function GlassCalendarModal({
   value,
   todayISO,
   logs,
+  activeSlotIds,
   allowClear = false,
   onSelect,
   onClear,
@@ -173,7 +176,7 @@ function GlassCalendarModal({
   if (!open || typeof document === "undefined") return null;
 
   const firstOfMonth = new Date(viewYear, viewMonth, 1);
-  const startOffset = (firstOfMonth.getDay() + 6) % 7; // Monday = 0
+  const startOffset = (firstOfMonth.getDay() + 6) % 7;
   const daysInMonth = new Date(viewYear, viewMonth + 1, 0).getDate();
   const monthLabel = firstOfMonth.toLocaleDateString("en-IN", {
     month: "long",
@@ -192,7 +195,7 @@ function GlassCalendarModal({
       isWeekend: dow === 0 || dow === 6,
       isToday: iso === todayISO,
       isSelected: iso === value,
-      summary: summarizeDayLog(logs?.[iso]),
+      summary: summarizeDayLog(logs?.[iso], activeSlotIds),
     });
   }
 
@@ -353,18 +356,29 @@ export default function AttendanceTab({
   const [selectedDate, setSelectedDate] = useState(todayISO);
   const [editDay, setEditDay] = useState(getDefaultEditDay);
   const [termOpen, setTermOpen] = useState(false);
-  const [calendarMode, setCalendarMode] = useState(null); // "checkin" | "startDate" | null
+  const [confirmReset, setConfirmReset] = useState(false);
+  const [calendarMode, setCalendarMode] = useState(null);
   const [newCourse, setNewCourse] = useState(subjects[0]?.code || "");
   const [newTime, setNewTime] = useState("09:00");
   const [pulsingKey, setPulsingKey] = useState("");
   const panelRef = useRef(null);
   const pulseTimerRef = useRef(null);
+  const resetTimerRef = useRef(null);
 
   const safeTimetable = timetable || {};
   const logs = attendanceLogs || {};
   const meta = attendanceMeta || {};
   const startDate = meta.startDate || "";
   const lecturesEnded = Boolean(meta.lecturesEnded);
+
+  // Active slot IDs in current Mon–Fri timetable (prevents deleted/ghost slots from affecting stats)
+  const activeSlotIds = useMemo(() => {
+    const ids = new Set();
+    DAYS.forEach((d) => {
+      (safeTimetable[d] || []).forEach((s) => ids.add(s.id));
+    });
+    return ids;
+  }, [safeTimetable]);
 
   useEffect(() => {
     setNewCourse((prev) =>
@@ -379,6 +393,10 @@ export default function AttendanceTab({
   }, [subTab]);
 
   useEffect(() => {
+    if (!termOpen) setConfirmReset(false);
+  }, [termOpen]);
+
+  useEffect(() => {
     if (!panelRef.current) return;
     gsap.fromTo(
       panelRef.current,
@@ -390,6 +408,7 @@ export default function AttendanceTab({
   useEffect(() => {
     return () => {
       if (pulseTimerRef.current) clearTimeout(pulseTimerRef.current);
+      if (resetTimerRef.current) clearTimeout(resetTimerRef.current);
     };
   }, []);
 
@@ -405,6 +424,19 @@ export default function AttendanceTab({
     await onSaveSemPatch({ attendanceMeta: { ...meta, ...patch } });
   };
 
+  const handleResetLogs = async () => {
+    onVibrate?.();
+    if (!confirmReset) {
+      setConfirmReset(true);
+      if (resetTimerRef.current) clearTimeout(resetTimerRef.current);
+      resetTimerRef.current = setTimeout(() => setConfirmReset(false), 3500);
+      return;
+    }
+    if (resetTimerRef.current) clearTimeout(resetTimerRef.current);
+    setConfirmReset(false);
+    await onSaveSemPatch({ attendanceLogs: {} });
+  };
+
   const addSlot = async (e) => {
     e.preventDefault();
     if (!newCourse) return;
@@ -418,7 +450,24 @@ export default function AttendanceTab({
   const removeSlot = async (day, slotId) => {
     onVibrate?.();
     const updatedDay = (safeTimetable[day] || []).filter((s) => s.id !== slotId);
-    await onSaveSemPatch({ timetable: { ...safeTimetable, [day]: updatedDay } });
+
+    // Also purge this deleted slot's entries from attendanceLogs so no ghost counts remain
+    const cleanedLogs = {};
+    Object.entries(logs).forEach(([dateKey, dLog]) => {
+      if (!dLog) return;
+      const nextDayLog = { ...dLog };
+      delete nextDayLog[slotId];
+      const hasRemaining = Object.entries(nextDayLog).some(
+        ([k, v]) =>
+          (k === "__holiday" && Boolean(v)) || (k !== "__holiday" && Boolean(v?.status))
+      );
+      if (hasRemaining) cleanedLogs[dateKey] = nextDayLog;
+    });
+
+    await onSaveSemPatch({
+      timetable: { ...safeTimetable, [day]: updatedDay },
+      attendanceLogs: cleanedLogs,
+    });
   };
 
   const dayKey = getDayKey(selectedDate);
@@ -461,7 +510,7 @@ export default function AttendanceTab({
     });
   };
 
-  // Per-Subject + Overall Stats (respecting Sem Start Date)
+  // Per-Subject + Overall Stats (active timetable slots only + respecting Sem Start Date)
   const { subjectStats, totalAttended, totalConducted } = useMemo(() => {
     const stats = {};
     subjects.forEach((s) => {
@@ -477,6 +526,7 @@ export default function AttendanceTab({
 
       Object.entries(dLog).forEach(([key, entry]) => {
         if (key === "__holiday" || !entry?.status) return;
+        if (!activeSlotIds.has(key)) return;
         if (entry.status === "present" || entry.status === "absent") {
           cond += 1;
           if (entry.status === "present") att += 1;
@@ -496,7 +546,7 @@ export default function AttendanceTab({
     });
 
     return { subjectStats: stats, totalAttended: att, totalConducted: cond };
-  }, [subjects, logs, startDate]);
+  }, [subjects, logs, startDate, activeSlotIds]);
 
   // Per-Subject 75% Compliance (VIT requires >= 75% in EACH subject)
   const loggedSubjectList = Object.values(subjectStats).filter((s) => s.conducted > 0);
@@ -520,7 +570,7 @@ export default function AttendanceTab({
 
     for (let i = 0; i < 180 && cursor >= minStop; i += 1) {
       const dk = getDayKey(cursor);
-      const summary = summarizeDayLog(logs[cursor]);
+      const summary = summarizeDayLog(logs[cursor], activeSlotIds);
 
       if (isWeekendKey(dk) || summary.holiday) {
         cursor = addDaysISO(cursor, -1);
@@ -550,7 +600,7 @@ export default function AttendanceTab({
     }
 
     return count;
-  }, [logs, safeTimetable, startDate, todayISO]);
+  }, [logs, safeTimetable, startDate, todayISO, activeSlotIds]);
 
   const overallPct =
     totalConducted > 0 ? ((totalAttended / totalConducted) * 100).toFixed(1) : null;
@@ -831,6 +881,27 @@ export default function AttendanceTab({
                   <span className="peak-switch-thumb" />
                 </button>
               </div>
+
+              <div className="flex items-center justify-between gap-3 pt-2 border-t border-theme">
+                <div className="min-w-0">
+                  <p className="text-xs font-semibold text-theme">Reset Logs</p>
+                  <p className="text-[11px] text-theme-sub">
+                    Clear all marked attendance for Sem {viewingSem}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={handleResetLogs}
+                  className={`px-3 h-9 rounded-xl inline-flex items-center gap-1.5 text-[11px] font-semibold shrink-0 cursor-pointer transition ${
+                    confirmReset
+                      ? "bg-rose-500 text-white"
+                      : "bg-rose-500/12 border border-rose-500/25 text-rose-500"
+                  }`}
+                >
+                  <RotateCcw size={12} />
+                  <span>{confirmReset ? "Confirm?" : "Reset"}</span>
+                </button>
+              </div>
             </div>
           </div>
         </div>
@@ -980,7 +1051,7 @@ export default function AttendanceTab({
                     {weekDays.map((w) => {
                       const isSelected = w.iso === selectedDate;
                       const isToday = w.iso === todayISO;
-                      const summary = summarizeDayLog(logs[w.iso]);
+                      const summary = summarizeDayLog(logs[w.iso], activeSlotIds);
                       const dotColor = summary.holiday
                         ? "bg-amber-400"
                         : summary.present > 0
@@ -1254,7 +1325,7 @@ export default function AttendanceTab({
                 </div>
               </div>
 
-              {/* Custom 12-Hour Selector (No 24-hr clock) */}
+              {/* Custom 12-Hour Selector */}
               <div className="flex items-center gap-2">
                 <div className="glass-input rounded-xl px-2.5 h-11 flex items-center gap-1 text-xs font-mono text-theme shrink-0">
                   <select
@@ -1376,6 +1447,7 @@ export default function AttendanceTab({
         value={calendarMode === "startDate" ? startDate : selectedDate}
         todayISO={todayISO}
         logs={logs}
+        activeSlotIds={activeSlotIds}
         allowClear={calendarMode === "startDate"}
         onSelect={(iso) => {
           if (calendarMode === "startDate") updateMeta({ startDate: iso });
