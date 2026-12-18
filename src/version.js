@@ -1,7 +1,17 @@
-export const APP_VERSION = "v2.5.0";
+export const APP_VERSION = "v2.5.1";
 export const APP_RELEASE_DATE = "2026-12-18";
 
 export const VERSION_HISTORY = [
+  {
+    version: "v2.5.1",
+    date: "2026-12-18",
+    changes: [
+      "Replaced native white calendar with a custom Liquid Glass Calendar modal with attendance status dots",
+      "Switched all attendance & timetable timings to 12-hour AM/PM format with VIT slot chips (8:00 AM, 9:00 AM, 11:15 AM, 1:45 PM, 3:45 PM)",
+      "Updated weekly schedule and streak protection to Mon–Fri (Saturday & Sunday treated as weekend off)",
+      "Changed hero card to track per-subject 75% safety instead of combined overall target",
+    ],
+  },
   {
     version: "v2.5.0",
     date: "2026-12-18",

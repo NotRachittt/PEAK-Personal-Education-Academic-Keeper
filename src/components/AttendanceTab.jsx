@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import gsap from "gsap";
 import {
   Plus,
@@ -18,8 +19,18 @@ import {
   SlidersHorizontal,
 } from "lucide-react";
 
-const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
-const QUICK_TIMES = ["09:00", "11:00", "13:30", "15:30"];
+const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri"];
+const ALL_WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+const CAL_HEADERS = ["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"];
+const QUICK_SLOTS = [
+  { value: "08:00", label: "8:00 AM" },
+  { value: "09:00", label: "9:00 AM" },
+  { value: "11:15", label: "11:15 AM" },
+  { value: "13:45", label: "1:45 PM" },
+  { value: "15:45", label: "3:45 PM" },
+];
+const HOURS_12 = [8, 9, 10, 11, 12, 1, 2, 3, 4, 5, 6, 7];
+const MINUTES_LIST = ["00", "15", "30", "45"];
 const SUB_TABS = [
   { id: "today", label: "Check-In" },
   { id: "stats", label: "Subjects" },
@@ -49,13 +60,16 @@ function addDaysISO(iso, delta) {
 }
 
 function getDayKey(isoDate) {
-  const idx = parseISO(isoDate).getDay();
-  return idx === 0 ? "Sun" : DAYS[idx - 1];
+  return ALL_WEEKDAYS[parseISO(isoDate).getDay()];
+}
+
+function isWeekendKey(dk) {
+  return dk === "Sat" || dk === "Sun";
 }
 
 function getDefaultEditDay() {
   const k = getDayKey(getTodayISO());
-  return k === "Sun" ? "Mon" : k;
+  return isWeekendKey(k) ? "Mon" : k;
 }
 
 function getWeekDates(anchorISO) {
@@ -75,6 +89,32 @@ function formatShortDate(iso) {
     day: "numeric",
     month: "short",
   });
+}
+
+function formatTime12h(time24) {
+  if (!time24 || !time24.includes(":")) return time24 || "";
+  const [hStr, mStr] = time24.split(":");
+  const h = Number(hStr);
+  const m = mStr.padStart(2, "0");
+  const period = h >= 12 ? "PM" : "AM";
+  const h12 = h % 12 === 0 ? 12 : h % 12;
+  return `${h12}:${m} ${period}`;
+}
+
+function parseTime12h(time24) {
+  const [hStr = "09", mStr = "00"] = (time24 || "09:00").split(":");
+  const h = Number(hStr);
+  return {
+    hour: h % 12 === 0 ? 12 : h % 12,
+    minute: mStr.padStart(2, "0"),
+    period: h >= 12 ? "PM" : "AM",
+  };
+}
+
+function toTime24h(hour12, minute, period) {
+  let h = Number(hour12) % 12;
+  if (period === "PM") h += 12;
+  return `${String(h).padStart(2, "0")}:${String(minute).padStart(2, "0")}`;
 }
 
 function attachMagnetic(el, e) {
@@ -107,6 +147,198 @@ function summarizeDayLog(dLog) {
   return { present, absent, cancelled, holiday: false };
 }
 
+function GlassCalendarModal({
+  open,
+  title,
+  value,
+  todayISO,
+  logs,
+  allowClear = false,
+  onSelect,
+  onClear,
+  onClose,
+  onVibrate,
+}) {
+  const initialDate = value ? parseISO(value) : parseISO(todayISO);
+  const [viewYear, setViewYear] = useState(initialDate.getFullYear());
+  const [viewMonth, setViewMonth] = useState(initialDate.getMonth());
+
+  useEffect(() => {
+    if (!open) return;
+    const base = value ? parseISO(value) : parseISO(todayISO);
+    setViewYear(base.getFullYear());
+    setViewMonth(base.getMonth());
+  }, [open, value, todayISO]);
+
+  if (!open || typeof document === "undefined") return null;
+
+  const firstOfMonth = new Date(viewYear, viewMonth, 1);
+  const startOffset = (firstOfMonth.getDay() + 6) % 7; // Monday = 0
+  const daysInMonth = new Date(viewYear, viewMonth + 1, 0).getDate();
+  const monthLabel = firstOfMonth.toLocaleDateString("en-IN", {
+    month: "long",
+    year: "numeric",
+  });
+
+  const cells = [];
+  for (let i = 0; i < startOffset; i += 1) cells.push(null);
+  for (let day = 1; day <= daysInMonth; day += 1) {
+    const dObj = new Date(viewYear, viewMonth, day);
+    const iso = toISO(dObj);
+    const dow = dObj.getDay();
+    cells.push({
+      day,
+      iso,
+      isWeekend: dow === 0 || dow === 6,
+      isToday: iso === todayISO,
+      isSelected: iso === value,
+      summary: summarizeDayLog(logs?.[iso]),
+    });
+  }
+
+  const shiftMonth = (delta) => {
+    onVibrate?.();
+    const next = new Date(viewYear, viewMonth + delta, 1);
+    setViewYear(next.getFullYear());
+    setViewMonth(next.getMonth());
+  };
+
+  return createPortal(
+    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-4">
+      <div
+        onClick={onClose}
+        className="fixed inset-0 backdrop-blur-md"
+        style={{ background: "var(--backdrop-scrim)" }}
+      />
+
+      <div className="glass-sheet relative z-10 w-full max-w-[360px] rounded-[28px] p-5 space-y-4 border border-[var(--sheet-border)]">
+        <div className="flex items-center justify-between">
+          <div>
+            <p className="text-[10px] font-mono uppercase tracking-wider text-theme-muted">
+              {title}
+            </p>
+            <h3 className="font-display text-lg font-bold text-theme mt-0.5">
+              {monthLabel}
+            </h3>
+          </div>
+
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => shiftMonth(-1)}
+              className="w-9 h-9 rounded-full glass-input flex items-center justify-center text-theme cursor-pointer active:scale-90 transition"
+              aria-label="Previous month"
+            >
+              <ChevronLeft size={15} />
+            </button>
+            <button
+              type="button"
+              onClick={() => shiftMonth(1)}
+              className="w-9 h-9 rounded-full glass-input flex items-center justify-center text-theme cursor-pointer active:scale-90 transition"
+              aria-label="Next month"
+            >
+              <ChevronRight size={15} />
+            </button>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-7 gap-1 text-center">
+          {CAL_HEADERS.map((h, i) => (
+            <span
+              key={h}
+              className={`text-[10px] font-mono py-1 ${
+                i >= 5 ? "text-theme-muted opacity-55" : "text-theme-sub"
+              }`}
+            >
+              {h}
+            </span>
+          ))}
+
+          {cells.map((cell, idx) => {
+            if (!cell) return <span key={`empty-${idx}`} className="h-10" />;
+
+            const dotColor = cell.summary.holiday
+              ? "bg-amber-400"
+              : cell.summary.present > 0
+              ? "bg-emerald-500"
+              : cell.summary.absent > 0
+              ? "bg-rose-500"
+              : cell.summary.cancelled > 0
+              ? "bg-zinc-400"
+              : "";
+
+            return (
+              <button
+                key={cell.iso}
+                type="button"
+                onClick={() => {
+                  onVibrate?.();
+                  onSelect(cell.iso);
+                  onClose();
+                }}
+                className={`h-10 rounded-xl flex flex-col items-center justify-center gap-0.5 text-xs font-mono cursor-pointer active:scale-90 transition ${
+                  cell.isSelected
+                    ? "btn-primary font-bold"
+                    : cell.isToday
+                    ? "glass-input text-theme font-bold border border-emerald-500/45"
+                    : cell.isWeekend
+                    ? "text-theme-muted opacity-45 hover:opacity-80"
+                    : "text-theme hover:bg-white/5"
+                }`}
+              >
+                <span className="leading-none">{cell.day}</span>
+                <span
+                  className={`w-1 h-1 rounded-full ${dotColor || "opacity-0"}`}
+                />
+              </button>
+            );
+          })}
+        </div>
+
+        <div className="flex items-center justify-between pt-2 border-t border-theme gap-2">
+          {allowClear ? (
+            <button
+              type="button"
+              onClick={() => {
+                onVibrate?.();
+                onClear?.();
+                onClose();
+              }}
+              className="px-3.5 h-9 rounded-full glass-input text-xs font-semibold text-theme-sub cursor-pointer"
+            >
+              Clear
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={() => {
+                onVibrate?.();
+                onSelect(todayISO);
+                onClose();
+              }}
+              className="px-3.5 h-9 rounded-full glass-input text-xs font-semibold text-emerald-500 cursor-pointer"
+            >
+              Jump to Today
+            </button>
+          )}
+
+          <button
+            type="button"
+            onClick={() => {
+              onVibrate?.();
+              onClose();
+            }}
+            className="px-4 h-9 rounded-full btn-primary text-xs font-semibold cursor-pointer"
+          >
+            Done
+          </button>
+        </div>
+      </div>
+    </div>,
+    document.body
+  );
+}
+
 export default function AttendanceTab({
   subjects,
   timetable,
@@ -121,11 +353,11 @@ export default function AttendanceTab({
   const [selectedDate, setSelectedDate] = useState(todayISO);
   const [editDay, setEditDay] = useState(getDefaultEditDay);
   const [termOpen, setTermOpen] = useState(false);
+  const [calendarMode, setCalendarMode] = useState(null); // "checkin" | "startDate" | null
   const [newCourse, setNewCourse] = useState(subjects[0]?.code || "");
   const [newTime, setNewTime] = useState("09:00");
   const [pulsingKey, setPulsingKey] = useState("");
   const panelRef = useRef(null);
-  const dateInputRef = useRef(null);
   const pulseTimerRef = useRef(null);
 
   const safeTimetable = timetable || {};
@@ -190,7 +422,8 @@ export default function AttendanceTab({
   };
 
   const dayKey = getDayKey(selectedDate);
-  const todaysSlots = safeTimetable[dayKey] || [];
+  const isSelectedWeekend = isWeekendKey(dayKey);
+  const todaysSlots = isSelectedWeekend ? [] : safeTimetable[dayKey] || [];
   const dayLog = logs[selectedDate] || {};
   const isHoliday = Boolean(dayLog.__holiday);
   const isBeforeStart = Boolean(startDate && selectedDate < startDate);
@@ -228,7 +461,7 @@ export default function AttendanceTab({
     });
   };
 
-  // Overall + Subject Stats (respecting Sem Start Date)
+  // Per-Subject + Overall Stats (respecting Sem Start Date)
   const { subjectStats, totalAttended, totalConducted } = useMemo(() => {
     const stats = {};
     subjects.forEach((s) => {
@@ -265,7 +498,16 @@ export default function AttendanceTab({
     return { subjectStats: stats, totalAttended: att, totalConducted: cond };
   }, [subjects, logs, startDate]);
 
-  // Smart Streak: Min 1 lecture attended per class day (Sundays, Holidays & Cancelled skipped)
+  // Per-Subject 75% Compliance (VIT requires >= 75% in EACH subject)
+  const loggedSubjectList = Object.values(subjectStats).filter((s) => s.conducted > 0);
+  const safeSubjectList = loggedSubjectList.filter(
+    (s) => (s.attended / s.conducted) * 100 >= 75
+  );
+  const riskSubjectList = loggedSubjectList.filter(
+    (s) => (s.attended / s.conducted) * 100 < 75
+  );
+
+  // Smart Streak: Min 1 lecture attended per Mon–Fri class day (Sat, Sun, Holidays & Cancelled skipped)
   const streakDays = useMemo(() => {
     const validDates = Object.keys(logs)
       .filter((d) => (!startDate || d >= startDate) && d <= todayISO)
@@ -280,7 +522,7 @@ export default function AttendanceTab({
       const dk = getDayKey(cursor);
       const summary = summarizeDayLog(logs[cursor]);
 
-      if (dk === "Sun" || summary.holiday) {
+      if (isWeekendKey(dk) || summary.holiday) {
         cursor = addDaysISO(cursor, -1);
         continue;
       }
@@ -291,16 +533,13 @@ export default function AttendanceTab({
         continue;
       }
 
-      if (summary.absent > 0) {
-        break;
-      }
+      if (summary.absent > 0) break;
 
       if (summary.cancelled > 0) {
         cursor = addDaysISO(cursor, -1);
         continue;
       }
 
-      // Unlogged day: ignore today (user may not have checked in yet), ignore days with no timetable classes
       const hasClasses = (safeTimetable[dk] || []).length > 0;
       if (cursor === todayISO || !hasClasses) {
         cursor = addDaysISO(cursor, -1);
@@ -316,13 +555,13 @@ export default function AttendanceTab({
   const overallPct =
     totalConducted > 0 ? ((totalAttended / totalConducted) * 100).toFixed(1) : null;
 
-  const getInsight = (att, cond) => {
-    if (cond === 0) return { text: "No classes logged yet", pill: "No data", safe: true };
+  const getSubjectInsight = (att, cond) => {
+    if (cond === 0) return { text: "No classes yet", pill: "No data", safe: true };
     const pct = (att / cond) * 100;
     if (pct >= 75) {
       const canSkip = Math.floor(att / 0.75 - cond);
       return {
-        text: canSkip > 0 ? `Safe to skip ${canSkip} lectures` : "Right on 75% border",
+        text: canSkip > 0 ? `Safe to skip ${canSkip}` : "On 75% border",
         pill: canSkip > 0 ? `Safe +${canSkip}` : "On 75%",
         safe: true,
       };
@@ -335,10 +574,22 @@ export default function AttendanceTab({
     };
   };
 
-  const overallInsight = getInsight(totalAttended, totalConducted);
   const courseMap = Object.fromEntries(subjects.map((s) => [s.code, s]));
   const activeSubTabIdx = SUB_TABS.findIndex((t) => t.id === subTab);
   const weekDays = useMemo(() => getWeekDates(selectedDate), [selectedDate]);
+  const parsedNewTime = parseTime12h(newTime);
+
+  const heroStatusText = lecturesEnded
+    ? "Lectures over · Final attendance locked"
+    : loggedSubjectList.length === 0
+    ? "No classes logged yet"
+    : riskSubjectList.length === 0
+    ? `All ${loggedSubjectList.length} logged subjects ≥ 75%`
+    : riskSubjectList.length === 1
+    ? `Below 75%: ${riskSubjectList[0].name}`
+    : `${riskSubjectList.length} subjects below 75% · View`;
+
+  const heroIsRisk = !lecturesEnded && riskSubjectList.length > 0;
 
   const renderSlotCard = (slot, isMarked) => {
     const status = dayLog[slot.id]?.status;
@@ -365,14 +616,17 @@ export default function AttendanceTab({
           status === "cancelled" ? "opacity-75" : ""
         }`}
       >
-        <div className="min-w-0">
-          <div className="flex items-center gap-2">
-            <p className="text-sm font-semibold text-theme truncate">
-              {metaSub?.name || "Subject"}
-            </p>
+        <div className="min-w-0 flex-1">
+          <p className="text-sm font-semibold text-theme truncate">
+            {metaSub?.name || "Subject"}
+          </p>
+          <div className="flex items-center flex-wrap gap-1.5 mt-1">
+            <span className="text-[11px] font-mono text-theme-sub inline-flex items-center gap-1">
+              <Clock size={11} /> {formatTime12h(slot.time)} · {metaSub?.mode || "Lecture"}
+            </span>
             {isMarked && (
               <span
-                className={`text-[9px] font-mono uppercase px-1.5 py-0.5 rounded-full shrink-0 ${
+                className={`text-[9px] font-mono uppercase px-1.5 py-0.5 rounded-full ${
                   status === "present"
                     ? "bg-emerald-500/20 text-emerald-500"
                     : status === "absent"
@@ -388,9 +642,6 @@ export default function AttendanceTab({
               </span>
             )}
           </div>
-          <p className="text-[11px] font-mono text-theme-sub flex items-center gap-1.5 mt-0.5">
-            <Clock size={11} /> {slot.time} · {metaSub?.mode || "Lecture"}
-          </p>
         </div>
 
         <div className="flex items-center gap-1.5 shrink-0">
@@ -443,39 +694,47 @@ export default function AttendanceTab({
 
   return (
     <div className="space-y-4">
-      {/* Overall Attendance Hero Card + Streak + Term Lock */}
+      {/* Per-Subject Safe Hero Card + Streak + Term Lock */}
       <div className="glass-card rounded-[26px] p-5 space-y-3">
         <div className="flex items-start justify-between gap-3">
           <div>
             <div className="reveal-mask">
               <div
-                key={`${viewingSem}-${overallPct ?? "none"}`}
-                className="reveal-mask-inner gap-1"
+                key={`${viewingSem}-${safeSubjectList.length}-${loggedSubjectList.length}`}
+                className="reveal-mask-inner items-baseline gap-1.5"
               >
-                <span
-                  className={`font-display text-5xl font-bold tabular-nums tracking-tight ${
-                    overallPct === null || Number(overallPct) >= 75
-                      ? "text-theme"
-                      : "text-rose-500"
-                  }`}
-                >
-                  {overallPct === null ? "0" : overallPct.split(".")[0]}
-                </span>
-                {overallPct !== null && (
-                  <span className="font-display text-xl font-bold text-theme-sub">
-                    .{overallPct.split(".")[1]}%
+                {loggedSubjectList.length === 0 ? (
+                  <span className="font-display text-5xl font-bold tabular-nums tracking-tight text-theme">
+                    --
                   </span>
+                ) : (
+                  <>
+                    <span
+                      className={`font-display text-5xl font-bold tabular-nums tracking-tight ${
+                        riskSubjectList.length === 0 ? "text-theme" : "text-rose-500"
+                      }`}
+                    >
+                      {safeSubjectList.length}
+                    </span>
+                    <span className="font-display text-2xl font-bold text-theme-sub">
+                      /{loggedSubjectList.length}
+                    </span>
+                    <span className="text-xs font-mono text-theme-sub ml-0.5">
+                      safe
+                    </span>
+                  </>
                 )}
               </div>
             </div>
             <p className="text-[11px] font-mono text-theme-muted mt-1">
-              {totalAttended}/{totalConducted} attended
+              {overallPct === null
+                ? "0 classes logged"
+                : `Avg ${overallPct}% · ${totalAttended}/${totalConducted} classes`}
               {startDate ? ` · since ${formatShortDate(startDate)}` : ""}
             </p>
           </div>
 
           <div className="flex flex-col items-end gap-2">
-            {/* Streak Pill */}
             <div
               className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-mono font-semibold ${
                 streakDays > 0
@@ -487,7 +746,6 @@ export default function AttendanceTab({
               <span>{streakDays}d streak</span>
             </div>
 
-            {/* Term Settings Toggle Pill */}
             <button
               type="button"
               onClick={() => {
@@ -508,22 +766,29 @@ export default function AttendanceTab({
           </div>
         </div>
 
-        <div className="pt-2.5 border-t border-theme flex items-center justify-between text-xs">
-          <span
-            className={
-              lecturesEnded
-                ? "text-emerald-500 font-medium"
-                : overallInsight.safe
-                ? "text-emerald-500 font-medium"
-                : "text-rose-500 font-medium"
+        <button
+          type="button"
+          onClick={() => {
+            if (loggedSubjectList.length > 0 && subTab !== "stats") {
+              onVibrate?.();
+              setSubTab("stats");
             }
+          }}
+          className={`w-full pt-2.5 border-t border-theme flex items-center justify-between gap-2 text-xs text-left ${
+            loggedSubjectList.length > 0 && subTab !== "stats" ? "cursor-pointer" : ""
+          }`}
+        >
+          <span
+            className={`truncate font-medium ${
+              heroIsRisk ? "text-rose-500" : "text-emerald-500"
+            }`}
           >
-            {lecturesEnded ? "Lectures over · Final attendance locked" : overallInsight.text}
+            {heroStatusText}
           </span>
-          <span className="font-mono text-theme-muted">Min 75%</span>
-        </div>
+          <span className="font-mono text-theme-muted shrink-0">75% / sub</span>
+        </button>
 
-        {/* Inline Term Settings Accordion (Sem Start Date + Lectures Over / ESE Lock) */}
+        {/* Inline Term Settings Accordion */}
         <div className={`inline-expand-wrap ${termOpen ? "is-open" : ""}`}>
           <div className="inline-expand-inner">
             <div className="pt-3 mt-1 border-t border-theme space-y-3">
@@ -534,24 +799,17 @@ export default function AttendanceTab({
                     Count lectures only from this date
                   </p>
                 </div>
-                <div className="flex items-center gap-1.5 shrink-0">
-                  <input
-                    type="date"
-                    value={startDate}
-                    onChange={(e) => updateMeta({ startDate: e.target.value })}
-                    className="glass-input rounded-xl px-2.5 py-1.5 text-[11px] font-mono text-theme outline-none max-w-[132px]"
-                  />
-                  {startDate && (
-                    <button
-                      type="button"
-                      onClick={() => updateMeta({ startDate: "" })}
-                      className="w-7 h-7 rounded-full glass-input flex items-center justify-center text-theme-sub hover:text-theme cursor-pointer"
-                      title="Clear start date"
-                    >
-                      <X size={12} />
-                    </button>
-                  )}
-                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    onVibrate?.();
+                    setCalendarMode("startDate");
+                  }}
+                  className="glass-input rounded-xl px-3 h-9 inline-flex items-center gap-1.5 text-[11px] font-mono text-theme shrink-0 cursor-pointer"
+                >
+                  <Calendar size={12} className="text-theme-sub" />
+                  <span>{startDate ? formatShortDate(startDate) : "Set date"}</span>
+                </button>
               </div>
 
               <div className="flex items-center justify-between gap-3 pt-2 border-t border-theme">
@@ -610,7 +868,7 @@ export default function AttendanceTab({
 
       <div ref={panelRef}>
         {/* =====================================================
-            1. CHECK-IN TAB (Week Strip + Pending Top / Marked Below)
+            1. CHECK-IN TAB (Mon–Fri Strip + Glass Calendar)
             ===================================================== */}
         {subTab === "today" && (
           <div className="space-y-3">
@@ -624,11 +882,11 @@ export default function AttendanceTab({
                     Sem {viewingSem} Lectures Ended
                   </p>
                   <p className="text-xs text-theme-sub max-w-xs mx-auto leading-relaxed">
-                    Final attendance is locked at{" "}
+                    Final attendance locked —{" "}
                     <strong className="text-theme font-mono">
-                      {overallPct === null ? "0%" : `${overallPct}%`}
+                      {safeSubjectList.length}/{loggedSubjectList.length}
                     </strong>{" "}
-                    ({totalAttended}/{totalConducted}). Focus on ESEs!
+                    subjects ≥ 75%. Focus on ESEs!
                   </p>
                 </div>
                 <button
@@ -641,7 +899,6 @@ export default function AttendanceTab({
               </div>
             ) : (
               <>
-                {/* Tappable Mon–Sat Week Strip + Quick Date Controls */}
                 <div className="glass-card rounded-2xl p-3 space-y-2.5">
                   <div className="flex items-center justify-between gap-2">
                     <div className="flex items-center gap-1">
@@ -659,8 +916,11 @@ export default function AttendanceTab({
 
                       <button
                         type="button"
-                        onClick={() => dateInputRef.current?.showPicker?.()}
-                        className="relative px-2.5 h-8 rounded-full glass-input flex items-center gap-1.5 text-xs font-mono text-theme cursor-pointer"
+                        onClick={() => {
+                          onVibrate?.();
+                          setCalendarMode("checkin");
+                        }}
+                        className="px-2.5 h-8 rounded-full glass-input flex items-center gap-1.5 text-xs font-mono text-theme cursor-pointer active:scale-95 transition"
                       >
                         <Calendar size={12} className="text-theme-sub" />
                         <span>
@@ -668,14 +928,6 @@ export default function AttendanceTab({
                             ? `Today · ${formatShortDate(selectedDate)}`
                             : `${dayKey} · ${formatShortDate(selectedDate)}`}
                         </span>
-                        <input
-                          ref={dateInputRef}
-                          type="date"
-                          value={selectedDate}
-                          onChange={(e) => e.target.value && setSelectedDate(e.target.value)}
-                          className="absolute inset-0 opacity-0 cursor-pointer"
-                          aria-label="Pick date"
-                        />
                       </button>
 
                       <button
@@ -704,25 +956,27 @@ export default function AttendanceTab({
                           Today
                         </button>
                       )}
-                      <button
-                        type="button"
-                        onClick={toggleHoliday}
-                        className={`pulse-confirm flex items-center gap-1 px-2.5 h-8 rounded-full text-[11px] font-medium shrink-0 cursor-pointer transition-all duration-200 ${
-                          pulsingKey === "holiday_toggle" ? "is-pulsing" : ""
-                        } ${
-                          isHoliday
-                            ? "bg-amber-500/20 text-amber-500 border border-amber-500/30"
-                            : "glass-input text-theme-sub hover:text-theme"
-                        }`}
-                      >
-                        <CalendarOff size={12} />
-                        <span>{isHoliday ? "Holiday" : "Off"}</span>
-                      </button>
+                      {!isSelectedWeekend && (
+                        <button
+                          type="button"
+                          onClick={toggleHoliday}
+                          className={`pulse-confirm flex items-center gap-1 px-2.5 h-8 rounded-full text-[11px] font-medium shrink-0 cursor-pointer transition-all duration-200 ${
+                            pulsingKey === "holiday_toggle" ? "is-pulsing" : ""
+                          } ${
+                            isHoliday
+                              ? "bg-amber-500/20 text-amber-500 border border-amber-500/30"
+                              : "glass-input text-theme-sub hover:text-theme"
+                          }`}
+                        >
+                          <CalendarOff size={12} />
+                          <span>{isHoliday ? "Holiday" : "Off"}</span>
+                        </button>
+                      )}
                     </div>
                   </div>
 
-                  {/* Mon–Sat Pills */}
-                  <div className="grid grid-cols-6 gap-1.5" data-no-swipe>
+                  {/* Mon–Fri Pills (Sat & Sun = Weekend Holiday) */}
+                  <div className="grid grid-cols-5 gap-1.5" data-no-swipe>
                     {weekDays.map((w) => {
                       const isSelected = w.iso === selectedDate;
                       const isToday = w.iso === todayISO;
@@ -768,12 +1022,20 @@ export default function AttendanceTab({
 
                 {isBeforeStart && (
                   <div className="glass-card rounded-2xl px-4 py-2.5 text-[11px] text-amber-500 text-center">
-                    This date is before Sem Start ({formatShortDate(startDate)}) — won't
-                    affect your %.
+                    Before Sem Start ({formatShortDate(startDate)}) — won't affect your %.
                   </div>
                 )}
 
-                {isHoliday ? (
+                {isSelectedWeekend ? (
+                  <div className="glass-card rounded-2xl p-8 text-center space-y-1.5">
+                    <p className="text-sm font-semibold text-theme">
+                      Weekend Off ({dayKey})
+                    </p>
+                    <p className="text-xs text-theme-sub">
+                      Saturday & Sunday are holidays — your streak stays safe.
+                    </p>
+                  </div>
+                ) : isHoliday ? (
                   <div className="glass-card rounded-2xl p-8 text-center text-xs text-theme-sub">
                     Holiday marked — streak stays safe and no lectures counted.
                   </div>
@@ -789,17 +1051,16 @@ export default function AttendanceTab({
                       onMouseLeave={(e) => resetMagnetic(e.currentTarget)}
                       onClick={() => {
                         onVibrate?.();
-                        if (dayKey !== "Sun") setEditDay(dayKey);
+                        setEditDay(dayKey);
                         setSubTab("timetable");
                       }}
                       className="magnetic-btn px-5 h-11 btn-primary rounded-full text-xs font-semibold cursor-pointer"
                     >
-                      Setup {dayKey === "Sun" ? "Weekly" : dayKey} Timetable
+                      Setup {dayKey} Timetable
                     </button>
                   </div>
                 ) : (
                   <div className="space-y-4">
-                    {/* PENDING LECTURES (Top) */}
                     {pendingSlots.length > 0 && (
                       <div className="space-y-2">
                         <div className="flex items-center justify-between px-1">
@@ -824,7 +1085,6 @@ export default function AttendanceTab({
                       </div>
                     )}
 
-                    {/* MARKED LECTURES (Auto-Sorted Below) */}
                     {markedSlots.length > 0 && (
                       <div className="space-y-2">
                         <div className="flex items-center justify-between px-1">
@@ -849,14 +1109,14 @@ export default function AttendanceTab({
         )}
 
         {/* =====================================================
-            2. SUBJECTS TAB (75% Visual Bars & Crisp Pills)
+            2. SUBJECTS TAB (Per-Subject 75% Breakdown)
             ===================================================== */}
         {subTab === "stats" && (
           <div className="space-y-2.5">
             {Object.values(subjectStats).map((s) => {
               const pctNum =
                 s.conducted > 0 ? Math.round((s.attended / s.conducted) * 100) : null;
-              const ins = getInsight(s.attended, s.conducted);
+              const ins = getSubjectInsight(s.attended, s.conducted);
               const fillWidth = pctNum === null ? 0 : Math.min(100, Math.max(0, pctNum));
 
               return (
@@ -895,7 +1155,6 @@ export default function AttendanceTab({
                     </div>
                   </div>
 
-                  {/* Progress Bar with 75% Cutoff Marker */}
                   <div
                     className="relative h-1.5 w-full rounded-full overflow-hidden"
                     style={{ backgroundColor: "var(--divider)" }}
@@ -923,11 +1182,11 @@ export default function AttendanceTab({
         )}
 
         {/* =====================================================
-            3. TIMETABLE TAB (Defaults to Today + Quick Time Chips)
+            3. TIMETABLE TAB (Mon–Fri + 12-Hour VIT Slots)
             ===================================================== */}
         {subTab === "timetable" && (
           <div className="space-y-3">
-            <div className="flex gap-1.5 overflow-x-auto overscroll-x-contain pb-0.5" data-no-swipe>
+            <div className="grid grid-cols-5 gap-1.5" data-no-swipe>
               {DAYS.map((d) => (
                 <button
                   key={d}
@@ -936,11 +1195,14 @@ export default function AttendanceTab({
                     onVibrate?.();
                     setEditDay(d);
                   }}
-                  className={`px-3.5 h-9 rounded-full text-xs font-semibold cursor-pointer shrink-0 active:scale-95 transition-all duration-200 ${
+                  className={`h-9 rounded-full text-xs font-semibold cursor-pointer active:scale-95 transition-all duration-200 ${
                     editDay === d ? "btn-primary" : "glass-card text-theme-sub"
                   }`}
                 >
-                  {d} ({(safeTimetable[d] || []).length})
+                  {d}
+                  {(safeTimetable[d] || []).length > 0
+                    ? ` · ${(safeTimetable[d] || []).length}`
+                    : ""}
                 </button>
               ))}
             </div>
@@ -968,32 +1230,98 @@ export default function AttendanceTab({
                 </select>
               </div>
 
-              {/* 1-Tap Quick Slot Chips */}
-              <div className="flex items-center gap-1.5 flex-wrap">
-                {QUICK_TIMES.map((qt) => (
+              {/* VIT 12-Hour Quick Slot Chips */}
+              <div className="space-y-1.5">
+                <span className="text-[11px] text-theme-sub block">Slot Timing</span>
+                <div className="flex items-center gap-1.5 flex-wrap">
+                  {QUICK_SLOTS.map((slot) => (
+                    <button
+                      key={slot.value}
+                      type="button"
+                      onClick={() => {
+                        onVibrate?.();
+                        setNewTime(slot.value);
+                      }}
+                      className={`px-3 h-8 rounded-full text-[11px] font-mono font-semibold cursor-pointer transition ${
+                        newTime === slot.value
+                          ? "btn-primary"
+                          : "glass-input text-theme-sub"
+                      }`}
+                    >
+                      {slot.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* Custom 12-Hour Selector (No 24-hr clock) */}
+              <div className="flex items-center gap-2">
+                <div className="glass-input rounded-xl px-2.5 h-11 flex items-center gap-1 text-xs font-mono text-theme shrink-0">
+                  <select
+                    value={parsedNewTime.hour}
+                    onChange={(e) =>
+                      setNewTime(
+                        toTime24h(e.target.value, parsedNewTime.minute, parsedNewTime.period)
+                      )
+                    }
+                    className="bg-transparent outline-none cursor-pointer pr-0.5"
+                    aria-label="Hour"
+                  >
+                    {HOURS_12.map((h) => (
+                      <option
+                        key={h}
+                        value={h}
+                        style={{
+                          backgroundColor: "var(--select-option-bg)",
+                          color: "var(--text-primary)",
+                        }}
+                      >
+                        {h}
+                      </option>
+                    ))}
+                  </select>
+                  <span className="opacity-50">:</span>
+                  <select
+                    value={parsedNewTime.minute}
+                    onChange={(e) =>
+                      setNewTime(
+                        toTime24h(parsedNewTime.hour, e.target.value, parsedNewTime.period)
+                      )
+                    }
+                    className="bg-transparent outline-none cursor-pointer pr-0.5"
+                    aria-label="Minute"
+                  >
+                    {MINUTES_LIST.map((m) => (
+                      <option
+                        key={m}
+                        value={m}
+                        style={{
+                          backgroundColor: "var(--select-option-bg)",
+                          color: "var(--text-primary)",
+                        }}
+                      >
+                        {m}
+                      </option>
+                    ))}
+                  </select>
                   <button
-                    key={qt}
                     type="button"
                     onClick={() => {
                       onVibrate?.();
-                      setNewTime(qt);
+                      setNewTime(
+                        toTime24h(
+                          parsedNewTime.hour,
+                          parsedNewTime.minute,
+                          parsedNewTime.period === "AM" ? "PM" : "AM"
+                        )
+                      );
                     }}
-                    className={`px-3 h-8 rounded-full text-[11px] font-mono font-semibold cursor-pointer transition ${
-                      newTime === qt ? "btn-primary" : "glass-input text-theme-sub"
-                    }`}
+                    className="ml-1 px-2 py-1 rounded-lg btn-primary text-[10px] font-bold cursor-pointer"
                   >
-                    {qt}
+                    {parsedNewTime.period}
                   </button>
-                ))}
-              </div>
+                </div>
 
-              <div className="flex gap-2">
-                <input
-                  type="time"
-                  value={newTime}
-                  onChange={(e) => setNewTime(e.target.value)}
-                  className="glass-input rounded-xl px-3.5 py-2.5 text-xs text-theme outline-none"
-                />
                 <button
                   type="submit"
                   onMouseMove={(e) => attachMagnetic(e.currentTarget, e)}
@@ -1016,10 +1344,12 @@ export default function AttendanceTab({
                 (safeTimetable[editDay] || []).map((slot) => (
                   <div
                     key={slot.id}
-                    className="glass-card rounded-2xl px-4 py-3.5 flex items-center justify-between text-xs"
+                    className="glass-card rounded-2xl px-4 py-3.5 flex items-center justify-between text-xs gap-3"
                   >
                     <div className="min-w-0">
-                      <span className="font-mono text-theme-sub mr-2.5">{slot.time}</span>
+                      <span className="font-mono text-theme-sub mr-2.5">
+                        {formatTime12h(slot.time)}
+                      </span>
                       <span className="font-semibold text-theme">
                         {courseMap[slot.courseCode]?.name || "Subject"}
                       </span>
@@ -1038,6 +1368,23 @@ export default function AttendanceTab({
           </div>
         )}
       </div>
+
+      {/* Custom Liquid Glass Calendar Modal */}
+      <GlassCalendarModal
+        open={Boolean(calendarMode)}
+        title={calendarMode === "startDate" ? "Sem Start Date" : "Pick Check-In Date"}
+        value={calendarMode === "startDate" ? startDate : selectedDate}
+        todayISO={todayISO}
+        logs={logs}
+        allowClear={calendarMode === "startDate"}
+        onSelect={(iso) => {
+          if (calendarMode === "startDate") updateMeta({ startDate: iso });
+          else setSelectedDate(iso);
+        }}
+        onClear={() => updateMeta({ startDate: "" })}
+        onClose={() => setCalendarMode(null)}
+        onVibrate={onVibrate}
+      />
     </div>
   );
 }
