@@ -1,7 +1,15 @@
-export const APP_VERSION = "v2.4.2";
-export const APP_RELEASE_DATE = "2026-12-17";
+export const APP_VERSION = "v2.4.3";
+export const APP_RELEASE_DATE = "2026-12-18";
 
 export const VERSION_HISTORY = [
+  {
+    version: "v2.4.3",
+    date: "2026-12-18",
+    changes: [
+      "Switched SGPI calculation to credit-weighted VIT ERP formula",
+      "Fixed Skill Lab 1 (Sem 3) marking pattern to ISA 50 only and hid ESE fields for ISA-only subjects",
+    ],
+  },
   {
     version: "v2.4.2",
     date: "2026-12-17",
