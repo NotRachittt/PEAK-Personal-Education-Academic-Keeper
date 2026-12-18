@@ -2789,6 +2789,7 @@ export default function App() {
                   subjects={subjects}
                   timetable={activeSemBucket.timetable}
                   attendanceLogs={activeSemBucket.attendanceLogs}
+                  attendanceMeta={activeSemBucket.attendanceMeta}
                   viewingSem={viewingSem}
                   onSaveSemPatch={(patch) => saveSemPatch(viewingSem, patch)}
                   onVibrate={vibrateTap}

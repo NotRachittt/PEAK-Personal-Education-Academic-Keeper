@@ -1,7 +1,17 @@
-export const APP_VERSION = "v2.4.3";
+export const APP_VERSION = "v2.5.0";
 export const APP_RELEASE_DATE = "2026-12-18";
 
 export const VERSION_HISTORY = [
+  {
+    version: "v2.5.0",
+    date: "2026-12-18",
+    changes: [
+      "Redesigned Attendance with a tappable Mon–Sat week strip, 1-tap All Attended, and Pending/Marked split with green & red cards",
+      "Added Attendance Streak tracking (min 1 lecture attended per day, safe on Sundays, holidays & cancelled days)",
+      "Added Term Settings with Sem Start Date filtering and Lectures Over (ESE Lock) mode",
+      "Upgraded Subjects attendance cards with 75% cutoff progress bars and quick timetable time chips",
+    ],
+  },
   {
     version: "v2.4.3",
     date: "2026-12-18",
