@@ -3,7 +3,7 @@
 # PEAK
 
 **Personal Education & Academic Keeper**  
-*Liquid Glass academic tracker for VIT Mumbai — marks, 9+ pointer radar & 75% attendance. made with <3*
+*Built for fun so my friends and I can stop doing mental math for 9-pointers and attendance %. Tracks our MSEs, labs, assignments, and timetables in one spot.*
 
 <p>
   <a href="https://notrachittt.github.io/PEAK-Personal-Education-Academic-Keeper/">
@@ -20,7 +20,7 @@
 
 ## Previews
 
-<!-- Add 4 mobile screenshots in assets/ and uncomment this block -->
+<!-- Add 4 mobile screenshots inside assets/ and uncomment below -->
 <!--
 <p align="center">
   <img src="assets/home.png" width="23%" alt="Home" />
@@ -30,17 +30,16 @@
 </p>
 -->
 
-> Screenshots coming soon — preview the live build at [notrachittt.github.io/PEAK](https://notrachittt.github.io/PEAK-Personal-Education-Academic-Keeper/).
+> Try it live at [notrachittt.github.io/PEAK](https://notrachittt.github.io/PEAK-Personal-Education-Academic-Keeper/).
 
 ---
 
-## Features
+## What It Does
 
-- **Liquid Glass UI:** Dark & Light frosted glass theme with GSAP micro-interactions, subtle haptics, progressive blur, and a detached floating capsule nav.
-- **Credit-Weighted SGPI & CGPA:** Tailored to VIT Mumbai's marking scheme (ISA, MSE, ESE, Labs & Projects) with live **9-pointer (A)** and **10-pointer (O)** ESE target radar.
-- **Smart Attendance Engine:** Mon–Fri 12-hour VIT timetable slots, 1-tap **All Attended**, pending/marked split, custom Liquid Glass Calendar, per-subject 75% compliance bars, streak tracking, and ESE Lock mode.
-- **Interactive Student ID & Stats:** 3D flip Student ID pass, semester-wise performance breakdown, and one-tap JSON backup export.
-- **Secure Cloud Sync:** Google Sign-In with strict per-UID Firestore security rules and debounced cloud writes.
+- **SGPI & CGPA Tracker:** Credit-weighted calculations for VIT Mumbai (ISA, MSE, ESE, Labs & Projects) with live **9-pointer (A)** and **10-pointer (O)** ESE target radar.
+- **Smart Attendance:** Mon–Fri 12-hour timetable slots, 1-tap **All Attended**, holiday toggles, streak tracking, per-subject 75% compliance bars, and ESE Lock mode.
+- **Semester Stats & Student ID:** Semester-wise performance breakdown, 3D flip Student ID card, Dark/Light mode, and one-tap JSON backup export.
+- **Private Cloud Sync:** Google Sign-In with strict per-UID Firestore security rules and debounced writes.
 
 ---
 
@@ -51,7 +50,7 @@
 | **Frontend** | React, Vite, Tailwind CSS, GSAP, Lucide Icons |
 | **Typography** | Outfit, Inter, JetBrains Mono |
 | **Backend** | Firebase Auth (Google) & Cloud Firestore |
-| **Deployment** | GitHub Pages |
+| **Hosting** | GitHub Pages |
 
 ---
 
@@ -63,17 +62,6 @@ cd PEAK-Personal-Education-Academic-Keeper
 npm install
 npm run dev
 ```
-
----
-
-## Roadmap
-
-- [x] Credit-weighted VIT SGPI & CGPA calculator
-- [x] Full Attendance module with Liquid Glass pickers, streak & ESE Lock
-- [x] Hardened per-UID Firestore security rules & debounced saves
-- [ ] Home Command Center with 1-tap Today's Classes check-in
-- [ ] Marks tab polish (elective rename & Best-10-of-11 ISA helper)
-- [ ] Admin Console & Android APK / PWA reminders
 
 ---
 
