@@ -3,8 +3,8 @@
 <br />
 
 <a href="https://notrachittt.github.io/PEAK-Personal-Education-Academic-Keeper/">
-  <img src="https://readme-typing-svg.demolab.com?font=Outfit&weight=800&size=48&duration=2600&pause=1200&color=10B981¢er=true&vCenter=true&width=520&height=70&lines=PEAK.;HIT+YOUR+PEAK.;9%2B+ON+AUTOPILOT." alt="PEAK Typing Header" />
-</a>
+  <img src="./assets/banner.svg" width="100%" alt="PEAK — Personal Education & Academic Keeper" />
+</a>  
 
 ### **Personal Education & Academic Keeper**
 
@@ -38,12 +38,12 @@
 <br />
 
 <p>
-  <a href="#-interface-preview">Preview</a>  · 
-  <a href="#-core-capabilities">Features</a>  · 
-  <a href="#-under-the-hood-the-math">Math Engine</a>  · 
-  <a href="#-system-architecture">Architecture</a>  · 
-  <a href="#-security--performance">Security</a>  · 
-  <a href="#-run-locally">Setup</a>  · 
+  <a href="#interface-preview">Preview</a>  · 
+  <a href="#core-capabilities">Features</a>  · 
+  <a href="#under-the-hood-the-math">Math Engine</a>  · 
+  <a href="#system-architecture">Architecture</a>  · 
+  <a href="#security--performance">Security</a>  · 
+  <a href="#run-locally">Setup</a>  · 
   <a href="./ROADMAP.md">Roadmap</a>
 </p>
 
