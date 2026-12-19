@@ -557,6 +557,8 @@ export default function App() {
 
   const historyReadyRef = useRef(false);
   const pendingTabAfterBackRef = useRef(null);
+  const markSaveTimerRef = useRef(null);
+  const pendingMarkPatchRef = useRef(null);
 
   const vibrateTap = () => {
     if (prefs.haptics && typeof navigator !== "undefined" && navigator.vibrate) {
@@ -789,6 +791,17 @@ export default function App() {
 
     setProfile((prev) => ({ ...prev, ...cloudPatch }));
     await setDoc(doc(db, "users", user.uid), cloudPatch, { merge: true });
+  };
+
+  const flushPendingMarks = async () => {
+    if (markSaveTimerRef.current) {
+      clearTimeout(markSaveTimerRef.current);
+      markSaveTimerRef.current = null;
+    }
+    const pending = pendingMarkPatchRef.current;
+    if (!pending || !user) return;
+    pendingMarkPatchRef.current = null;
+    await setDoc(doc(db, "users", user.uid), pending, { merge: true });
   };
 
   // Clean History Stack
@@ -1410,6 +1423,7 @@ export default function App() {
   };
 
   const closeSubjectSheet = () => {
+    flushPendingMarks();
     if (window.history.state?.overlay === "subject") {
       window.history.back();
     } else {
@@ -1784,11 +1798,30 @@ export default function App() {
     }
   };
 
-  const updateMark = async (code, field, value) => {
+  const updateMark = (code, field, value) => {
+    if (!profile || !user) return;
     const updated = subjects.map((s) =>
       s.code === code ? { ...s, [field]: value } : s
     );
-    await saveSemPatch(viewingSem, { subjects: updated });
+    const key = String(viewingSem);
+    const baseBucket = {
+      ...emptySemBucket(profile.branch, viewingSem),
+      ...(profile.semesters?.[key] || {}),
+      subjects: updated,
+    };
+    const nextSemesters = { ...(profile.semesters || {}), [key]: baseBucket };
+    const cloudPatch = { semesters: nextSemesters };
+    if (Number(viewingSem) === Number(profile.currentSem)) {
+      cloudPatch.subjects = updated;
+    }
+
+    setProfile((prev) => ({ ...prev, ...cloudPatch }));
+    pendingMarkPatchRef.current = cloudPatch;
+
+    if (markSaveTimerRef.current) clearTimeout(markSaveTimerRef.current);
+    markSaveTimerRef.current = setTimeout(() => {
+      flushPendingMarks();
+    }, 600);
   };
 
   const filteredSubjects = subjects.filter((s) => {
