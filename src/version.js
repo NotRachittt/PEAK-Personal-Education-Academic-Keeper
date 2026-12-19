@@ -1,7 +1,15 @@
-export const APP_VERSION = "v2.5.2";
-export const APP_RELEASE_DATE = "2026-12-18";
+export const APP_VERSION = "v2.5.3";
+export const APP_RELEASE_DATE = "2026-12-19";
 
 export const VERSION_HISTORY = [
+  {
+    version: "v2.5.3",
+    date: "2026-12-19",
+    changes: [
+      "Replaced native browser dropdowns in Timetable with custom Liquid Glass Subject & 12-hour Time pickers",
+      "Added All / Theory / Lab quick filters inside the Subject picker sheet",
+    ],
+  },
   {
     version: "v2.5.2",
     date: "2026-12-18",

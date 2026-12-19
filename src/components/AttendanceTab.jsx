@@ -16,6 +16,7 @@ import {
   CheckCheck,
   ChevronLeft,
   ChevronRight,
+  ChevronDown,
   SlidersHorizontal,
   RotateCcw,
 } from "lucide-react";
@@ -147,6 +148,265 @@ function summarizeDayLog(dLog, activeSlotIds) {
     else if (v.status === "cancelled") cancelled += 1;
   });
   return { present, absent, cancelled, holiday: false };
+}
+
+function GlassSubjectPickerModal({
+  open,
+  subjects,
+  value,
+  onSelect,
+  onClose,
+  onVibrate,
+}) {
+  const [modeFilter, setModeFilter] = useState("All");
+  const sheetRef = useRef(null);
+
+  useEffect(() => {
+    if (!open) return;
+    setModeFilter("All");
+    if (sheetRef.current) {
+      gsap.fromTo(
+        sheetRef.current,
+        { y: 28, opacity: 0.4 },
+        { y: 0, opacity: 1, duration: 0.3, ease: "power3.out", clearProps: "transform" }
+      );
+    }
+  }, [open]);
+
+  if (!open || typeof document === "undefined") return null;
+
+  const modes = ["All", ...Array.from(new Set(subjects.map((s) => s.mode).filter(Boolean)))];
+  const filtered =
+    modeFilter === "All" ? subjects : subjects.filter((s) => s.mode === modeFilter);
+
+  return createPortal(
+    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center sm:p-4">
+      <div
+        onClick={onClose}
+        className="fixed inset-0 backdrop-blur-md"
+        style={{ background: "var(--backdrop-scrim)" }}
+      />
+
+      <div
+        ref={sheetRef}
+        className="glass-sheet relative z-10 w-full max-w-[400px] rounded-t-[28px] sm:rounded-[28px] p-5 pb-6 space-y-3.5 border border-[var(--sheet-border)]"
+      >
+        <div className="flex justify-center sm:hidden -mt-1.5">
+          <div
+            className="w-10 h-1 rounded-full opacity-25"
+            style={{ backgroundColor: "var(--text-primary)" }}
+          />
+        </div>
+
+        <div className="flex items-center justify-between gap-2">
+          <div>
+            <p className="text-[10px] font-mono uppercase tracking-wider text-theme-muted">
+              Timetable Slot
+            </p>
+            <h3 className="font-display text-lg font-bold text-theme mt-0.5">
+              Select Subject
+            </h3>
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              onVibrate?.();
+              onClose();
+            }}
+            className="w-9 h-9 rounded-full glass-input flex items-center justify-center text-theme-sub hover:text-theme cursor-pointer active:scale-90 transition"
+            aria-label="Close"
+          >
+            <X size={15} />
+          </button>
+        </div>
+
+        {modes.length > 2 && (
+          <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
+            {modes.map((m) => (
+              <button
+                key={m}
+                type="button"
+                onClick={() => {
+                  onVibrate?.();
+                  setModeFilter(m);
+                }}
+                className={`px-3 h-8 rounded-full text-[11px] font-semibold cursor-pointer shrink-0 transition ${
+                  modeFilter === m ? "btn-primary" : "glass-input text-theme-sub"
+                }`}
+              >
+                {m}
+              </button>
+            ))}
+          </div>
+        )}
+
+        <div className="max-h-[52vh] overflow-y-auto space-y-1.5 pr-0.5">
+          {filtered.map((s) => {
+            const isSelected = s.code === value;
+            return (
+              <button
+                key={s.code}
+                type="button"
+                onClick={() => {
+                  onVibrate?.();
+                  onSelect(s.code);
+                  onClose();
+                }}
+                style={
+                  isSelected
+                    ? {
+                        background: "rgba(16, 185, 129, 0.12)",
+                        borderColor: "rgba(16, 185, 129, 0.35)",
+                      }
+                    : undefined
+                }
+                className={`w-full rounded-2xl px-3.5 py-3 flex items-center justify-between gap-3 text-left cursor-pointer active:scale-[0.98] transition ${
+                  isSelected ? "border" : "glass-input hover:opacity-95"
+                }`}
+              >
+                <div className="min-w-0 flex-1">
+                  <p className="text-xs font-semibold text-theme truncate">{s.name}</p>
+                  <p className="text-[10px] font-mono text-theme-muted mt-0.5">
+                    {s.mode || "Subject"}
+                  </p>
+                </div>
+
+                {isSelected ? (
+                  <span className="w-6 h-6 rounded-full bg-emerald-500 text-white flex items-center justify-center shrink-0">
+                    <Check size={13} />
+                  </span>
+                ) : (
+                  <span className="text-[10px] font-mono px-2 py-0.5 rounded-full glass-card text-theme-muted shrink-0">
+                    {s.mode}
+                  </span>
+                )}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+    </div>,
+    document.body
+  );
+}
+
+function GlassTimePickerModal({ open, value, onChange, onClose, onVibrate }) {
+  const sheetRef = useRef(null);
+
+  useEffect(() => {
+    if (!open || !sheetRef.current) return;
+    gsap.fromTo(
+      sheetRef.current,
+      { y: 24, opacity: 0.4 },
+      { y: 0, opacity: 1, duration: 0.28, ease: "power3.out", clearProps: "transform" }
+    );
+  }, [open]);
+
+  if (!open || typeof document === "undefined") return null;
+
+  const parsed = parseTime12h(value);
+
+  return createPortal(
+    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center sm:p-4">
+      <div
+        onClick={onClose}
+        className="fixed inset-0 backdrop-blur-md"
+        style={{ background: "var(--backdrop-scrim)" }}
+      />
+
+      <div
+        ref={sheetRef}
+        className="glass-sheet relative z-10 w-full max-w-[360px] rounded-t-[28px] sm:rounded-[28px] p-5 pb-6 space-y-4 border border-[var(--sheet-border)]"
+      >
+        <div className="flex items-center justify-between gap-2">
+          <div>
+            <p className="text-[10px] font-mono uppercase tracking-wider text-theme-muted">
+              Custom Timing
+            </p>
+            <h3 className="font-display text-2xl font-bold tabular-nums text-theme mt-0.5">
+              {formatTime12h(value)}
+            </h3>
+          </div>
+
+          <div className="flex items-center gap-1 p-1 rounded-full glass-input">
+            {["AM", "PM"].map((p) => (
+              <button
+                key={p}
+                type="button"
+                onClick={() => {
+                  onVibrate?.();
+                  onChange(toTime24h(parsed.hour, parsed.minute, p));
+                }}
+                className={`px-3 h-8 rounded-full text-xs font-mono font-bold cursor-pointer transition ${
+                  parsed.period === p ? "btn-primary" : "text-theme-sub"
+                }`}
+              >
+                {p}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="space-y-1.5">
+          <span className="text-[10px] font-mono uppercase tracking-wider text-theme-muted">
+            Hour
+          </span>
+          <div className="grid grid-cols-4 gap-1.5">
+            {HOURS_12.map((h) => (
+              <button
+                key={h}
+                type="button"
+                onClick={() => {
+                  onVibrate?.();
+                  onChange(toTime24h(h, parsed.minute, parsed.period));
+                }}
+                className={`h-10 rounded-xl text-xs font-mono font-bold cursor-pointer active:scale-95 transition ${
+                  parsed.hour === h ? "btn-primary" : "glass-input text-theme"
+                }`}
+              >
+                {h}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="space-y-1.5">
+          <span className="text-[10px] font-mono uppercase tracking-wider text-theme-muted">
+            Minute
+          </span>
+          <div className="grid grid-cols-4 gap-1.5">
+            {MINUTES_LIST.map((m) => (
+              <button
+                key={m}
+                type="button"
+                onClick={() => {
+                  onVibrate?.();
+                  onChange(toTime24h(parsed.hour, m, parsed.period));
+                }}
+                className={`h-10 rounded-xl text-xs font-mono font-bold cursor-pointer active:scale-95 transition ${
+                  parsed.minute === m ? "btn-primary" : "glass-input text-theme"
+                }`}
+              >
+                :{m}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <button
+          type="button"
+          onClick={() => {
+            onVibrate?.();
+            onClose();
+          }}
+          className="w-full h-11 rounded-full btn-primary text-xs font-semibold cursor-pointer active:scale-[0.98] transition"
+        >
+          Done
+        </button>
+      </div>
+    </div>,
+    document.body
+  );
 }
 
 function GlassCalendarModal({
@@ -358,6 +618,8 @@ export default function AttendanceTab({
   const [termOpen, setTermOpen] = useState(false);
   const [confirmReset, setConfirmReset] = useState(false);
   const [calendarMode, setCalendarMode] = useState(null);
+  const [subjectPickerOpen, setSubjectPickerOpen] = useState(false);
+  const [timePickerOpen, setTimePickerOpen] = useState(false);
   const [newCourse, setNewCourse] = useState(subjects[0]?.code || "");
   const [newTime, setNewTime] = useState("09:00");
   const [pulsingKey, setPulsingKey] = useState("");
@@ -451,7 +713,6 @@ export default function AttendanceTab({
     onVibrate?.();
     const updatedDay = (safeTimetable[day] || []).filter((s) => s.id !== slotId);
 
-    // Also purge this deleted slot's entries from attendanceLogs so no ghost counts remain
     const cleanedLogs = {};
     Object.entries(logs).forEach(([dateKey, dLog]) => {
       if (!dLog) return;
@@ -548,7 +809,6 @@ export default function AttendanceTab({
     return { subjectStats: stats, totalAttended: att, totalConducted: cond };
   }, [subjects, logs, startDate, activeSlotIds]);
 
-  // Per-Subject 75% Compliance (VIT requires >= 75% in EACH subject)
   const loggedSubjectList = Object.values(subjectStats).filter((s) => s.conducted > 0);
   const safeSubjectList = loggedSubjectList.filter(
     (s) => (s.attended / s.conducted) * 100 >= 75
@@ -625,9 +885,9 @@ export default function AttendanceTab({
   };
 
   const courseMap = Object.fromEntries(subjects.map((s) => [s.code, s]));
+  const selectedSubjectObj = courseMap[newCourse] || subjects[0] || null;
   const activeSubTabIdx = SUB_TABS.findIndex((t) => t.id === subTab);
   const weekDays = useMemo(() => getWeekDates(selectedDate), [selectedDate]);
-  const parsedNewTime = parseTime12h(newTime);
 
   const heroStatusText = lecturesEnded
     ? "Lectures over · Final attendance locked"
@@ -1046,7 +1306,7 @@ export default function AttendanceTab({
                     </div>
                   </div>
 
-                  {/* Mon–Fri Pills (Sat & Sun = Weekend Holiday) */}
+                  {/* Mon–Fri Pills */}
                   <div className="grid grid-cols-5 gap-1.5" data-no-swipe>
                     {weekDays.map((w) => {
                       const isSelected = w.iso === selectedDate;
@@ -1253,7 +1513,7 @@ export default function AttendanceTab({
         )}
 
         {/* =====================================================
-            3. TIMETABLE TAB (Mon–Fri + 12-Hour VIT Slots)
+            3. TIMETABLE TAB (Custom Liquid Glass Pickers)
             ===================================================== */}
         {subTab === "timetable" && (
           <div className="space-y-3">
@@ -1280,25 +1540,27 @@ export default function AttendanceTab({
 
             <form onSubmit={addSlot} className="glass-card rounded-2xl p-4 space-y-3">
               <div>
-                <label className="text-[11px] text-theme-sub">Subject / Lab</label>
-                <select
-                  value={newCourse}
-                  onChange={(e) => setNewCourse(e.target.value)}
-                  className="mt-1 w-full glass-input rounded-xl px-3.5 py-3 text-xs text-theme outline-none"
+                <span className="text-[11px] text-theme-sub block">Subject / Lab</span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    onVibrate?.();
+                    setSubjectPickerOpen(true);
+                  }}
+                  className="mt-1.5 w-full glass-input rounded-2xl px-3.5 h-12 flex items-center justify-between gap-2.5 text-left cursor-pointer active:scale-[0.99] transition"
                 >
-                  {subjects.map((s) => (
-                    <option
-                      key={s.code}
-                      value={s.code}
-                      style={{
-                        backgroundColor: "var(--select-option-bg)",
-                        color: "var(--text-primary)",
-                      }}
-                    >
-                      {s.name} ({s.mode})
-                    </option>
-                  ))}
-                </select>
+                  <div className="min-w-0 flex items-center gap-2 flex-1">
+                    <span className="text-xs font-semibold text-theme truncate">
+                      {selectedSubjectObj?.name || "Choose subject"}
+                    </span>
+                    {selectedSubjectObj?.mode && (
+                      <span className="text-[10px] font-mono px-2 py-0.5 rounded-full glass-card text-theme-sub shrink-0">
+                        {selectedSubjectObj.mode}
+                      </span>
+                    )}
+                  </div>
+                  <ChevronDown size={15} className="text-theme-sub shrink-0" />
+                </button>
               </div>
 
               {/* VIT 12-Hour Quick Slot Chips */}
@@ -1325,73 +1587,19 @@ export default function AttendanceTab({
                 </div>
               </div>
 
-              {/* Custom 12-Hour Selector */}
+              {/* Custom 12-Hour Glass Time Button + Add Button */}
               <div className="flex items-center gap-2">
-                <div className="glass-input rounded-xl px-2.5 h-11 flex items-center gap-1 text-xs font-mono text-theme shrink-0">
-                  <select
-                    value={parsedNewTime.hour}
-                    onChange={(e) =>
-                      setNewTime(
-                        toTime24h(e.target.value, parsedNewTime.minute, parsedNewTime.period)
-                      )
-                    }
-                    className="bg-transparent outline-none cursor-pointer pr-0.5"
-                    aria-label="Hour"
-                  >
-                    {HOURS_12.map((h) => (
-                      <option
-                        key={h}
-                        value={h}
-                        style={{
-                          backgroundColor: "var(--select-option-bg)",
-                          color: "var(--text-primary)",
-                        }}
-                      >
-                        {h}
-                      </option>
-                    ))}
-                  </select>
-                  <span className="opacity-50">:</span>
-                  <select
-                    value={parsedNewTime.minute}
-                    onChange={(e) =>
-                      setNewTime(
-                        toTime24h(parsedNewTime.hour, e.target.value, parsedNewTime.period)
-                      )
-                    }
-                    className="bg-transparent outline-none cursor-pointer pr-0.5"
-                    aria-label="Minute"
-                  >
-                    {MINUTES_LIST.map((m) => (
-                      <option
-                        key={m}
-                        value={m}
-                        style={{
-                          backgroundColor: "var(--select-option-bg)",
-                          color: "var(--text-primary)",
-                        }}
-                      >
-                        {m}
-                      </option>
-                    ))}
-                  </select>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      onVibrate?.();
-                      setNewTime(
-                        toTime24h(
-                          parsedNewTime.hour,
-                          parsedNewTime.minute,
-                          parsedNewTime.period === "AM" ? "PM" : "AM"
-                        )
-                      );
-                    }}
-                    className="ml-1 px-2 py-1 rounded-lg btn-primary text-[10px] font-bold cursor-pointer"
-                  >
-                    {parsedNewTime.period}
-                  </button>
-                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    onVibrate?.();
+                    setTimePickerOpen(true);
+                  }}
+                  className="glass-input rounded-full px-3.5 h-11 inline-flex items-center gap-1.5 text-xs font-mono font-semibold text-theme shrink-0 cursor-pointer active:scale-95 transition"
+                >
+                  <Clock size={13} className="text-theme-sub" />
+                  <span>{formatTime12h(newTime)}</span>
+                </button>
 
                 <button
                   type="submit"
@@ -1440,7 +1648,24 @@ export default function AttendanceTab({
         )}
       </div>
 
-      {/* Custom Liquid Glass Calendar Modal */}
+      {/* Custom Liquid Glass Modals */}
+      <GlassSubjectPickerModal
+        open={subjectPickerOpen}
+        subjects={subjects}
+        value={newCourse}
+        onSelect={(code) => setNewCourse(code)}
+        onClose={() => setSubjectPickerOpen(false)}
+        onVibrate={onVibrate}
+      />
+
+      <GlassTimePickerModal
+        open={timePickerOpen}
+        value={newTime}
+        onChange={(t) => setNewTime(t)}
+        onClose={() => setTimePickerOpen(false)}
+        onVibrate={onVibrate}
+      />
+
       <GlassCalendarModal
         open={Boolean(calendarMode)}
         title={calendarMode === "startDate" ? "Sem Start Date" : "Pick Check-In Date"}
