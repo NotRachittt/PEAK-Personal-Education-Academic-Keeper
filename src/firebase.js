@@ -1,6 +1,8 @@
 import { initializeApp } from "firebase/app";
 import { getAuth, GoogleAuthProvider } from "firebase/auth";
 import { getFirestore } from "firebase/firestore";
+import { initializeAppCheck, ReCaptchaEnterpriseProvider } from "firebase/app-check";
+
 
 const firebaseConfig = {
   apiKey: "AIzaSyBaEwF5TYGES39xVVRicsUFyRIJbf0pqz4",
@@ -13,6 +15,16 @@ const firebaseConfig = {
 };
 
 const app = initializeApp(firebaseConfig);
+if (typeof window !== "undefined") {
+  if (import.meta.env.DEV) {
+    self.FIREBASE_APPCHECK_DEBUG_TOKEN = true;
+  }
+  initializeAppCheck(app, {
+    provider: new ReCaptchaEnterpriseProvider("6Lf8tkwuAAAAACM6rOdrjdkqpy5r_kUTZSHzD7Hd"),
+    isTokenAutoRefreshEnabled: true,
+  });
+}
+
 export const auth = getAuth(app);
 export const googleProvider = new GoogleAuthProvider();
 export const db = getFirestore(app);
