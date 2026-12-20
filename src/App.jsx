@@ -6,7 +6,7 @@ import {
   deleteUser,
   reauthenticateWithPopup,
 } from "firebase/auth";
-import { doc, getDoc, setDoc, deleteDoc } from "firebase/firestore";
+import { doc, getDoc, setDoc, deleteDoc, collection, addDoc, serverTimestamp } from "firebase/firestore";
 import gsap from "gsap";
 import { auth, googleProvider, db } from "./firebase";
 import {
@@ -73,10 +73,6 @@ const NAV_ITEMS = [
 const CREATOR_GITHUB_URL =
   "https://github.com/NotRachittt/PEAK-Personal-Education-Academic-Keeper";
 const CREATOR_INSTAGRAM_URL = "https://instagram.com/not.rachittt";
-const DEV_SUPPORT_EMAIL = "shriramerachit@gmail.com";
-const FORMSUBMIT_TOKEN = "3ab5357dd5cdc125befd145a0e3bb3ff";
-const BUG_REPORT_AJAX_URL = `https://formsubmit.co/ajax/${FORMSUBMIT_TOKEN}`;
-const BUG_REPORT_FORM_URL = `https://formsubmit.co/${FORMSUBMIT_TOKEN}`;
 
 const DEFAULT_PREFS = {
   theme: "dark",
@@ -1582,10 +1578,18 @@ export default function App() {
   const handleSubmitBugReport = async (e) => {
     e.preventDefault();
     const trimmed = bugMessage.trim();
-    if (!trimmed) return;
-
+    if (trimmed.length < 3) {
+      setBugError("Please write a short description (at least 3 characters).");
+      return;
+    }
     if (!navigator.onLine) {
       setBugError("You appear to be offline. Please check your internet and retry.");
+      return;
+    }
+
+    const lastTs = Number(localStorage.getItem("peak_last_bug_ts") || 0);
+    if (Date.now() - lastTs < 60000) {
+      setBugError("Please wait a minute before sending another report.");
       return;
     }
 
@@ -1593,58 +1597,24 @@ export default function App() {
     setBugSending(true);
     setBugError("");
 
-    const fields = {
-      _subject: `[PEAK ${APP_VERSION}] ${bugCategory} from ${profile.name}`,
-      _template: "table",
-      _captcha: "false",
-      Category: bugCategory,
-      Message: trimmed,
-      Student: `${profile.name} (${profile.rollNo})`,
-      Email: profile.email || user.email || "Unknown",
-      Academic: `${profile.branch} · Sem ${profile.currentSem}`,
-      AppVersion: APP_VERSION,
-      Theme: prefs.theme,
-      Device: `${window.innerWidth}x${window.innerHeight} · ${navigator.userAgent}`,
-    };
-
-    const formData = new FormData();
-    Object.entries(fields).forEach(([k, v]) => formData.append(k, v));
-
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 22000);
-
     try {
-      const res = await fetch(BUG_REPORT_AJAX_URL, {
-        method: "POST",
-        signal: controller.signal,
-        headers: { Accept: "application/json" },
-        body: formData,
+      await addDoc(collection(db, "bugReports"), {
+        uid: user.uid,
+        category: String(bugCategory).slice(0, 40),
+        message: trimmed.slice(0, 1000),
+        student: `${profile.name || "Student"} (${profile.rollNo || "N/A"})`.slice(0, 120),
+        academic: `${profile.branch} · Sem ${profile.currentSem}`.slice(0, 40),
+        appVersion: String(APP_VERSION).slice(0, 20),
+        theme: String(prefs.theme).slice(0, 16),
+        device: `${window.innerWidth}x${window.innerHeight} · ${navigator.userAgent}`.slice(0, 280),
+        createdAt: serverTimestamp(),
       });
-
-      const data = await res.json().catch(() => ({}));
-      const ok = res.ok && (data.success === "true" || data.success === true);
-
-      if (ok) {
-        setBugSent(true);
-        setBugMessage("");
-        return;
-      }
-
-      await submitViaHiddenIframe(fields);
+      localStorage.setItem("peak_last_bug_ts", String(Date.now()));
       setBugSent(true);
       setBugMessage("");
     } catch {
-      try {
-        await submitViaHiddenIframe(fields);
-        setBugSent(true);
-        setBugMessage("");
-      } catch {
-        setBugError(
-          "Couldn't send right now. Retry or send directly via your email app below."
-        );
-      }
+      setBugError("Couldn't send right now. Retry or open an issue on GitHub below.");
     } finally {
-      clearTimeout(timer);
       setBugSending(false);
     }
   };
@@ -2053,10 +2023,8 @@ export default function App() {
     ? "All 8 semesters · CGPA curve & comparison"
     : "Your live academic pass & account";
 
-  const mailtoFallbackHref = `mailto:${DEV_SUPPORT_EMAIL}?subject=${encodeURIComponent(
-    `[PEAK ${APP_VERSION}] ${bugCategory}`
-  )}&body=${encodeURIComponent(
-    `${bugMessage}\n\n---\nStudent: ${profile.name} (${profile.rollNo})\nBranch/Sem: ${profile.branch} Sem ${profile.currentSem}\nVersion: ${APP_VERSION}`
+  const mailtoFallbackHref = `${CREATOR_GITHUB_URL}/issues/new?template=bug_report.md&title=${encodeURIComponent(
+    `[Bug] ${bugCategory}: `
   )}`;
 
   // 3. Main Liquid Glass App Shell (Skeleton Handoff + Stage the Focus)

@@ -67,6 +67,33 @@ service cloud.firestore {
       allow write: if isAdmin();
     }
 
+  // Protected In-App Bug Reports (signed-in create only; admin reads/manages)
+    match /bugReports/{reportId} {
+      allow read, update, delete: if isAdmin();
+      allow create: if isSignedIn()
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.keys().hasOnly([
+          'uid', 'category', 'message', 'student',
+          'academic', 'appVersion', 'theme', 'device', 'createdAt'
+        ])
+        && request.resource.data.category is string
+        && request.resource.data.category.size() <= 40
+        && request.resource.data.message is string
+        && request.resource.data.message.size() >= 3
+        && request.resource.data.message.size() <= 1000
+        && request.resource.data.student is string
+        && request.resource.data.student.size() <= 120
+        && request.resource.data.academic is string
+        && request.resource.data.academic.size() <= 40
+        && request.resource.data.appVersion is string
+        && request.resource.data.appVersion.size() <= 20
+        && request.resource.data.theme is string
+        && request.resource.data.theme.size() <= 16
+        && request.resource.data.device is string
+        && request.resource.data.device.size() <= 300
+        && request.resource.data.createdAt == request.time;
+    }
+
     // Block everything else by default
     match /{document=**} {
       allow read, write: if false;
