@@ -1,0 +1,75 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isAdmin() {
+      return isSignedIn()
+        && request.auth.token.email_verified == true
+        && request.auth.token.email == "ADMIN_EMAIL_HERE";
+    }
+
+    function isValidUserFields(data) {
+      return (!('name' in data) || (data.name is string && data.name.size() <= 80))
+        && (!('rollNo' in data) || (data.rollNo is string && data.rollNo.size() <= 30))
+        && (!('branch' in data) || (data.branch is string && data.branch.size() <= 16))
+        && (!('currentSem' in data) || (data.currentSem is number && data.currentSem >= 1 && data.currentSem <= 8))
+        && (!('targetPointer' in data) || (data.targetPointer is number && data.targetPointer >= 0 && data.targetPointer <= 10))
+        && (!('semesters' in data) || (data.semesters is map && data.semesters.size() <= 8));
+    }
+
+    match /users/{userId} {
+      allow get: if isOwner(userId) || isAdmin();
+      allow list: if isAdmin();
+
+      allow create: if isOwner(userId)
+        && request.resource.data.uid == userId
+        && request.resource.data.email == request.auth.token.email
+        && request.resource.data.role == "student"
+        && request.resource.data.keys().hasOnly([
+          'uid', 'name', 'email', 'photoURL', 'rollNo',
+          'branch', 'currentSem', 'targetPointer', 'role',
+          'subjects', 'semesters', 'timetable', 'attendanceLogs'
+        ])
+        && isValidUserFields(request.resource.data);
+
+      allow update: if isAdmin() || (
+        isOwner(userId)
+        && request.resource.data.get('role', 'student') == resource.data.get('role', 'student')
+        && request.resource.data.get('uid', userId) == resource.data.get('uid', userId)
+        && request.resource.data.get('email', request.auth.token.email) == resource.data.get('email', request.auth.token.email)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'name', 'photoURL', 'rollNo', 'branch', 'currentSem',
+          'targetPointer', 'subjects', 'semesters', 'timetable', 'attendanceLogs'
+        ])
+        && isValidUserFields(request.resource.data)
+      );
+
+      allow delete: if isOwner(userId) || isAdmin();
+    }
+
+    // Future Admin Console collections (holidays, templates, grade scale)
+    match /settings/{docId} {
+      allow read: if isSignedIn();
+      allow write: if isAdmin();
+    }
+
+    match /templates/{docId} {
+      allow read: if isSignedIn();
+      allow write: if isAdmin();
+    }
+
+    // Block everything else by default
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
