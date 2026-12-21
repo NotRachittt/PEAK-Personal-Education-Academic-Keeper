@@ -20,7 +20,7 @@ if (typeof window !== "undefined") {
     self.FIREBASE_APPCHECK_DEBUG_TOKEN = true;
   }
   initializeAppCheck(app, {
-    provider: new ReCaptchaEnterpriseProvider("6Lf8tkwuAAAAACM6rOdrjdkqpy5r_kUTZSHzD7Hd"),
+    provider: new ReCaptchaEnterpriseProvider("6LcLEE0uAAAAAN2EQKHnITW3_B1WCCGG6yB9HI_Q"),
     isTokenAutoRefreshEnabled: true,
   });
 }
