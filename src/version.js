@@ -1,7 +1,25 @@
-export const APP_VERSION = "v2.5.3";
-export const APP_RELEASE_DATE = "2026-12-19";
+export const APP_VERSION = "v2.6.0";
+export const APP_RELEASE_DATE = "2026-12-22";
 
 export const VERSION_HISTORY = [
+  {
+    version: "v2.6.0",
+    date: "2026-12-22",
+    changes: [
+      "Rebuilt Home into a zero-duplicate living dashboard with a real-time Live Lecture Monitor",
+      "Added mood-shifting ambient aurora, live lecture progress track, per-subject bunk verdict, and tap-to-peek day timeline",
+      "Added T-Minus deadlines tracker for submissions, exams, and vivas with live day countdowns and a Liquid Glass calendar sheet",
+    ],
+  },
+  {
+    version: "v2.5.5",
+    date: "2026-12-21",
+    changes: [
+      "Migrated in-app bug reports to a protected Firestore collection and removed exposed personal email/FormSubmit tokens",
+      "Enabled and enforced Firebase App Check with Google Cloud Fraud Defense (reCAPTCHA Enterprise) for Firestore",
+      "Added debounced mark writes to protect Firebase quota during rapid edits",
+    ],
+  },
   {
     version: "v2.5.3",
     date: "2026-12-19",

@@ -2531,22 +2531,17 @@ export default function App() {
             )}
 
             {/* =================================================
-                TAB 1: HOME (Command Center)
+                TAB 1: HOME (Live Lecture Monitor + T-Minus)
                 ================================================= */}
             {!settingsOpen && tab === "home" && (
               <HomeTab
-                profile={profile}
                 viewingSem={viewingSem}
                 subjects={subjects}
-                sgpiStr={sgpiStr}
-                cgpaStats={cgpaStats}
                 timetable={activeSemBucket.timetable}
                 attendanceLogs={activeSemBucket.attendanceLogs}
                 attendanceMeta={activeSemBucket.attendanceMeta}
-                examCountdown={activeSemBucket.examCountdown}
-                showHomeTargets={prefs.showHomeTargets}
+                deadlines={activeSemBucket.deadlines}
                 onNavigateTab={navigateToTab}
-                onOpenSubject={openSubjectSheet}
                 onSaveSemPatch={(patch) => saveSemPatch(viewingSem, patch)}
                 onVibrate={vibrateTap}
               />

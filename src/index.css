@@ -1119,3 +1119,75 @@ html.reduced-motion .reveal-mask-inner,
 html.reduced-motion .origin-menu-panel {
   animation: none !important;
 }
+
+/* =========================================================
+   HOME LIVE LECTURE MONITOR & T-MINUS ANIMATIONS (v2.6.0)
+   ========================================================= */
+.live-monitor-card {
+  position: relative;
+  overflow: hidden;
+  transition: border-color 0.45s ease, box-shadow 0.45s ease;
+}
+
+.live-aura-blob {
+  position: absolute;
+  border-radius: 999px;
+  filter: blur(36px);
+  pointer-events: none;
+  will-change: transform;
+}
+
+.live-aura-a {
+  width: 190px;
+  height: 190px;
+  top: -70px;
+  right: -40px;
+  animation: liveAuraDriftA 8s ease-in-out infinite alternate;
+}
+
+.live-aura-b {
+  width: 165px;
+  height: 165px;
+  bottom: -65px;
+  left: -35px;
+  animation: liveAuraDriftB 10.5s ease-in-out infinite alternate;
+}
+
+@keyframes liveAuraDriftA {
+  0% { transform: translate3d(0, 0, 0) scale(1); }
+  100% { transform: translate3d(-44px, 24px, 0) scale(1.18); }
+}
+
+@keyframes liveAuraDriftB {
+  0% { transform: translate3d(0, 0, 0) scale(0.95); }
+  100% { transform: translate3d(48px, -22px, 0) scale(1.14); }
+}
+
+.live-progress-sheen {
+  position: relative;
+  overflow: hidden;
+}
+
+.live-progress-sheen::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(255, 255, 255, 0.45) 50%,
+    transparent 100%
+  );
+  transform: translateX(-100%);
+  animation: liveBarSweep 2.4s ease-in-out infinite;
+}
+
+@keyframes liveBarSweep {
+  0% { transform: translateX(-100%); }
+  100% { transform: translateX(140%); }
+}
+
+html.reduced-motion .live-aura-blob,
+html.reduced-motion .live-progress-sheen::after {
+  animation: none !important;
+}
