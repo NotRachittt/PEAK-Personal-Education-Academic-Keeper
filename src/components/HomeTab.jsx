@@ -11,6 +11,9 @@ import {
   CheckCheck,
   CalendarOff,
   CheckCircle2,
+  AlertTriangle,
+  Target,
+  ShieldCheck,
 } from "lucide-react";
 import { calcSubjectStats } from "../data/vitTemplates";
 
@@ -142,10 +145,17 @@ export default function HomeTab({
     return ids;
   }, [safeTimetable]);
 
-  const { loggedCount, safeCount, riskCount, overallPct } = useMemo(() => {
+  // Attendance stats + Smart Radar attendance alerts
+  const {
+    loggedCount,
+    safeCount,
+    riskCount,
+    overallPct,
+    attendanceAlerts,
+  } = useMemo(() => {
     const stats = {};
     subjects.forEach((s) => {
-      stats[s.code] = { attended: 0, conducted: 0 };
+      stats[s.code] = { ...s, attended: 0, conducted: 0 };
     });
 
     let att = 0;
@@ -162,7 +172,13 @@ export default function HomeTab({
           cond += 1;
           if (entry.status === "present") att += 1;
           if (!stats[entry.courseCode]) {
-            stats[entry.courseCode] = { attended: 0, conducted: 0 };
+            stats[entry.courseCode] = {
+              code: entry.courseCode,
+              name: "Subject",
+              mode: "Theory",
+              attended: 0,
+              conducted: 0,
+            };
           }
           stats[entry.courseCode].conducted += 1;
           if (entry.status === "present") stats[entry.courseCode].attended += 1;
@@ -171,16 +187,77 @@ export default function HomeTab({
     });
 
     const list = Object.values(stats).filter((s) => s.conducted > 0);
-    const safe = list.filter((s) => (s.attended / s.conducted) * 100 >= 75).length;
-    const risk = list.length - safe;
+    const below75 = [];
+    const onBorder = [];
+
+    list.forEach((s) => {
+      const pct = (s.attended / s.conducted) * 100;
+      if (pct < 75) {
+        const need = Math.ceil(3 * s.conducted - 4 * s.attended);
+        below75.push({
+          ...s,
+          pct: Math.round(pct),
+          level: "danger",
+          badge: `Need ${need}`,
+          hint: `Attend next ${need} for 75%`,
+        });
+      } else {
+        const canSkip = Math.floor(s.attended / 0.75 - s.conducted);
+        if (canSkip === 0) {
+          onBorder.push({
+            ...s,
+            pct: Math.round(pct),
+            level: "warn",
+            badge: "On 75%",
+            hint: "On border · Don't miss next",
+          });
+        }
+      }
+    });
+
+    below75.sort((a, b) => a.pct - b.pct);
+    onBorder.sort((a, b) => a.pct - b.pct);
+
+    const safe = list.length - below75.length;
+    const alerts = lecturesEnded
+      ? []
+      : [...below75.slice(0, 3), ...onBorder.slice(0, below75.length > 0 ? 1 : 2)];
 
     return {
       loggedCount: list.length,
       safeCount: safe,
-      riskCount: risk,
+      riskCount: below75.length,
       overallPct: cond > 0 ? Math.round((att / cond) * 100) : null,
+      attendanceAlerts: alerts,
     };
-  }, [subjects, logs, startDate, activeSlotIds]);
+  }, [subjects, logs, startDate, activeSlotIds, lecturesEnded]);
+
+  // Smart Radar: Marks progress + ESE 9-Pointer Targets
+  const { gradedCount, eseTargets } = useMemo(() => {
+    let graded = 0;
+    const targets = [];
+
+    subjects.forEach((sub) => {
+      const st = calcSubjectStats(sub);
+      if (st.grade !== "-") {
+        graded += 1;
+        return;
+      }
+      const hasInt =
+        sub.isaDirect !== "" || sub.mse1 !== "" || sub.mse2 !== "";
+      if (showHomeTargets && hasInt && sub.eseMax > 0) {
+        targets.push({
+          sub,
+          st,
+          intMax: sub.isaMax + sub.mseMax,
+          sortScore: st.needForA === null ? 999 : st.needForA / sub.eseMax,
+        });
+      }
+    });
+
+    targets.sort((a, b) => b.sortScore - a.sortScore);
+    return { gradedCount: graded, eseTargets: targets.slice(0, 3) };
+  }, [subjects, showHomeTargets]);
 
   const streakDays = useMemo(() => {
     const validDates = Object.keys(logs)
@@ -268,6 +345,7 @@ export default function HomeTab({
   };
 
   const hasAttendRisk = !lecturesEnded && riskCount > 0;
+  const hasRadarItems = attendanceAlerts.length > 0 || eseTargets.length > 0;
 
   const renderTodaySlotCard = (slot, isMarked) => {
     const status = todayLog[slot.id]?.status;
@@ -712,66 +790,163 @@ export default function HomeTab({
         )}
       </div>
 
-      {/* Temporary Subjects Preview (Replaced by Smart Radar in Step 3) */}
-      <div className="soothe-enter space-y-2.5 pt-1">
-        <div className="flex items-center justify-between px-1">
+      {/* BLOCK 3: Smart Radar (Urgency-Only — Replaces Full Subjects List) */}
+      <div className="soothe-enter space-y-2.5">
+        <div className="flex items-center justify-between px-1 gap-2">
           <h2 className="font-display text-base font-semibold text-theme">
-            Sem {viewingSem} Subjects
+            Smart Radar
           </h2>
           <button
+            type="button"
             onClick={() => onNavigateTab("marks")}
-            className="text-xs text-theme-sub hover:text-theme flex items-center gap-0.5 cursor-pointer transition"
+            className="text-xs text-theme-sub hover:text-theme inline-flex items-center gap-0.5 cursor-pointer transition"
           >
-            See all <ChevronRight size={14} />
+            All marks ({gradedCount}/{subjects.length}) <ChevronRight size={14} />
           </button>
         </div>
 
-        <div className="space-y-2">
-          {subjects.map((sub) => {
-            const st = calcSubjectStats(sub);
-            const hasInt =
-              sub.isaDirect !== "" || sub.mse1 !== "" || sub.mse2 !== "";
+        {hasRadarItems ? (
+          <div className="space-y-2">
+            {/* Priority 1: Attendance Risk / Borderline Subjects */}
+            {attendanceAlerts.map((item) => {
+              const isDanger = item.level === "danger";
+              return (
+                <button
+                  key={`att-${item.code}`}
+                  type="button"
+                  onClick={() => onNavigateTab("attendance")}
+                  style={
+                    isDanger
+                      ? {
+                          background: "rgba(244, 63, 94, 0.08)",
+                          borderColor: "rgba(244, 63, 94, 0.25)",
+                        }
+                      : {
+                          background: "rgba(245, 158, 11, 0.08)",
+                          borderColor: "rgba(245, 158, 11, 0.24)",
+                        }
+                  }
+                  className="w-full text-left glass-card glass-card-interactive active:scale-[0.985] rounded-2xl px-4 py-3.5 flex items-center justify-between gap-3 cursor-pointer"
+                >
+                  <div className="flex items-center gap-3 min-w-0">
+                    <div
+                      className={`w-9 h-9 rounded-full flex items-center justify-center shrink-0 ${
+                        isDanger
+                          ? "bg-rose-500/15 text-rose-500"
+                          : "bg-amber-500/15 text-amber-500"
+                      }`}
+                    >
+                      <AlertTriangle size={15} />
+                    </div>
+                    <div className="min-w-0">
+                      <p className="text-sm font-semibold text-theme truncate">
+                        {item.name}
+                      </p>
+                      <p
+                        className={`text-[11px] mt-0.5 truncate ${
+                          isDanger ? "text-rose-500" : "text-amber-500"
+                        }`}
+                      >
+                        {item.pct}% · {item.hint}
+                      </p>
+                    </div>
+                  </div>
 
-            return (
+                  <span
+                    className={`text-[11px] font-mono font-semibold px-2.5 py-1 rounded-full shrink-0 ${
+                      isDanger
+                        ? "bg-rose-500/15 text-rose-500"
+                        : "bg-amber-500/15 text-amber-500"
+                    }`}
+                  >
+                    {item.badge}
+                  </span>
+                </button>
+              );
+            })}
+
+            {/* Priority 2: ESE 9-Pointer Targets (When Internals Entered) */}
+            {eseTargets.map(({ sub, st, intMax }) => (
               <button
-                key={sub.code}
+                key={`ese-${sub.code}`}
+                type="button"
                 onClick={() => onOpenSubject(sub.code)}
                 className="w-full text-left glass-card glass-card-interactive active:scale-[0.985] rounded-2xl px-4 py-3.5 flex items-center justify-between gap-3 cursor-pointer"
               >
-                <div className="min-w-0">
-                  <p className="text-sm font-semibold text-theme truncate">
-                    {sub.name}
-                  </p>
-                  <p className="text-[11px] font-mono text-theme-sub mt-0.5">
-                    {sub.mode}
-                  </p>
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className="w-9 h-9 rounded-full bg-sky-500/15 text-sky-500 flex items-center justify-center shrink-0">
+                    <Target size={15} />
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-sm font-semibold text-theme truncate">
+                      {sub.name}
+                    </p>
+                    <p className="text-[11px] font-mono text-theme-sub mt-0.5 truncate">
+                      Int {st.internalTotal}/{intMax} ·{" "}
+                      {st.needForA !== null ? "9-Pt ESE Target" : "Tap to update"}
+                    </p>
+                  </div>
                 </div>
 
-                <div className="text-right shrink-0">
-                  {st.grade !== "-" ? (
-                    <span
-                      className={`text-xs font-mono font-semibold px-2.5 py-1 rounded-full ${
-                        st.grade === "O"
-                          ? "bg-emerald-500/15 text-emerald-500 border border-emerald-500/20"
-                          : st.grade === "A"
-                          ? "bg-sky-500/15 text-sky-500 border border-sky-500/20"
-                          : "glass-input text-theme-sub"
-                      }`}
-                    >
-                      {st.grade} · {st.pct}%
-                    </span>
-                  ) : showHomeTargets && hasInt && st.needForA !== null ? (
-                    <span className="text-[11px] font-mono text-theme-sub">
-                      Need {st.needForA}/{sub.eseMax}
-                    </span>
-                  ) : (
-                    <ChevronRight size={16} className="text-theme-muted" />
-                  )}
-                </div>
+                <span className="text-[11px] font-mono font-semibold px-2.5 py-1 rounded-full bg-sky-500/15 text-sky-500 shrink-0">
+                  {st.needForA !== null
+                    ? `${st.needForA}/${sub.eseMax}`
+                    : "Edit"}
+                </span>
               </button>
-            );
-          })}
-        </div>
+            ))}
+          </div>
+        ) : loggedCount > 0 ? (
+          <div
+            style={{
+              background: "rgba(16, 185, 129, 0.08)",
+              borderColor: "rgba(16, 185, 129, 0.22)",
+            }}
+            className="glass-card rounded-2xl px-4 py-3.5 flex items-center justify-between gap-3"
+          >
+            <div className="flex items-center gap-3 min-w-0">
+              <div className="w-9 h-9 rounded-full bg-emerald-500/15 text-emerald-500 flex items-center justify-center shrink-0">
+                <ShieldCheck size={16} />
+              </div>
+              <div className="min-w-0">
+                <p className="text-xs font-semibold text-theme">
+                  All {loggedCount} subjects safe (≥75%)
+                </p>
+                <p className="text-[11px] text-theme-sub mt-0.5 truncate">
+                  {gradedCount === 0
+                    ? "Enter internal marks to unlock ESE targets"
+                    : `${gradedCount}/${subjects.length} subjects graded in Sem ${viewingSem}`}
+                </p>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => onNavigateTab("marks")}
+              className="px-3 h-8 rounded-full glass-input text-[11px] font-semibold text-theme cursor-pointer shrink-0 active:scale-95 transition"
+            >
+              Marks
+            </button>
+          </div>
+        ) : (
+          <div className="glass-card rounded-2xl px-4 py-4 flex items-center justify-between gap-3">
+            <div className="min-w-0">
+              <p className="text-xs font-semibold text-theme">
+                All clear on your radar
+              </p>
+              <p className="text-[11px] text-theme-sub mt-0.5">
+                Low-attendance warnings & ESE targets show up here automatically.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => onNavigateTab("marks")}
+              className="px-3.5 h-9 rounded-full glass-input text-[11px] font-semibold text-theme cursor-pointer shrink-0 active:scale-95 transition"
+            >
+              Marks
+            </button>
+          </div>
+        )}
       </div>
     </div>
   );
