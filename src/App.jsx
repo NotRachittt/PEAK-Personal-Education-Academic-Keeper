@@ -20,6 +20,7 @@ import { APP_VERSION, VERSION_HISTORY } from "./version";
 import SubjectDrawer from "./components/SubjectDrawer";
 import AttendanceTab from "./components/AttendanceTab";
 import StatsTab from "./components/StatsTab";
+import HomeTab from "./components/HomeTab";
 import {
   Home,
   BookOpen,
@@ -2530,128 +2531,25 @@ export default function App() {
             )}
 
             {/* =================================================
-                TAB 1: HOME (Reveal with Marks)
+                TAB 1: HOME (Command Center)
                 ================================================= */}
             {!settingsOpen && tab === "home" && (
-              <div className="space-y-4">
-                <div
-                  onClick={() => navigateToTab("stats")}
-                  className="soothe-enter glass-card glass-card-interactive rounded-[26px] p-5 space-y-3 cursor-pointer active:scale-[0.99]"
-                >
-                  <div className="grid grid-cols-2 divide-x divide-[var(--divider)]">
-                    <div className="pr-4">
-                      <p className="text-[11px] text-theme-sub">Sem {viewingSem} SGPA</p>
-                      <div className="reveal-mask mt-1">
-                        <div
-                          key={`home-sgpa-${viewingSem}-${sgpiStr ?? "none"}`}
-                          className="reveal-mask-inner gap-0.5"
-                        >
-                          <span className="font-display text-4xl font-bold tabular-nums tracking-tight text-theme">
-                            {sgpiStr ? sgpiStr.split(".")[0] : "--"}
-                          </span>
-                          {sgpiStr && (
-                            <span className="font-display text-xl font-bold text-theme-sub">
-                              .{sgpiStr.split(".")[1]}
-                            </span>
-                          )}
-                        </div>
-                      </div>
-                    </div>
-
-                    <div className="pl-4">
-                      <p className="text-[11px] text-theme-sub">Overall CGPA</p>
-                      <div className="reveal-mask mt-1">
-                        <div
-                          key={`home-cgpa-${cgpaStats.cgpaStr ?? "none"}`}
-                          className="reveal-mask-inner gap-0.5"
-                        >
-                          <span className="font-display text-4xl font-bold tabular-nums tracking-tight text-theme">
-                            {cgpaStats.cgpaStr ? cgpaStats.cgpaStr.split(".")[0] : "--"}
-                          </span>
-                          {cgpaStats.cgpaStr && (
-                            <span className="font-display text-xl font-bold text-theme-sub">
-                              .{cgpaStats.cgpaStr.split(".")[1]}
-                            </span>
-                          )}
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className="pt-2.5 border-t border-theme flex items-center justify-between text-xs">
-                    <span className="text-theme-sub">
-                      View CGPA Curve & Sem Comparison
-                    </span>
-                    <span className="font-mono text-emerald-500 inline-flex items-center gap-1">
-                      Goal {formatPointer(profile.targetPointer)}
-                      <ChevronRight size={14} className="text-theme-muted" />
-                    </span>
-                  </div>
-                </div>
-
-                <div className="soothe-enter space-y-2.5 pt-1">
-                  <div className="flex items-center justify-between px-1">
-                    <h2 className="font-display text-base font-semibold text-theme">
-                      Sem {viewingSem} Subjects
-                    </h2>
-                    <button
-                      onClick={() => navigateToTab("marks")}
-                      className="text-xs text-theme-sub hover:text-theme flex items-center gap-0.5 cursor-pointer transition"
-                    >
-                      See all <ChevronRight size={14} />
-                    </button>
-                  </div>
-
-                  <div className="space-y-2">
-                    {subjects.map((sub) => {
-                      const st = calcSubjectStats(sub);
-                      const hasInt =
-                        sub.isaDirect !== "" || sub.mse1 !== "" || sub.mse2 !== "";
-
-                      return (
-                        <button
-                          key={sub.code}
-                          onClick={() => openSubjectSheet(sub.code)}
-                          className="w-full text-left glass-card glass-card-interactive active:scale-[0.985] rounded-2xl px-4 py-3.5 flex items-center justify-between gap-3 cursor-pointer"
-                        >
-                          <div className="min-w-0">
-                            <p className="text-sm font-semibold text-theme truncate">
-                              {sub.name}
-                            </p>
-                            <p className="text-[11px] font-mono text-theme-sub mt-0.5">
-                              {sub.mode}
-                            </p>
-                          </div>
-
-                          <div className="text-right shrink-0">
-                            {st.grade !== "-" ? (
-                              <span
-                                className={`text-xs font-mono font-semibold px-2.5 py-1 rounded-full ${
-                                  st.grade === "O"
-                                    ? "bg-emerald-500/15 text-emerald-500 border border-emerald-500/20"
-                                    : st.grade === "A"
-                                    ? "bg-sky-500/15 text-sky-500 border border-sky-500/20"
-                                    : "glass-input text-theme-sub"
-                                }`}
-                              >
-                                {st.grade} · {st.pct}%
-                              </span>
-                            ) : prefs.showHomeTargets &&
-                              hasInt &&
-                              st.needForA !== null ? (
-                              <span className="text-[11px] font-mono text-theme-sub">
-                                Need {st.needForA}/{sub.eseMax}
-                              </span>
-                            ) : (
-                              <ChevronRight size={16} className="text-theme-muted" />
-                            )}
-                          </div>
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-              </div>
+              <HomeTab
+                profile={profile}
+                viewingSem={viewingSem}
+                subjects={subjects}
+                sgpiStr={sgpiStr}
+                cgpaStats={cgpaStats}
+                timetable={activeSemBucket.timetable}
+                attendanceLogs={activeSemBucket.attendanceLogs}
+                attendanceMeta={activeSemBucket.attendanceMeta}
+                examCountdown={activeSemBucket.examCountdown}
+                showHomeTargets={prefs.showHomeTargets}
+                onNavigateTab={navigateToTab}
+                onOpenSubject={openSubjectSheet}
+                onSaveSemPatch={(patch) => saveSemPatch(viewingSem, patch)}
+                onVibrate={vibrateTap}
+              />
             )}
 
             {/* =================================================
