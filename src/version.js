@@ -1,7 +1,16 @@
-export const APP_VERSION = "v2.6.0";
-export const APP_RELEASE_DATE = "2026-12-22";
+export const APP_VERSION = "v2.6.1";
+export const APP_RELEASE_DATE = "2026-12-24";
 
 export const VERSION_HISTORY = [
+  {
+    version: "v2.6.1",
+    date: "2026-12-24",
+    changes: [
+      "Upgraded typography app-wide to Sora (headers) and Plus Jakarta Sans with tabular numerals, replacing JetBrains Mono across UI badges",
+      "Decluttered the Home Live Lecture card by removing the progress bar, nested boxes, and neon pills",
+      "Redesigned T-Minus into a unified editorial Reminders list with calendar date stamps, monochrome countdowns, visible check rings, and auto-collapse past 4 items",
+    ],
+  },
   {
     version: "v2.6.0",
     date: "2026-12-22",

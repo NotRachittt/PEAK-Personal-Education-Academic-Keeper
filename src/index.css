@@ -218,7 +218,7 @@ html.light {
   }
 
   body {
-    font-family: "Inter", -apple-system, BlinkMacSystemFont, sans-serif;
+    font-family: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, sans-serif;
     background-color: var(--bg-app);
     color: var(--text-primary);
     overflow-x: clip;
@@ -226,14 +226,15 @@ html.light {
     scrollbar-width: none;
     -ms-overflow-style: none;
     transition: background-color 0.32s ease, color 0.32s ease;
+    -webkit-font-smoothing: antialiased;
   }
 
   h1,
   h2,
   h3,
   .font-display {
-    font-family: "Outfit", "Inter", sans-serif;
-    letter-spacing: -0.02em;
+    font-family: "Sora", "Plus Jakarta Sans", sans-serif;
+    letter-spacing: -0.03em;
   }
 
   *::-webkit-scrollbar {
@@ -243,7 +244,9 @@ html.light {
   }
 
   .font-mono {
-    font-family: "JetBrains Mono", monospace;
+    font-family: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, sans-serif;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: -0.01em;
   }
 
   button,

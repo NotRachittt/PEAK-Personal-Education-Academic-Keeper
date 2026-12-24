@@ -5,7 +5,6 @@ import {
   ChevronRight,
   ChevronDown,
   ChevronLeft,
-  Clock,
   Flame,
   Lock,
   Plus,
@@ -13,15 +12,13 @@ import {
   Trash2,
   Calendar,
   X,
-  CalendarOff,
-  Sparkles,
-  BookOpen,
 } from "lucide-react";
 
 const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri"];
 const ALL_WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const CAL_HEADERS = ["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"];
-const DEADLINE_CATEGORIES = ["Submission", "Exam", "Viva", "Task"];
+const REMINDER_TYPES = ["Submission", "Exam", "Viva", "Task"];
+const VISIBLE_REMINDER_CAP = 4;
 
 function toISO(dateObj) {
   const y = dateObj.getFullYear();
@@ -61,6 +58,15 @@ function formatShortDate(iso) {
     day: "numeric",
     month: "short",
   });
+}
+
+function getDateParts(iso) {
+  if (!iso) return { day: "--", month: "" };
+  const d = parseISO(iso);
+  return {
+    day: String(d.getDate()).padStart(2, "0"),
+    month: d.toLocaleDateString("en-IN", { month: "short" }).toUpperCase(),
+  };
 }
 
 function timeToMinutes(time24) {
@@ -136,97 +142,57 @@ function summarizeDayLog(dLog, activeSlotIds) {
 }
 
 function getBunkVerdict(stat) {
-  if (!stat || stat.conducted === 0) {
-    return {
-      label: "No attendance logged yet",
-      short: "New",
-      pctText: null,
-      tone: "neutral",
-    };
-  }
+  if (!stat || stat.conducted === 0) return null;
   const pct = Math.round((stat.attended / stat.conducted) * 100);
   if ((stat.attended / stat.conducted) * 100 >= 75) {
     const canSkip = Math.floor(stat.attended / 0.75 - stat.conducted);
     if (canSkip > 0) {
       return {
-        label: `Safe to bunk · ${canSkip} ${canSkip === 1 ? "lecture" : "lectures"} left`,
+        label: `Safe to bunk · ${canSkip} left`,
         short: `Bunk +${canSkip}`,
         pctText: `${pct}%`,
         tone: "safe",
       };
     }
     return {
-      label: "On 75% border · Don't skip",
-      short: "On 75%",
+      label: "On 75% border · Don't miss",
+      short: "75%",
       pctText: `${pct}%`,
       tone: "warn",
     };
   }
   const need = Math.ceil(3 * stat.conducted - 4 * stat.attended);
   return {
-    label: `Must attend · Need next ${need} for 75%`,
+    label: `Must attend · Need ${need}`,
     short: `Need ${need}`,
     pctText: `${pct}%`,
     tone: "danger",
   };
 }
 
-function getMoodStyles(mood) {
-  switch (mood) {
-    case "danger":
-      return {
-        border: "rgba(244, 63, 94, 0.3)",
-        blobA: "rgba(244, 63, 94, 0.24)",
-        blobB: "rgba(251, 113, 133, 0.14)",
-        accentText: "text-rose-500",
-        pillClass: "bg-rose-500/15 border border-rose-500/30 text-rose-500",
-        barFill: "linear-gradient(90deg, #f43f5e, #fb7185)",
-        dotColor: "#f43f5e",
-      };
-    case "warn":
-      return {
-        border: "rgba(245, 158, 11, 0.28)",
-        blobA: "rgba(245, 158, 11, 0.22)",
-        blobB: "rgba(251, 191, 36, 0.13)",
-        accentText: "text-amber-500",
-        pillClass: "bg-amber-500/15 border border-amber-500/30 text-amber-500",
-        barFill: "linear-gradient(90deg, #f59e0b, #fbbf24)",
-        dotColor: "#f59e0b",
-      };
-    case "live":
-      return {
-        border: "rgba(14, 165, 233, 0.3)",
-        blobA: "rgba(14, 165, 233, 0.24)",
-        blobB: "rgba(99, 102, 241, 0.16)",
-        accentText: "text-sky-400",
-        pillClass: "bg-sky-500/15 border border-sky-500/30 text-sky-400",
-        barFill: "linear-gradient(90deg, #38bdf8, #34d399)",
-        dotColor: "#38bdf8",
-      };
-    case "safe":
-      return {
-        border: "rgba(16, 185, 129, 0.26)",
-        blobA: "rgba(16, 185, 129, 0.2)",
-        blobB: "rgba(56, 189, 248, 0.12)",
-        accentText: "text-emerald-500",
-        pillClass: "bg-emerald-500/15 border border-emerald-500/25 text-emerald-500",
-        barFill: "linear-gradient(90deg, #10b981, #34d399)",
-        dotColor: "#10b981",
-      };
-    default:
-      return {
-        border: "var(--glass-card-border)",
-        blobA: "rgba(129, 140, 248, 0.16)",
-        blobB: "rgba(56, 189, 248, 0.1)",
-        accentText: "text-theme-sub",
-        pillClass: "glass-input text-theme-sub",
-        barFill: "linear-gradient(90deg, #818cf8, #38bdf8)",
-        dotColor: "#818cf8",
-      };
+function getAuraStyles(mood) {
+  if (mood === "danger") {
+    return {
+      blobA: "rgba(244, 63, 94, 0.16)",
+      blobB: "rgba(255, 255, 255, 0.04)",
+      border: "rgba(244, 63, 94, 0.22)",
+    };
   }
+  if (mood === "safe") {
+    return {
+      blobA: "rgba(16, 185, 129, 0.14)",
+      blobB: "rgba(255, 255, 255, 0.04)",
+      border: "rgba(16, 185, 129, 0.2)",
+    };
+  }
+  return {
+    blobA: "rgba(255, 255, 255, 0.09)",
+    blobB: "rgba(255, 255, 255, 0.04)",
+    border: "var(--glass-card-border)",
+  };
 }
 
-function TMinusModal({
+function ReminderModal({
   open,
   todayISO,
   subjects,
@@ -302,8 +268,8 @@ function TMinusModal({
   const quickDates = [
     { label: "Today", iso: todayISO },
     { label: "Tomorrow", iso: addDaysISO(todayISO, 1) },
-    { label: "+3d", iso: addDaysISO(todayISO, 3) },
-    { label: "+1 wk", iso: addDaysISO(todayISO, 7) },
+    { label: "In 3d", iso: addDaysISO(todayISO, 3) },
+    { label: "Next wk", iso: addDaysISO(todayISO, 7) },
   ];
 
   const handleSubmit = (e) => {
@@ -312,7 +278,7 @@ function TMinusModal({
     if (!cleaned || !dueDate) return;
     onVibrate?.();
     onSave({
-      id: editingItem?.id || `tm_${Date.now()}`,
+      id: editingItem?.id || `rem_${Date.now()}`,
       title: cleaned.slice(0, 80),
       category,
       courseCode,
@@ -340,14 +306,9 @@ function TMinusModal({
         </div>
 
         <div className="flex items-center justify-between gap-2">
-          <div>
-            <p className="text-[10px] font-mono uppercase tracking-wider text-theme-muted">
-              T-Minus Countdown
-            </p>
-            <h3 className="font-display text-xl font-bold text-theme mt-0.5">
-              {editingItem ? "Edit Deadline" : "Add to T-Minus"}
-            </h3>
-          </div>
+          <h3 className="font-display text-xl font-semibold text-theme">
+            {editingItem ? "Edit Reminder" : "New Reminder"}
+          </h3>
           <button
             type="button"
             onClick={onClose}
@@ -359,9 +320,8 @@ function TMinusModal({
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-4">
-          {/* Category Chips */}
           <div className="grid grid-cols-4 gap-1.5">
-            {DEADLINE_CATEGORIES.map((cat) => (
+            {REMINDER_TYPES.map((cat) => (
               <button
                 key={cat}
                 type="button"
@@ -378,9 +338,8 @@ function TMinusModal({
             ))}
           </div>
 
-          {/* Title Input */}
           <div className="space-y-1.5">
-            <label className="text-xs text-theme-sub">What's coming up?</label>
+            <label className="text-xs text-theme-sub">Title</label>
             <input
               required
               autoFocus
@@ -391,30 +350,29 @@ function TMinusModal({
                 category === "Exam"
                   ? "e.g. MSE-1, ESE starts"
                   : category === "Viva"
-                  ? "e.g. Microcontrollers Lab Viva"
-                  : "e.g. MTC Assignment 4"
+                  ? "e.g. Microcontrollers Viva"
+                  : "e.g. EDC Assignment 04"
               }
               className="w-full glass-input rounded-2xl px-4 py-3 text-sm text-theme placeholder:text-theme-muted outline-none"
             />
           </div>
 
-          {/* Due Date Quick Chips + Custom Glass Calendar */}
           <div className="space-y-2">
             <div className="flex items-center justify-between">
-              <span className="text-xs text-theme-sub">Due Date</span>
+              <span className="text-xs text-theme-sub">Date</span>
               <button
                 type="button"
                 onClick={() => {
                   onVibrate?.();
                   setCalOpen((o) => !o);
                 }}
-                className="inline-flex items-center gap-1.5 text-xs font-mono text-emerald-500 cursor-pointer"
+                className="inline-flex items-center gap-1.5 text-xs font-semibold text-theme cursor-pointer"
               >
-                <Calendar size={12} />
+                <Calendar size={12} className="text-theme-sub" />
                 <span>{formatShortDate(dueDate)}</span>
                 <ChevronDown
                   size={12}
-                  className={`transition-transform duration-200 ${
+                  className={`text-theme-sub transition-transform duration-200 ${
                     calOpen ? "rotate-180" : ""
                   }`}
                 />
@@ -430,7 +388,7 @@ function TMinusModal({
                     onVibrate?.();
                     setDueDate(qd.iso);
                   }}
-                  className={`h-9 rounded-xl text-[11px] font-mono font-semibold cursor-pointer transition ${
+                  className={`h-9 rounded-xl text-[11px] font-semibold cursor-pointer transition ${
                     dueDate === qd.iso ? "btn-primary" : "glass-input text-theme-sub"
                   }`}
                 >
@@ -474,7 +432,7 @@ function TMinusModal({
 
                   <div className="grid grid-cols-7 gap-1 text-center">
                     {CAL_HEADERS.map((h) => (
-                      <span key={h} className="text-[10px] font-mono text-theme-muted py-0.5">
+                      <span key={h} className="text-[10px] text-theme-muted py-0.5">
                         {h}
                       </span>
                     ))}
@@ -490,12 +448,12 @@ function TMinusModal({
                             setDueDate(cell.iso);
                             setCalOpen(false);
                           }}
-                          className={`h-8 rounded-lg text-[11px] font-mono cursor-pointer transition ${
+                          className={`h-8 rounded-lg text-[11px] tabular-nums cursor-pointer transition ${
                             cell.isSelected
                               ? "btn-primary font-bold"
                               : cell.isToday
-                              ? "glass-card text-emerald-500 font-bold"
-                              : "text-theme hover:bg-white/5"
+                              ? "glass-card text-theme font-bold"
+                              : "text-theme-sub hover:text-theme"
                           }`}
                         >
                           {cell.day}
@@ -508,7 +466,6 @@ function TMinusModal({
             </div>
           </div>
 
-          {/* Optional Linked Subject */}
           <div className="space-y-1.5">
             <span className="text-xs text-theme-sub block">Subject (Optional)</span>
             <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
@@ -522,7 +479,7 @@ function TMinusModal({
                   courseCode === "" ? "btn-primary" : "glass-input text-theme-sub"
                 }`}
               >
-                General
+                None
               </button>
               {subjects.map((s) => (
                 <button
@@ -542,7 +499,6 @@ function TMinusModal({
             </div>
           </div>
 
-          {/* Action Buttons */}
           <div className="flex items-center gap-2 pt-2">
             {editingItem && (
               <button
@@ -552,8 +508,8 @@ function TMinusModal({
                   onDelete(editingItem.id);
                   onClose();
                 }}
-                className="w-12 h-12 rounded-full bg-rose-500/15 border border-rose-500/25 text-rose-500 flex items-center justify-center shrink-0 cursor-pointer active:scale-95 transition"
-                aria-label="Delete deadline"
+                className="w-12 h-12 rounded-full bg-rose-500/12 border border-rose-500/25 text-rose-500 flex items-center justify-center shrink-0 cursor-pointer active:scale-95 transition"
+                aria-label="Delete reminder"
               >
                 <Trash2 size={16} />
               </button>
@@ -592,12 +548,12 @@ export default function HomeTab({
   onVibrate,
 }) {
   const [now, setNow] = useState(() => new Date());
-  const [timelineOpen, setTimelineOpen] = useState(false);
+  const [scheduleOpen, setScheduleOpen] = useState(false);
   const [modalOpen, setModalOpen] = useState(false);
   const [editingItem, setEditingItem] = useState(null);
+  const [showAllReminders, setShowAllReminders] = useState(false);
   const [showCompleted, setShowCompleted] = useState(false);
 
-  // Live clock tick every 30s so ongoing progress & countdown stay alive
   useEffect(() => {
     const id = setInterval(() => setNow(new Date()), 30000);
     return () => clearInterval(id);
@@ -613,7 +569,7 @@ export default function HomeTab({
   const meta = attendanceMeta || {};
   const startDate = meta.startDate || "";
   const lecturesEnded = Boolean(meta.lecturesEnded);
-  const deadlineList = Array.isArray(deadlines) ? deadlines : [];
+  const reminderList = Array.isArray(deadlines) ? deadlines : [];
 
   const courseMap = useMemo(
     () => Object.fromEntries(subjects.map((s) => [s.code, s])),
@@ -630,7 +586,6 @@ export default function HomeTab({
 
   const hasAnyTimetable = activeSlotIds.size > 0;
 
-  // Per-subject attendance stats for instant Bunk Verdicts
   const subjectStats = useMemo(() => {
     const stats = {};
     subjects.forEach((s) => {
@@ -656,7 +611,6 @@ export default function HomeTab({
     return stats;
   }, [subjects, logs, startDate, activeSlotIds]);
 
-  // Streak for subtle badge in monitor header
   const streakDays = useMemo(() => {
     const validDates = Object.keys(logs)
       .filter((d) => (!startDate || d >= startDate) && d <= todayISO)
@@ -695,7 +649,6 @@ export default function HomeTab({
     return count;
   }, [logs, safeTimetable, startDate, todayISO, activeSlotIds]);
 
-  // Live Lecture Monitor Calculation
   const monitor = useMemo(() => {
     const todayLog = logs[todayISO] || {};
     const isTodayHoliday = Boolean(todayLog.__holiday);
@@ -704,7 +657,6 @@ export default function HomeTab({
         ? []
         : enrichDaySlots(safeTimetable[todayKey] || [], courseMap);
 
-    // Find next active class day for evening / weekend / holiday preview
     const findNextClassDay = () => {
       for (let offset = 1; offset <= 7; offset += 1) {
         const nextIso = addDaysISO(todayISO, offset);
@@ -726,11 +678,11 @@ export default function HomeTab({
     };
 
     if (lecturesEnded) {
-      return { state: "ese_locked", mood: "safe", timelineSlots: [], timelineTitle: "" };
+      return { state: "ese_locked", mood: "safe", timelineSlots: [], timelineLabel: "" };
     }
 
     if (!hasAnyTimetable) {
-      return { state: "no_timetable", mood: "calm", timelineSlots: [], timelineTitle: "" };
+      return { state: "no_timetable", mood: "neutral", timelineSlots: [], timelineLabel: "" };
     }
 
     const activeSlot = todaySlots.find(
@@ -745,32 +697,15 @@ export default function HomeTab({
         (s) => s.startMin >= activeSlot.endMin && todayLog[s.id]?.status !== "cancelled"
       );
       const verdict = getBunkVerdict(subjectStats[activeSlot.courseCode]);
-      const progressPct = Math.min(
-        100,
-        Math.max(
-          5,
-          ((nowMinutes - activeSlot.startMin) /
-            Math.max(1, activeSlot.endMin - activeSlot.startMin)) *
-            100
-        )
-      );
-      const mood =
-        verdict.tone === "danger"
-          ? "danger"
-          : verdict.tone === "warn"
-          ? "warn"
-          : "live";
-
       return {
         state: "live",
-        mood,
+        mood: verdict?.tone === "danger" ? "danger" : verdict?.tone === "safe" ? "safe" : "neutral",
         slot: activeSlot,
         nextAfter,
         verdict,
-        progressPct,
         minsLeft: activeSlot.endMin - nowMinutes,
         timelineSlots: todaySlots,
-        timelineTitle: `Today · ${todayKey}`,
+        timelineLabel: "Today",
       };
     }
 
@@ -780,39 +715,25 @@ export default function HomeTab({
 
     if (upcomingSlot) {
       const verdict = getBunkVerdict(subjectStats[upcomingSlot.courseCode]);
-      const minsUntil = upcomingSlot.startMin - nowMinutes;
-      const mood =
-        verdict.tone === "danger"
-          ? "danger"
-          : verdict.tone === "warn"
-          ? "warn"
-          : verdict.tone === "safe"
-          ? "safe"
-          : "calm";
-
       return {
         state: "up_next",
-        mood,
+        mood: verdict?.tone === "danger" ? "danger" : verdict?.tone === "safe" ? "safe" : "neutral",
         slot: upcomingSlot,
         verdict,
-        minsUntil,
-        remainingCount: todaySlots.filter(
-          (s) => s.startMin >= upcomingSlot.startMin && todayLog[s.id]?.status !== "cancelled"
-        ).length,
+        minsUntil: upcomingSlot.startMin - nowMinutes,
         timelineSlots: todaySlots,
-        timelineTitle: `Today · ${todayKey}`,
+        timelineLabel: "Today",
       };
     }
 
     const nextDay = findNextClassDay();
     return {
       state: isTodayWeekend ? "weekend" : isTodayHoliday ? "holiday" : "done_today",
-      mood: "calm",
+      mood: "neutral",
       nextDay,
+      verdict: nextDay ? getBunkVerdict(subjectStats[nextDay.slots[0].courseCode]) : null,
       timelineSlots: nextDay?.slots || [],
-      timelineTitle: nextDay
-        ? `${nextDay.label} · ${formatShortDate(nextDay.iso)}`
-        : "",
+      timelineLabel: nextDay ? nextDay.label : "",
     };
   }, [
     logs,
@@ -827,299 +748,186 @@ export default function HomeTab({
     subjectStats,
   ]);
 
-  const moodStyle = getMoodStyles(monitor.mood);
+  const aura = getAuraStyles(monitor.mood);
 
-  // T-Minus Deadlines sorting & actions
-  const activeDeadlines = useMemo(
+  const activeReminders = useMemo(
     () =>
-      deadlineList
+      reminderList
         .filter((d) => !d.done)
         .sort((a, b) => (a.date || "").localeCompare(b.date || "")),
-    [deadlineList]
+    [reminderList]
   );
 
-  const completedDeadlines = useMemo(
+  const completedReminders = useMemo(
     () =>
-      deadlineList
+      reminderList
         .filter((d) => d.done)
         .sort((a, b) => (b.date || "").localeCompare(a.date || "")),
-    [deadlineList]
+    [reminderList]
   );
 
-  const saveDeadline = async (item) => {
-    const exists = deadlineList.some((d) => d.id === item.id);
+  const visibleReminders = showAllReminders
+    ? activeReminders
+    : activeReminders.slice(0, VISIBLE_REMINDER_CAP);
+  const hiddenCount = Math.max(0, activeReminders.length - VISIBLE_REMINDER_CAP);
+
+  const saveReminder = async (item) => {
+    const exists = reminderList.some((d) => d.id === item.id);
     const next = exists
-      ? deadlineList.map((d) => (d.id === item.id ? item : d))
-      : [...deadlineList, item];
+      ? reminderList.map((d) => (d.id === item.id ? item : d))
+      : [...reminderList, item];
     await onSaveSemPatch({ deadlines: next });
   };
 
-  const toggleDeadlineDone = async (id) => {
+  const toggleReminderDone = async (id) => {
     onVibrate?.();
-    const next = deadlineList.map((d) =>
+    const next = reminderList.map((d) =>
       d.id === id ? { ...d, done: !d.done } : d
     );
     await onSaveSemPatch({ deadlines: next });
   };
 
-  const deleteDeadline = async (id) => {
-    const next = deadlineList.filter((d) => d.id !== id);
+  const deleteReminder = async (id) => {
+    const next = reminderList.filter((d) => d.id !== id);
     await onSaveSemPatch({ deadlines: next });
   };
 
   const clearCompleted = async () => {
     onVibrate?.();
-    const next = deadlineList.filter((d) => !d.done);
+    const next = reminderList.filter((d) => !d.done);
     await onSaveSemPatch({ deadlines: next });
     setShowCompleted(false);
   };
 
-  const getCountdownBadge = (isoDate) => {
+  const formatCountdown = (isoDate) => {
     const diff = diffDaysISO(todayISO, isoDate);
-    if (diff < 0) {
-      return {
-        text: `${Math.abs(diff)}d late`,
-        urgent: true,
-        pillClass: "bg-rose-500/15 border border-rose-500/30 text-rose-500",
-      };
-    }
-    if (diff === 0) {
-      return {
-        text: "TODAY",
-        urgent: true,
-        pillClass: "bg-rose-500/15 border border-rose-500/30 text-rose-500",
-      };
-    }
-    if (diff === 1) {
-      return {
-        text: "1d left",
-        urgent: true,
-        pillClass: "bg-amber-500/15 border border-amber-500/30 text-amber-500",
-      };
-    }
-    if (diff === 2) {
-      return {
-        text: "2d left",
-        urgent: true,
-        pillClass: "bg-amber-500/15 border border-amber-500/25 text-amber-500",
-      };
-    }
-    if (diff <= 7) {
-      return {
-        text: `${diff}d left`,
-        urgent: false,
-        pillClass: "bg-sky-500/15 border border-sky-500/25 text-sky-400",
-      };
-    }
-    return {
-      text: `${diff}d`,
-      urgent: false,
-      pillClass: "glass-input text-theme-sub",
-    };
-  };
-
-  const renderVerdictRow = (verdict) => {
-    const toneClass =
-      verdict.tone === "danger"
-        ? "bg-rose-500/15 border-rose-500/30 text-rose-500"
-        : verdict.tone === "warn"
-        ? "bg-amber-500/15 border-amber-500/30 text-amber-500"
-        : verdict.tone === "safe"
-        ? "bg-emerald-500/15 border-emerald-500/25 text-emerald-500"
-        : "glass-input border-transparent text-theme-sub";
-
-    return (
-      <div
-        className={`rounded-2xl px-3.5 py-2.5 border flex items-center justify-between gap-2 ${toneClass}`}
-      >
-        <span className="text-xs font-semibold truncate">{verdict.label}</span>
-        {verdict.pctText && (
-          <span className="text-[11px] font-mono font-bold shrink-0">
-            {verdict.pctText}
-          </span>
-        )}
-      </div>
-    );
+    if (diff < 0) return { label: `${Math.abs(diff)}d ago`, urgent: true };
+    if (diff === 0) return { label: "Today", urgent: true };
+    if (diff === 1) return { label: "Tomorrow", urgent: false };
+    return { label: `${diff}d`, urgent: false };
   };
 
   return (
     <div className="space-y-6">
       {/* =========================================================
-          1. LIVE LECTURE MONITOR (Living Aura + Progress Track)
+          1. MINIMAL LIVE LECTURE CARD (3 Clean Lines · Zero Clutter)
           ========================================================= */}
       <div
-        style={{ borderColor: moodStyle.border }}
+        style={{ borderColor: aura.border }}
         className="soothe-enter glass-card live-monitor-card rounded-[28px] p-5"
       >
-        {/* Ambient Moving Liquid Blobs */}
         <div
           className="live-aura-blob live-aura-a"
-          style={{ background: moodStyle.blobA }}
+          style={{ background: aura.blobA }}
           aria-hidden="true"
         />
         <div
           className="live-aura-blob live-aura-b"
-          style={{ background: moodStyle.blobB }}
+          style={{ background: aura.blobB }}
           aria-hidden="true"
         />
-        <div className="card-sheen" aria-hidden="true" />
 
         <div className="relative z-10 space-y-4">
-          {/* Top Status Row */}
-          <div className="flex items-center justify-between gap-2">
+          {/* Row 1: Quiet Status + Time */}
+          <div className="flex items-center justify-between gap-2 text-xs">
             <div className="flex items-center gap-2 min-w-0">
               {monitor.state === "live" ? (
-                <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-sky-500/15 border border-sky-500/30 text-[10px] font-mono font-bold tracking-wider text-sky-400">
-                  <span className="relative flex h-2 w-2">
-                    <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-sky-400 opacity-75" />
-                    <span className="relative inline-flex rounded-full h-2 w-2 bg-sky-400" />
+                <span className="inline-flex items-center gap-2 font-medium text-theme">
+                  <span className="relative flex h-2 w-2 shrink-0">
+                    <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
+                    <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500" />
                   </span>
-                  LIVE NOW
+                  <span>Live · {formatDuration(monitor.minsLeft)} left</span>
                 </span>
               ) : monitor.state === "up_next" ? (
-                <span
-                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-mono font-bold tracking-wider ${moodStyle.pillClass}`}
-                >
-                  <Clock size={11} />
-                  IN {formatDuration(monitor.minsUntil).toUpperCase()}
+                <span className="font-medium text-theme-sub">
+                  Up next · in {formatDuration(monitor.minsUntil)}
                 </span>
               ) : monitor.state === "ese_locked" ? (
-                <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-500/15 border border-emerald-500/25 text-[10px] font-mono font-bold tracking-wider text-emerald-500">
-                  <Lock size={10} />
-                  ESE MODE
+                <span className="inline-flex items-center gap-1.5 font-medium text-emerald-500">
+                  <Lock size={12} /> ESE Mode
                 </span>
               ) : monitor.state === "no_timetable" ? (
-                <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full glass-input text-[10px] font-mono uppercase tracking-wider text-theme-sub">
-                  <Sparkles size={11} />
-                  LECTURE RADAR
-                </span>
+                <span className="font-medium text-theme-sub">Today's Radar</span>
               ) : (
-                <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full glass-input text-[10px] font-mono uppercase tracking-wider text-theme-sub">
-                  {monitor.state === "holiday" ? (
-                    <CalendarOff size={11} />
-                  ) : (
-                    <Clock size={11} />
-                  )}
-                  {monitor.state === "weekend"
-                    ? `WEEKEND · ${todayKey}`
-                    : monitor.state === "holiday"
-                    ? "HOLIDAY"
-                    : "ALL DONE TODAY"}
-                </span>
-              )}
-
-              {streakDays > 0 && (
-                <span className="inline-flex items-center gap-0.5 px-2 py-1 rounded-full bg-amber-500/15 text-amber-500 text-[10px] font-mono font-semibold shrink-0">
-                  <Flame size={10} className="fill-current" />
-                  {streakDays}d
+                <span className="font-medium text-theme-sub">
+                  {monitor.nextDay
+                    ? `${monitor.nextDay.label} · ${formatShortDate(monitor.nextDay.iso)}`
+                    : `${todayKey} · ${formatShortDate(todayISO)}`}
                 </span>
               )}
             </div>
 
-            <span className="text-[11px] font-mono text-theme-sub shrink-0">
-              {todayKey} · {formatShortDate(todayISO)}
-            </span>
+            <div className="flex items-center gap-2 shrink-0 text-theme-sub tabular-nums">
+              {streakDays > 0 && (
+                <span className="inline-flex items-center gap-0.5 text-[11px] font-semibold text-theme">
+                  <Flame size={12} className="text-emerald-500" />
+                  {streakDays}d
+                </span>
+              )}
+              <span className="text-[11px]">
+                {monitor.state === "live" || monitor.state === "up_next"
+                  ? formatTime12h(monitor.slot.time)
+                  : `${todayKey} · ${formatShortDate(todayISO)}`}
+              </span>
+            </div>
           </div>
 
-          {/* Center Body by Live State */}
+          {/* Row 2: Sculptural Hero Title + Single Context Line */}
           {monitor.state === "live" && (
-            <div className="space-y-3.5">
-              <div>
-                <h2 className="font-display text-2xl font-bold tracking-tight text-theme leading-snug">
-                  {monitor.slot.meta?.name || "Lecture"}
-                </h2>
-                <p className="text-xs font-mono text-theme-sub mt-1">
-                  {formatTime12h(monitor.slot.time)} –{" "}
-                  {formatTime12h(monitor.slot.endTime24)} ·{" "}
-                  {monitor.slot.meta?.mode || "Lecture"}
-                </p>
-              </div>
-
-              {/* Moving Progress Timeline */}
-              <div className="space-y-1.5">
-                <div className="flex items-center justify-between text-[10px] font-mono text-theme-sub">
-                  <span>{formatTime12h(monitor.slot.time)}</span>
-                  <span className="text-theme font-semibold">
-                    {formatDuration(monitor.minsLeft)} left
-                  </span>
-                  <span>{formatTime12h(monitor.slot.endTime24)}</span>
-                </div>
-                <div
-                  className="relative h-2 w-full rounded-full overflow-hidden"
-                  style={{ backgroundColor: "var(--divider)" }}
-                >
-                  <div
-                    className="live-progress-sheen h-full rounded-full transition-all duration-700"
-                    style={{
-                      width: `${monitor.progressPct}%`,
-                      background: moodStyle.barFill,
-                    }}
-                  />
-                </div>
-              </div>
-
-              {renderVerdictRow(monitor.verdict)}
-
-              {monitor.nextAfter && (
-                <p className="text-[11px] font-mono text-theme-sub truncate">
-                  Next: {formatTime12h(monitor.nextAfter.time)} ·{" "}
-                  <span className="text-theme">
-                    {monitor.nextAfter.meta?.name || "Class"}
-                  </span>
-                </p>
-              )}
+            <div className="space-y-1">
+              <h2 className="font-display text-[26px] font-semibold tracking-tight text-theme leading-tight">
+                {monitor.slot.meta?.name || "Lecture"}
+              </h2>
+              <p className="text-xs text-theme-sub truncate">
+                {monitor.slot.meta?.mode || "Lecture"} · Ends{" "}
+                {formatTime12h(monitor.slot.endTime24)}
+                {monitor.nextAfter
+                  ? ` · Next: ${monitor.nextAfter.meta?.name || "Class"}`
+                  : ""}
+              </p>
             </div>
           )}
 
           {monitor.state === "up_next" && (
-            <div className="space-y-3.5">
-              <div>
-                <p className="text-[11px] font-mono uppercase tracking-wider text-theme-muted">
-                  Up Next
-                </p>
-                <h2 className="font-display text-2xl font-bold tracking-tight text-theme leading-snug mt-0.5">
-                  {monitor.slot.meta?.name || "Lecture"}
-                </h2>
-                <p className="text-xs font-mono text-theme-sub mt-1">
-                  Starts {formatTime12h(monitor.slot.time)} ·{" "}
-                  {monitor.slot.meta?.mode || "Lecture"} ·{" "}
-                  {monitor.remainingCount}{" "}
-                  {monitor.remainingCount === 1 ? "class" : "classes"} left today
-                </p>
-              </div>
-
-              {renderVerdictRow(monitor.verdict)}
+            <div className="space-y-1">
+              <h2 className="font-display text-[26px] font-semibold tracking-tight text-theme leading-tight">
+                {monitor.slot.meta?.name || "Lecture"}
+              </h2>
+              <p className="text-xs text-theme-sub">
+                {monitor.slot.meta?.mode || "Lecture"} · Starts at{" "}
+                {formatTime12h(monitor.slot.time)}
+              </p>
             </div>
           )}
 
           {monitor.state === "ese_locked" && (
-            <div className="space-y-1.5">
-              <h2 className="font-display text-2xl font-bold tracking-tight text-theme">
+            <div className="space-y-1">
+              <h2 className="font-display text-2xl font-semibold text-theme">
                 Sem {viewingSem} Lectures Over
               </h2>
-              <p className="text-xs text-theme-sub leading-relaxed">
-                Final attendance is locked. Lock in for your upcoming papers below.
+              <p className="text-xs text-theme-sub">
+                Final attendance locked — focus on exams below.
               </p>
             </div>
           )}
 
           {monitor.state === "no_timetable" && (
             <div className="space-y-3">
-              <div>
-                <h2 className="font-display text-xl font-bold tracking-tight text-theme">
-                  Turn on Live Lecture Radar
+              <div className="space-y-1">
+                <h2 className="font-display text-xl font-semibold text-theme">
+                  Set up your timetable
                 </h2>
-                <p className="text-xs text-theme-sub mt-1 leading-relaxed">
-                  Add your Mon–Fri timetable once and Home will track your ongoing
-                  lecture, countdowns, and bunk margin automatically.
+                <p className="text-xs text-theme-sub leading-relaxed">
+                  Add your Mon–Fri classes once to see live classes and bunk margins here.
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => onNavigateTab("attendance")}
-                className="inline-flex items-center gap-1.5 px-4 h-10 rounded-full btn-primary text-xs font-semibold cursor-pointer active:scale-95 transition"
+                className="inline-flex items-center gap-1.5 px-4 h-9 rounded-full btn-primary text-xs font-semibold cursor-pointer active:scale-95 transition"
               >
-                Setup Timetable <ChevronRight size={14} />
+                Add Timetable <ChevronRight size={14} />
               </button>
             </div>
           )}
@@ -1127,149 +935,150 @@ export default function HomeTab({
           {(monitor.state === "done_today" ||
             monitor.state === "weekend" ||
             monitor.state === "holiday") && (
-            <div className="space-y-2.5">
+            <div className="space-y-1">
               {monitor.nextDay ? (
                 <>
-                  <div>
-                    <p className="text-[11px] font-mono uppercase tracking-wider text-theme-muted">
-                      Next Class Day · {monitor.nextDay.label}
-                    </p>
-                    <h2 className="font-display text-2xl font-bold tracking-tight text-theme mt-0.5">
-                      {monitor.nextDay.slots.length}{" "}
-                      {monitor.nextDay.slots.length === 1 ? "class" : "classes"} ·{" "}
-                      {formatTime12h(monitor.nextDay.slots[0].time)}
-                    </h2>
-                    <p className="text-xs text-theme-sub mt-1 truncate">
-                      First up:{" "}
-                      <span className="text-theme font-medium">
-                        {monitor.nextDay.slots[0].meta?.name || "Lecture"}
-                      </span>
-                    </p>
-                  </div>
-                  {renderVerdictRow(
-                    getBunkVerdict(subjectStats[monitor.nextDay.slots[0].courseCode])
-                  )}
+                  <h2 className="font-display text-2xl font-semibold text-theme leading-tight">
+                    {monitor.nextDay.slots[0].meta?.name || "Lecture"}
+                  </h2>
+                  <p className="text-xs text-theme-sub">
+                    First class at {formatTime12h(monitor.nextDay.slots[0].time)} ·{" "}
+                    {monitor.nextDay.slots.length} total
+                  </p>
                 </>
               ) : (
-                <div>
-                  <h2 className="font-display text-xl font-bold text-theme">
-                    Clear schedule ahead
+                <>
+                  <h2 className="font-display text-xl font-semibold text-theme">
+                    Clear ahead
                   </h2>
-                  <p className="text-xs text-theme-sub mt-1">
-                    No upcoming lectures found in your Mon–Fri timetable.
+                  <p className="text-xs text-theme-sub">
+                    No classes scheduled in your timetable.
                   </p>
-                </div>
+                </>
               )}
             </div>
           )}
 
-          {/* Tap-to-Peek Expandable Day Timeline */}
-          {monitor.timelineSlots.length > 0 && (
-            <div className="pt-2 border-t border-theme">
-              <button
-                type="button"
-                onClick={() => {
-                  onVibrate?.();
-                  setTimelineOpen((o) => !o);
-                }}
-                className="w-full flex items-center justify-between text-[11px] font-mono text-theme-sub hover:text-theme cursor-pointer transition"
-              >
-                <span>
-                  {timelineOpen ? "Hide" : "Peek"} {monitor.timelineTitle} (
-                  {monitor.timelineSlots.length})
-                </span>
-                <ChevronDown
-                  size={14}
-                  className={`transition-transform duration-300 ${
-                    timelineOpen ? "rotate-180" : ""
-                  }`}
-                />
-              </button>
+          {/* Row 3: Minimal Inline Footer (Verdict + Expand Schedule) */}
+          {(monitor.verdict || monitor.timelineSlots.length > 0) && (
+            <div className="pt-3 border-t border-theme space-y-0">
+              <div className="flex items-center justify-between gap-3 text-xs">
+                {monitor.verdict ? (
+                  <span
+                    className={`font-medium truncate ${
+                      monitor.verdict.tone === "danger"
+                        ? "text-rose-500"
+                        : monitor.verdict.tone === "safe"
+                        ? "text-emerald-500"
+                        : "text-theme-sub"
+                    }`}
+                  >
+                    {monitor.verdict.label}
+                  </span>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => onNavigateTab("attendance")}
+                    className="text-theme-muted hover:text-theme transition cursor-pointer"
+                  >
+                    Log attendance
+                  </button>
+                )}
 
-              <div className={`inline-expand-wrap ${timelineOpen ? "is-open" : ""}`}>
-                <div className="inline-expand-inner">
-                  <div className="pt-3 space-y-2">
-                    {monitor.timelineSlots.map((slot) => {
-                      const isLiveSlot =
-                        monitor.state === "live" && monitor.slot?.id === slot.id;
-                      const isPastToday =
-                        (monitor.state === "live" || monitor.state === "up_next") &&
-                        nowMinutes >= slot.endMin;
-                      const v = getBunkVerdict(subjectStats[slot.courseCode]);
+                {monitor.timelineSlots.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onVibrate?.();
+                      setScheduleOpen((o) => !o);
+                    }}
+                    className="inline-flex items-center gap-1 text-theme-sub hover:text-theme font-medium shrink-0 cursor-pointer transition"
+                  >
+                    <span>
+                      {monitor.timelineLabel} ({monitor.timelineSlots.length})
+                    </span>
+                    <ChevronDown
+                      size={13}
+                      className={`transition-transform duration-300 ${
+                        scheduleOpen ? "rotate-180" : ""
+                      }`}
+                    />
+                  </button>
+                )}
+              </div>
 
-                      return (
-                        <div
-                          key={slot.id}
-                          className={`rounded-xl px-3 py-2 flex items-center justify-between gap-2 text-xs ${
-                            isLiveSlot
-                              ? "bg-sky-500/12 border border-sky-500/25"
-                              : "glass-input"
-                          } ${isPastToday ? "opacity-50" : ""}`}
-                        >
-                          <div className="min-w-0 flex items-center gap-2.5">
-                            <span
-                              className={`w-1.5 h-1.5 rounded-full shrink-0 ${
-                                isLiveSlot
-                                  ? "bg-sky-400 animate-pulse"
-                                  : isPastToday
-                                  ? "bg-zinc-500"
-                                  : "bg-emerald-500/70"
-                              }`}
-                            />
-                            <div className="min-w-0">
-                              <p className="font-semibold text-theme truncate">
-                                {slot.meta?.name || "Subject"}
-                              </p>
-                              <p className="text-[10px] font-mono text-theme-muted">
-                                {formatTime12h(slot.time)} · {slot.meta?.mode || "Theory"}
-                              </p>
-                            </div>
-                          </div>
+              {/* Quiet Inline Schedule Sheet (No Capsule Spam) */}
+              {monitor.timelineSlots.length > 0 && (
+                <div className={`inline-expand-wrap ${scheduleOpen ? "is-open" : ""}`}>
+                  <div className="inline-expand-inner">
+                    <div className="mt-3 pt-2 border-t border-theme divide-y divide-[var(--divider)]">
+                      {monitor.timelineSlots.map((slot) => {
+                        const isLiveSlot =
+                          monitor.state === "live" && monitor.slot?.id === slot.id;
+                        const isPast =
+                          (monitor.state === "live" || monitor.state === "up_next") &&
+                          nowMinutes >= slot.endMin;
+                        const v = getBunkVerdict(subjectStats[slot.courseCode]);
 
-                          <span
-                            className={`text-[10px] font-mono font-semibold px-2 py-0.5 rounded-full shrink-0 ${
-                              v.tone === "danger"
-                                ? "bg-rose-500/15 text-rose-500"
-                                : v.tone === "warn"
-                                ? "bg-amber-500/15 text-amber-500"
-                                : v.tone === "safe"
-                                ? "bg-emerald-500/15 text-emerald-500"
-                                : "text-theme-muted"
+                        return (
+                          <div
+                            key={slot.id}
+                            className={`py-2.5 flex items-center justify-between gap-3 text-xs ${
+                              isPast ? "opacity-40" : ""
                             }`}
                           >
-                            {v.short}
-                          </span>
-                        </div>
-                      );
-                    })}
+                            <div className="flex items-center gap-3 min-w-0">
+                              <span className="text-[11px] text-theme-muted tabular-nums w-16 shrink-0">
+                                {formatTime12h(slot.time)}
+                              </span>
+                              <span
+                                className={`truncate ${
+                                  isLiveSlot
+                                    ? "font-semibold text-theme"
+                                    : "font-medium text-theme-sub"
+                                }`}
+                              >
+                                {slot.meta?.name || "Subject"}
+                              </span>
+                            </div>
 
-                    <button
-                      type="button"
-                      onClick={() => onNavigateTab("attendance")}
-                      className="w-full pt-1 text-right text-[11px] font-mono text-emerald-500 inline-flex items-center justify-end gap-0.5 cursor-pointer"
-                    >
-                      Open full check-in <ChevronRight size={12} />
-                    </button>
+                            {v && (
+                              <span
+                                className={`text-[11px] font-medium tabular-nums shrink-0 ${
+                                  v.tone === "danger"
+                                    ? "text-rose-500"
+                                    : v.tone === "safe"
+                                    ? "text-emerald-500"
+                                    : "text-theme-sub"
+                                }`}
+                              >
+                                {v.short}
+                              </span>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
                   </div>
                 </div>
-              </div>
+              )}
             </div>
           )}
         </div>
       </div>
 
       {/* =========================================================
-          2. T-MINUS (Deadlines, Exams & Submissions Tracker)
+          2. REMINDERS (Single Unified Editorial Agenda — Zero Capsules)
           ========================================================= */}
       <div className="soothe-enter space-y-3">
-        <div className="flex items-center justify-between px-1 gap-2">
-          <div className="flex items-center gap-2">
+        <div className="flex items-center justify-between px-1">
+          <div className="flex items-baseline gap-2">
             <h2 className="font-display text-base font-semibold text-theme">
-              T-Minus
+              Reminders
             </h2>
-            {activeDeadlines.length > 0 && (
-              <span className="text-[10px] font-mono px-2 py-0.5 rounded-full glass-input text-theme-sub">
-                {activeDeadlines.length}
+            {activeReminders.length > 0 && (
+              <span className="text-xs text-theme-muted tabular-nums">
+                {activeReminders.length}
               </span>
             )}
           </div>
@@ -1281,14 +1090,14 @@ export default function HomeTab({
               setEditingItem(null);
               setModalOpen(true);
             }}
-            className="inline-flex items-center gap-1 px-3 h-8 rounded-full btn-primary text-xs font-semibold cursor-pointer active:scale-95 transition"
+            className="inline-flex items-center gap-1 text-xs font-semibold text-theme hover:opacity-80 cursor-pointer transition"
           >
-            <Plus size={13} />
+            <Plus size={14} />
             <span>Add</span>
           </button>
         </div>
 
-        {activeDeadlines.length === 0 ? (
+        {activeReminders.length === 0 ? (
           <button
             type="button"
             onClick={() => {
@@ -1296,100 +1105,132 @@ export default function HomeTab({
               setEditingItem(null);
               setModalOpen(true);
             }}
-            className="w-full glass-card glass-card-interactive rounded-[24px] p-6 text-center space-y-2 cursor-pointer active:scale-[0.99]"
+            className="w-full glass-card rounded-[24px] px-5 py-6 text-left flex items-center justify-between gap-4 cursor-pointer active:scale-[0.99] transition"
           >
-            <div className="w-10 h-10 rounded-full glass-input text-theme-sub flex items-center justify-center mx-auto">
-              <Calendar size={17} />
+            <div className="space-y-0.5">
+              <p className="text-sm font-semibold text-theme">All clear</p>
+              <p className="text-xs text-theme-sub">
+                Add submissions, vivas, or exam dates here.
+              </p>
             </div>
-            <p className="text-sm font-semibold text-theme">
-              Nothing on the clock
-            </p>
-            <p className="text-xs text-theme-sub max-w-[240px] mx-auto leading-relaxed">
-              Drop your upcoming MSE/ESE dates, viva slots, or submissions here so
-              nothing gets lost in class chats.
-            </p>
+            <div className="w-9 h-9 rounded-full glass-input flex items-center justify-center text-theme shrink-0">
+              <Plus size={16} />
+            </div>
           </button>
         ) : (
-          <div className="space-y-2">
-            {activeDeadlines.map((item) => {
-              const badge = getCountdownBadge(item.date);
+          <div className="glass-card rounded-[24px] overflow-hidden divide-y divide-[var(--divider)]">
+            {visibleReminders.map((item) => {
+              const dp = getDateParts(item.date);
+              const cd = formatCountdown(item.date);
               const linkedSub = item.courseCode ? courseMap[item.courseCode] : null;
 
               return (
                 <div
                   key={item.id}
-                  className="glass-card glass-card-interactive rounded-2xl px-3.5 py-3.5 flex items-center justify-between gap-3"
+                  className="px-4 py-3.5 flex items-center gap-3.5 transition-colors hover:bg-white/[0.02]"
                 >
-                  <div className="flex items-center gap-3 min-w-0 flex-1">
+                  {/* Crisp Editorial Calendar Date Stamp */}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onVibrate?.();
+                      setEditingItem(item);
+                      setModalOpen(true);
+                    }}
+                    className="w-10 shrink-0 text-center pr-3 border-r border-theme cursor-pointer"
+                  >
+                    <span className="font-display text-base font-semibold leading-none text-theme block tabular-nums">
+                      {dp.day}
+                    </span>
+                    <span className="text-[9px] font-semibold tracking-wider text-theme-muted block mt-1">
+                      {dp.month}
+                    </span>
+                  </button>
+
+                  {/* Title & Quiet Metadata */}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onVibrate?.();
+                      setEditingItem(item);
+                      setModalOpen(true);
+                    }}
+                    className="min-w-0 flex-1 text-left cursor-pointer"
+                  >
+                    <p className="text-sm font-semibold text-theme truncate">
+                      {item.title}
+                    </p>
+                    <p className="text-[11px] text-theme-sub truncate mt-0.5">
+                      {item.category || "Task"}
+                      {linkedSub ? ` · ${linkedSub.name}` : ""}
+                    </p>
+                  </button>
+
+                  {/* Clean Monochrome Countdown + Visible Check Ring */}
+                  <div className="flex items-center gap-2.5 shrink-0">
+                    <span
+                      className={`text-xs font-medium tabular-nums inline-flex items-center gap-1.5 ${
+                        cd.urgent ? "text-rose-500" : "text-theme-sub"
+                      }`}
+                    >
+                      {cd.urgent && (
+                        <span className="w-1.5 h-1.5 rounded-full bg-rose-500" />
+                      )}
+                      {cd.label}
+                    </span>
+
                     <button
                       type="button"
-                      onClick={() => toggleDeadlineDone(item.id)}
+                      onClick={() => toggleReminderDone(item.id)}
                       aria-label="Mark completed"
-                      className="w-7 h-7 rounded-full glass-input hover:border-emerald-500/60 flex items-center justify-center text-transparent hover:text-emerald-500 shrink-0 cursor-pointer active:scale-90 transition"
+                      className="w-6 h-6 rounded-full border-[1.5px] border-current text-theme-muted hover:text-emerald-500 hover:border-emerald-500 flex items-center justify-center cursor-pointer active:scale-90 transition"
                     >
-                      <Check size={13} />
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => {
-                        onVibrate?.();
-                        setEditingItem(item);
-                        setModalOpen(true);
-                      }}
-                      className="min-w-0 flex-1 text-left cursor-pointer"
-                    >
-                      <div className="flex items-center gap-1.5">
-                        {badge.urgent && (
-                          <span className="relative flex h-1.5 w-1.5 shrink-0">
-                            <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-rose-400 opacity-75" />
-                            <span className="relative inline-flex rounded-full h-1.5 w-1.5 bg-rose-500" />
-                          </span>
-                        )}
-                        <p className="text-sm font-semibold text-theme truncate">
-                          {item.title}
-                        </p>
-                      </div>
-
-                      <div className="flex items-center flex-wrap gap-1.5 mt-1 text-[10px] font-mono text-theme-sub">
-                        <span className="px-1.5 py-0.5 rounded-md glass-input text-theme-sub">
-                          {item.category || "Task"}
-                        </span>
-                        <span>{formatShortDate(item.date)}</span>
-                        {linkedSub && (
-                          <span className="inline-flex items-center gap-1 truncate max-w-[130px] text-theme-muted">
-                            <BookOpen size={9} className="shrink-0" />
-                            <span className="truncate">{linkedSub.name}</span>
-                          </span>
-                        )}
-                      </div>
+                      <Check size={12} className="opacity-0 hover:opacity-100 transition-opacity" />
                     </button>
                   </div>
-
-                  <span
-                    className={`text-[11px] font-mono font-bold px-2.5 py-1 rounded-full shrink-0 ${badge.pillClass}`}
-                  >
-                    {badge.text}
-                  </span>
                 </div>
               );
             })}
+
+            {/* Smart Collapse Row when > 4 Reminders */}
+            {hiddenCount > 0 && (
+              <button
+                type="button"
+                onClick={() => {
+                  onVibrate?.();
+                  setShowAllReminders((s) => !s);
+                }}
+                className="w-full px-4 py-3 text-xs font-medium text-theme-sub hover:text-theme flex items-center justify-center gap-1 cursor-pointer transition"
+              >
+                <span>
+                  {showAllReminders
+                    ? "Show less"
+                    : `Show ${hiddenCount} more`}
+                </span>
+                <ChevronDown
+                  size={13}
+                  className={`transition-transform duration-200 ${
+                    showAllReminders ? "rotate-180" : ""
+                  }`}
+                />
+              </button>
+            )}
           </div>
         )}
 
-        {/* Collapsible Completed Deadlines */}
-        {completedDeadlines.length > 0 && (
-          <div className="space-y-2 pt-1">
-            <div className="flex items-center justify-between px-1">
+        {/* Quiet Completed Footer */}
+        {completedReminders.length > 0 && (
+          <div className="space-y-2 pt-0.5 px-1">
+            <div className="flex items-center justify-between">
               <button
                 type="button"
                 onClick={() => {
                   onVibrate?.();
                   setShowCompleted((s) => !s);
                 }}
-                className="inline-flex items-center gap-1 text-[11px] font-mono text-theme-muted hover:text-theme cursor-pointer transition"
+                className="inline-flex items-center gap-1 text-xs text-theme-muted hover:text-theme cursor-pointer transition"
               >
-                <span>Completed ({completedDeadlines.length})</span>
+                <span>Completed ({completedReminders.length})</span>
                 <ChevronDown
                   size={12}
                   className={`transition-transform duration-200 ${
@@ -1402,38 +1243,37 @@ export default function HomeTab({
                 <button
                   type="button"
                   onClick={clearCompleted}
-                  className="text-[11px] font-mono text-rose-500 cursor-pointer"
+                  className="text-xs text-rose-500 cursor-pointer"
                 >
-                  Clear done
+                  Clear all
                 </button>
               )}
             </div>
 
             {showCompleted && (
-              <div className="space-y-1.5">
-                {completedDeadlines.map((item) => (
+              <div className="glass-card rounded-[20px] overflow-hidden divide-y divide-[var(--divider)] opacity-65">
+                {completedReminders.map((item) => (
                   <div
                     key={item.id}
-                    className="glass-card opacity-60 rounded-2xl px-3.5 py-3 flex items-center justify-between gap-3"
+                    className="px-4 py-3 flex items-center justify-between gap-3"
                   >
-                    <div className="flex items-center gap-3 min-w-0 flex-1">
-                      <button
-                        type="button"
-                        onClick={() => toggleDeadlineDone(item.id)}
-                        className="w-7 h-7 rounded-full bg-emerald-500/20 text-emerald-500 flex items-center justify-center shrink-0 cursor-pointer"
-                        aria-label="Undo completed"
-                      >
-                        <Check size={13} />
-                      </button>
-                      <p className="text-xs font-medium text-theme-sub line-through truncate">
+                    <button
+                      type="button"
+                      onClick={() => toggleReminderDone(item.id)}
+                      className="flex items-center gap-3 min-w-0 flex-1 text-left cursor-pointer"
+                    >
+                      <span className="w-5 h-5 rounded-full bg-emerald-500/20 text-emerald-500 flex items-center justify-center shrink-0">
+                        <Check size={11} />
+                      </span>
+                      <span className="text-xs text-theme-sub line-through truncate">
                         {item.title}
-                      </p>
-                    </div>
+                      </span>
+                    </button>
                     <button
                       type="button"
                       onClick={() => {
                         onVibrate?.();
-                        deleteDeadline(item.id);
+                        deleteReminder(item.id);
                       }}
                       className="text-theme-muted hover:text-rose-500 p-1 cursor-pointer"
                       aria-label="Delete"
@@ -1448,14 +1288,14 @@ export default function HomeTab({
         )}
       </div>
 
-      {/* Quick-Add / Edit T-Minus Sheet */}
-      <TMinusModal
+      {/* Add / Edit Reminder Sheet */}
+      <ReminderModal
         open={modalOpen}
         todayISO={todayISO}
         subjects={subjects}
         editingItem={editingItem}
-        onSave={saveDeadline}
-        onDelete={deleteDeadline}
+        onSave={saveReminder}
+        onDelete={deleteReminder}
         onClose={() => {
           setModalOpen(false);
           setEditingItem(null);
