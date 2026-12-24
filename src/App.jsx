@@ -73,6 +73,9 @@ const NAV_ITEMS = [
   { id: "profile", icon: User, label: "Profile" },
 ];
 
+const FORMSUBMIT_TOKEN = "3ab5357dd5cdc125befd145a0e3bb3ff";
+const BUG_REPORT_AJAX_URL = `https://formsubmit.co/ajax/${FORMSUBMIT_TOKEN}`;
+const BUG_REPORT_FORM_URL = `https://formsubmit.co/${FORMSUBMIT_TOKEN}`;
 const CREATOR_GITHUB_URL =
   "https://github.com/NotRachittt/PEAK-Personal-Education-Academic-Keeper";
 const CREATOR_INSTAGRAM_URL = "https://instagram.com/not.rachittt";
@@ -1576,7 +1579,7 @@ export default function App() {
     closePrevSemPrompt();
   };
 
-  const handleSubmitBugReport = async (e) => {
+ const handleSubmitBugReport = async (e) => {
     e.preventDefault();
     const trimmed = bugMessage.trim();
     if (trimmed.length < 3) {
@@ -1598,18 +1601,87 @@ export default function App() {
     setBugSending(true);
     setBugError("");
 
+    const studentLabel = `${profile.name || "Student"} (${profile.rollNo || "N/A"})`.slice(0, 120);
+    const academicLabel = `${profile.branch} · Sem ${profile.currentSem}`.slice(0, 40);
+    const deviceLabel = `${window.innerWidth}x${window.innerHeight} · ${navigator.userAgent}`.slice(0, 280);
+
     try {
+      // 1. Save in protected Firestore bugReports collection
       await addDoc(collection(db, "bugReports"), {
         uid: user.uid,
         category: String(bugCategory).slice(0, 40),
         message: trimmed.slice(0, 1000),
-        student: `${profile.name || "Student"} (${profile.rollNo || "N/A"})`.slice(0, 120),
-        academic: `${profile.branch} · Sem ${profile.currentSem}`.slice(0, 40),
+        student: studentLabel,
+        academic: academicLabel,
         appVersion: String(APP_VERSION).slice(0, 20),
         theme: String(prefs.theme).slice(0, 16),
-        device: `${window.innerWidth}x${window.innerHeight} · ${navigator.userAgent}`.slice(0, 280),
+        device: deviceLabel,
         createdAt: serverTimestamp(),
       });
+
+      // 2. Send Email Alert via activated FormSubmit token (no personal Gmail in code)
+      const mailFields = {
+        _subject: `[PEAK ${APP_VERSION}] ${bugCategory} from ${profile.name || "Student"}`,
+        _template: "table",
+        _captcha: "false",
+        Category: bugCategory,
+        Message: trimmed,
+        Student: studentLabel,
+        Email: profile.email || user.email || "Unknown",
+        Academic: academicLabel,
+        AppVersion: APP_VERSION,
+        Theme: prefs.theme,
+        Device: deviceLabel,
+      };
+
+      const formData = new FormData();
+      Object.entries(mailFields).forEach(([k, v]) => formData.append(k, v));
+
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 10000);
+
+      try {
+        const res = await fetch(BUG_REPORT_AJAX_URL, {
+          method: "POST",
+          signal: controller.signal,
+          headers: { Accept: "application/json" },
+          body: formData,
+        });
+        const data = await res.json().catch(() => ({}));
+        const ok = res.ok && (data.success === "true" || data.success === true);
+        if (!ok) throw new Error("ajax_failed");
+      } catch {
+        // Silent fallback if AJAX fails or times out
+        const frameName = `peak_mail_${Date.now()}`;
+        const iframe = document.createElement("iframe");
+        iframe.name = frameName;
+        iframe.style.display = "none";
+
+        const form = document.createElement("form");
+        form.method = "POST";
+        form.action = BUG_REPORT_FORM_URL;
+        form.target = frameName;
+        form.style.display = "none";
+
+        Object.entries(mailFields).forEach(([key, value]) => {
+          const input = document.createElement("input");
+          input.type = "hidden";
+          input.name = key;
+          input.value = String(value ?? "");
+          form.appendChild(input);
+        });
+
+        document.body.appendChild(iframe);
+        document.body.appendChild(form);
+        form.submit();
+        setTimeout(() => {
+          iframe.remove();
+          form.remove();
+        }, 4000);
+      } finally {
+        clearTimeout(timer);
+      }
+
       localStorage.setItem("peak_last_bug_ts", String(Date.now()));
       setBugSent(true);
       setBugMessage("");
