@@ -2715,47 +2715,106 @@ export default function App() {
               </div>
             )}
 
-                        {/* =================================================
+{/* =================================================
                 TAB 1: HOME (Live Lecture Monitor + T-Minus)
                 ================================================= */}
             {!settingsOpen &&
               tab === "home" &&
               globalConfig.notice?.active &&
-              dismissedNoticeId !== globalConfig.notice.id && (
-                <div
-                  className={`soothe-enter glass-card rounded-2xl px-4 py-3.5 mb-4 flex items-start justify-between gap-3 border ${
-                    globalConfig.notice.tone === "warn"
-                      ? "border-rose-500/30 bg-rose-500/10"
-                      : globalConfig.notice.tone === "emerald"
-                        ? "border-emerald-500/30 bg-emerald-500/10"
-                        : "border-indigo-500/30 bg-indigo-500/10"
-                  }`}
-                >
-                  <div className="min-w-0 space-y-0.5">
-                    {globalConfig.notice.title && (
-                      <p className="text-xs font-semibold text-theme">
-                        {globalConfig.notice.title}
-                      </p>
-                    )}
-                    {globalConfig.notice.message && (
-                      <p className="text-[11px] text-theme-sub leading-relaxed">
-                        {globalConfig.notice.message}
-                      </p>
-                    )}
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      vibrateTap();
-                      setDismissedNoticeId(globalConfig.notice.id);
-                    }}
-                    aria-label="Dismiss notice"
-                    className="text-theme-muted hover:text-theme p-1 shrink-0 cursor-pointer"
+              dismissedNoticeId !== globalConfig.notice.id &&
+              (() => {
+                const tone = globalConfig.notice.tone || "info";
+                const noticeText = [
+                  globalConfig.notice.title,
+                  globalConfig.notice.message,
+                ]
+                  .filter(Boolean)
+                  .join(" — ");
+                const durationSec = Math.max(
+                  16,
+                  Math.min(36, Math.round(noticeText.length * 0.34))
+                );
+
+                const toneStyle =
+                  tone === "warn"
+                    ? {
+                        bar: "border-rose-500/30 bg-rose-500/10",
+                        dot: "bg-rose-500",
+                        tag: "text-rose-400",
+                        label: "ALERT",
+                      }
+                    : tone === "emerald"
+                      ? {
+                          bar: "border-emerald-500/30 bg-emerald-500/10",
+                          dot: "bg-emerald-500",
+                          tag: "text-emerald-400",
+                          label: "UPDATE",
+                        }
+                      : {
+                          bar: "border-indigo-500/30 bg-indigo-500/10",
+                          dot: "bg-indigo-400",
+                          tag: "text-indigo-400",
+                          label: "NOTICE",
+                        };
+
+                return (
+                  <div
+                    className={`soothe-enter broadcast-ticker-bar glass-card rounded-full h-9 pl-3 pr-1.5 flex items-center gap-2 border overflow-hidden ${toneStyle.bar}`}
                   >
-                    <X size={14} />
-                  </button>
-                </div>
-              )}
+                    {/* Left Pulsing Tag */}
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <span className="relative flex h-1.5 w-1.5">
+                        <span
+                          className={`animate-ping absolute inline-flex h-full w-full rounded-full opacity-75 ${toneStyle.dot}`}
+                        />
+                        <span
+                          className={`relative inline-flex rounded-full h-1.5 w-1.5 ${toneStyle.dot}`}
+                        />
+                      </span>
+                      <span
+                        className={`text-[9px] font-mono font-bold tracking-wider ${toneStyle.tag}`}
+                      >
+                        {toneStyle.label}
+                      </span>
+                    </div>
+
+                    {/* Seamless Slow-Scrolling Strip */}
+                    <div className="flex-1 min-w-0 overflow-hidden broadcast-ticker-mask">
+                      <div
+                        className="broadcast-ticker-track"
+                        style={{ animationDuration: `${durationSec}s` }}
+                      >
+                        {[0, 1].map((half) => (
+                          <div key={half} className="flex items-center shrink-0">
+                            {[0, 1, 2].map((rep) => (
+                              <span
+                                key={`${half}-${rep}`}
+                                className="inline-flex items-center text-[11px] font-medium text-theme whitespace-nowrap"
+                              >
+                                <span>{noticeText}</span>
+                                <span className="mx-4 opacity-35 font-mono">•</span>
+                              </span>
+                            ))}
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+
+                    {/* Compact Dismiss Button */}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        vibrateTap();
+                        setDismissedNoticeId(globalConfig.notice.id);
+                      }}
+                      aria-label="Dismiss notice"
+                      className="w-6 h-6 rounded-full flex items-center justify-center text-theme-muted hover:text-theme shrink-0 cursor-pointer transition"
+                    >
+                      <X size={12} />
+                    </button>
+                  </div>
+                );
+              })()}
 
             {!settingsOpen && tab === "home" && (
               <HomeTab

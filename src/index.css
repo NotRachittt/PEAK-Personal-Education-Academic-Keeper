@@ -1441,3 +1441,49 @@ html.reduced-motion .kinetic-list-item {
   filter: none !important;
   transform: none !important;
 }
+
+/* =========================================================
+   LIVE BROADCAST MARQUEE STRIP (Slow Continuous Ticker)
+   ========================================================= */
+.broadcast-ticker-mask {
+  -webkit-mask-image: linear-gradient(
+    90deg,
+    transparent 0%,
+    #000 18px,
+    #000 calc(100% - 18px),
+    transparent 100%
+  );
+  mask-image: linear-gradient(
+    90deg,
+    transparent 0%,
+    #000 18px,
+    #000 calc(100% - 18px),
+    transparent 100%
+  );
+}
+
+.broadcast-ticker-track {
+  display: inline-flex;
+  align-items: center;
+  width: max-content;
+  animation: broadcastMarquee 22s linear infinite;
+  will-change: transform;
+}
+
+.broadcast-ticker-bar:hover .broadcast-ticker-track,
+.broadcast-ticker-bar:active .broadcast-ticker-track {
+  animation-play-state: paused;
+}
+
+@keyframes broadcastMarquee {
+  0% {
+    transform: translate3d(0%, 0, 0);
+  }
+  100% {
+    transform: translate3d(-50%, 0, 0);
+  }
+}
+
+html.reduced-motion .broadcast-ticker-track {
+  animation: none !important;
+}
