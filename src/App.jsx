@@ -23,6 +23,8 @@ import AttendanceTab from "./components/AttendanceTab";
 import StatsTab from "./components/StatsTab";
 import HomeTab from "./components/HomeTab";
 import KineticText from "./components/KineticText";
+import AdminConsole from "./components/AdminConsole";
+
 import {
   Home,
   BookOpen,
@@ -478,6 +480,10 @@ export default function App() {
   const [prevSemPromptOpen, setPrevSemPromptOpen] = useState(false);
   const [prevSemValues, setPrevSemValues] = useState({});
   const [privacyOpen, setPrivacyOpen] = useState(false);
+    const [adminOpen, setAdminOpen] = useState(false);
+  const [globalConfig, setGlobalConfig] = useState({ notice: null, holidays: [] });
+  const [dismissedNoticeId, setDismissedNoticeId] = useState("");
+
   const [navMotion, setNavMotion] = useState("fade");
 
   const [filter, setFilter] = useState("All");
@@ -702,6 +708,17 @@ export default function App() {
           const normalized = normalizeProfile(snap.data());
           setProfile(normalized);
           setViewingSem(normalized.currentSem);
+                    getDoc(doc(db, "settings", "global"))
+            .then((gSnap) => {
+              if (!gSnap.exists()) return;
+              const g = gSnap.data() || {};
+              setGlobalConfig({
+                notice: g.notice?.active ? g.notice : null,
+                holidays: Array.isArray(g.holidays) ? g.holidays : [],
+              });
+            })
+            .catch(() => {});
+
           try {
             if (localStorage.getItem(PRIVACY_AFTER_SIGNIN_KEY) === "1") {
               localStorage.removeItem(PRIVACY_AFTER_SIGNIN_KEY);
@@ -723,6 +740,8 @@ export default function App() {
         setSemMenuOpen(false);
         setPrevSemPromptOpen(false);
         setPrivacyOpen(false);
+                setAdminOpen(false);
+
         pendingPrivacyAfterPrevSemRef.current = false;
         historyReadyRef.current = false;
       }
@@ -751,6 +770,7 @@ export default function App() {
   const activeSubject = subjects.find((s) => s.code === activeCode) || null;
   const isDark = prefs.theme !== "light";
   const anySheetOpen = Boolean(
+    adminOpen ||
     accountOpen ||
     changelogOpen ||
     signOutOpen ||
@@ -759,6 +779,8 @@ export default function App() {
     privacyOpen ||
     activeSubject
   );
+    const isAdmin = profile?.role === "admin";
+
 
   // All 8 Semesters Summaries + Pure Average CGPA
   const semSummaries = useMemo(() => {
@@ -860,6 +882,7 @@ export default function App() {
           { peak: true, depth: 1, tab: targetTab, settings: false, overlay: null },
           ""
         );
+        setAdminOpen(false);
         setNavMotion("fade");
         setSettingsOpen(false);
         setAccountOpen(false);
@@ -880,6 +903,7 @@ export default function App() {
       setChangelogOpen(st.overlay === "changelog");
       setSignOutOpen(st.overlay === "signout");
       setBugOpen(st.overlay === "bug");
+            setAdminOpen(st.overlay === "admin");
       setSemMenuOpen(st.overlay === "sems");
 
       if (st.overlay !== "account") {
@@ -1562,11 +1586,27 @@ export default function App() {
     setBugOpen(true);
   };
 
-  const closeBugReport = () => {
+    const closeBugReport = () => {
     closeAnimatedOverlay("bug", bugBackdropRef.current, bugSheetRef.current, () =>
       setBugOpen(false)
     );
   };
+
+  const openAdminConsole = () => {
+    if (profile?.role !== "admin") return;
+    vibrateTap();
+    pushOverlay("admin");
+    setAdminOpen(true);
+  };
+
+  const closeAdminConsole = () => {
+    if (window.history.state?.overlay === "admin") {
+      window.history.back();
+    } else {
+      setAdminOpen(false);
+    }
+  };
+
 
     const closePrevSemPrompt = () => {
     const finish = () => {
@@ -2675,9 +2715,48 @@ export default function App() {
               </div>
             )}
 
-            {/* =================================================
+                        {/* =================================================
                 TAB 1: HOME (Live Lecture Monitor + T-Minus)
                 ================================================= */}
+            {!settingsOpen &&
+              tab === "home" &&
+              globalConfig.notice?.active &&
+              dismissedNoticeId !== globalConfig.notice.id && (
+                <div
+                  className={`soothe-enter glass-card rounded-2xl px-4 py-3.5 mb-4 flex items-start justify-between gap-3 border ${
+                    globalConfig.notice.tone === "warn"
+                      ? "border-rose-500/30 bg-rose-500/10"
+                      : globalConfig.notice.tone === "emerald"
+                        ? "border-emerald-500/30 bg-emerald-500/10"
+                        : "border-indigo-500/30 bg-indigo-500/10"
+                  }`}
+                >
+                  <div className="min-w-0 space-y-0.5">
+                    {globalConfig.notice.title && (
+                      <p className="text-xs font-semibold text-theme">
+                        {globalConfig.notice.title}
+                      </p>
+                    )}
+                    {globalConfig.notice.message && (
+                      <p className="text-[11px] text-theme-sub leading-relaxed">
+                        {globalConfig.notice.message}
+                      </p>
+                    )}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      vibrateTap();
+                      setDismissedNoticeId(globalConfig.notice.id);
+                    }}
+                    aria-label="Dismiss notice"
+                    className="text-theme-muted hover:text-theme p-1 shrink-0 cursor-pointer"
+                  >
+                    <X size={14} />
+                  </button>
+                </div>
+              )}
+
             {!settingsOpen && tab === "home" && (
               <HomeTab
                 viewingSem={viewingSem}
@@ -3258,17 +3337,34 @@ export default function App() {
                     <ChevronRight size={16} className="text-theme-muted" />
                   </button>
 
-                  <div className="w-full glass-card rounded-2xl px-4 py-4 flex items-center justify-between opacity-65">
-                    <div className="flex items-center gap-3">
-                      <Shield size={18} className="text-theme-sub" />
-                      <span className="text-sm font-semibold text-theme">
-                        Admin Console
-                      </span>
-                    </div>
-                    <span className="text-[10px] font-mono px-2.5 py-0.5 rounded-full glass-input text-theme-sub">
-                      NEXT
-                    </span>
-                  </div>
+                                    {isAdmin && (
+                    <button
+                      type="button"
+                      onClick={openAdminConsole}
+                      className="w-full glass-card glass-card-interactive active:scale-[0.99] rounded-2xl px-4 py-4 flex items-center justify-between gap-3 text-left cursor-pointer"
+                    >
+                      <div className="flex items-center gap-3 min-w-0">
+                        <div className="w-9 h-9 rounded-full bg-indigo-500/15 border border-indigo-500/25 text-indigo-400 flex items-center justify-center shrink-0">
+                          <Shield size={16} />
+                        </div>
+                        <div className="min-w-0">
+                          <span className="text-sm font-semibold text-theme block">
+                            Admin Console
+                          </span>
+                          <span className="text-[11px] text-theme-sub truncate block">
+                            Users, bug inbox & broadcasts
+                          </span>
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <span className="text-[9px] font-mono uppercase px-2 py-0.5 rounded-full bg-indigo-500/15 text-indigo-400">
+                          LIVE
+                        </span>
+                        <ChevronRight size={16} className="text-theme-muted" />
+                      </div>
+                    </button>
+                  )}
+
 
                   <button
                     onClick={openSignOutConfirm}
@@ -4055,6 +4151,18 @@ export default function App() {
             </button>
           </div>
         </div>
+      )}
+
+      {/* Admin-Only Full-Screen Console */}
+      {isAdmin && (
+        <AdminConsole
+          open={adminOpen}
+          currentUid={user?.uid}
+          globalConfig={globalConfig}
+          onGlobalConfigChange={setGlobalConfig}
+          onClose={closeAdminConsole}
+          onVibrate={vibrateTap}
+        />
       )}
 
 

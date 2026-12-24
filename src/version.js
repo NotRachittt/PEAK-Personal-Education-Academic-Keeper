@@ -1,7 +1,18 @@
-export const APP_VERSION = "v2.7.4";
+export const APP_VERSION = "v2.8.0";
 export const APP_RELEASE_DATE = "2026-12-24";
 
 export const VERSION_HISTORY = [
+  {
+    version: "v2.8.0",
+    date: "2026-12-24",
+    changes: [
+      "Launched the role-gated Admin Console (hidden from standard student accounts)",
+      "Added live Student Directory with search, branch filters, SGPA/CGPA & attendance metrics, and inline account management",
+      "Added an in-app Bug Reports inbox with Resolve/Reopen and Delete actions",
+      "Added Broadcast controls for live Home notice banners and college-wide holidays",
+    ],
+  },
+
   {
     version: "v2.7.4",
     date: "2026-12-24",
