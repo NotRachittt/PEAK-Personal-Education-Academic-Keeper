@@ -1005,7 +1005,23 @@ export default function AttendanceTab({
   return (
     <div className="space-y-4">
       {/* Per-Subject Safe Hero Card + Streak + Term Lock */}
-      <div className="glass-card rounded-[26px] p-5 space-y-3">
+      <div
+        style={{
+          borderColor: heroIsRisk
+            ? "rgba(244, 63, 94, 0.26)"
+            : "rgba(16, 185, 129, 0.24)",
+          "--att-c1": heroIsRisk
+            ? "rgba(244, 63, 94, 0.24)"
+            : "rgba(16, 185, 129, 0.24)",
+          "--att-c2": heroIsRisk
+            ? "rgba(251, 113, 133, 0.16)"
+            : "rgba(20, 184, 166, 0.18)",
+        }}
+        className="glass-card hero-live-surface rounded-[26px] p-5"
+      >
+        <div className="hero-att-pulse-1" aria-hidden="true" />
+        <div className="hero-att-pulse-2" aria-hidden="true" />
+        <div className="relative z-10 space-y-3">
         <div className="flex items-start justify-between gap-3">
           <div>
             <div className="reveal-mask">
@@ -1165,6 +1181,7 @@ export default function AttendanceTab({
             </div>
           </div>
         </div>
+      </div>
       </div>
 
       {/* Tap Pill Glide Segmented Control */}

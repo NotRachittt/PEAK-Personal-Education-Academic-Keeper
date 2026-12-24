@@ -95,8 +95,8 @@ export default function StatsTab({
   const bestSem =
     tracked.length > 0
       ? tracked.reduce((best, cur) =>
-          cur.effectiveSgpi > best.effectiveSgpi ? cur : best
-        )
+        cur.effectiveSgpi > best.effectiveSgpi ? cur : best
+      )
       : null;
 
   const completedCount = tracked.length;
@@ -140,8 +140,8 @@ export default function StatsTab({
   const areaPath =
     plottedPoints.length >= 2
       ? `${linePath} L ${plottedPoints[plottedPoints.length - 1].x.toFixed(1)} ${(
-          H - padBottom
-        ).toFixed(1)} L ${plottedPoints[0].x.toFixed(1)} ${(H - padBottom).toFixed(1)} Z`
+        H - padBottom
+      ).toFixed(1)} L ${plottedPoints[0].x.toFixed(1)} ${(H - padBottom).toFixed(1)} Z`
       : "";
 
   const targetY = getY(targetNum);
@@ -163,8 +163,8 @@ export default function StatsTab({
       summary.manualSgpi !== "" && summary.manualSgpi !== undefined
         ? String(summary.manualSgpi)
         : summary.effectiveSgpi !== null
-        ? summary.effectiveSgpi.toFixed(2)
-        : ""
+          ? summary.effectiveSgpi.toFixed(2)
+          : ""
     );
   };
 
@@ -187,457 +187,457 @@ export default function StatsTab({
   return (
     <div className="space-y-4">
       {/* CGPA Hero Card (Reveal with Marks) */}
-      <div className="soothe-enter glass-card rounded-[26px] p-5 space-y-3">
-        <div className="flex items-center justify-between gap-4">
-          <div className="reveal-mask">
-            <div
-              key={cgpaStats.cgpaStr ?? "empty"}
-              className="reveal-mask-inner gap-1"
-            >
-              <span className="font-display text-5xl font-bold tabular-nums tracking-tight text-theme">
-                {cgpaStats.cgpaStr ? cgpaStats.cgpaStr.split(".")[0] : "--"}
-              </span>
-              {cgpaStats.cgpaStr && (
-                <span className="font-display text-2xl font-bold text-theme-sub">
-                  .{cgpaStats.cgpaStr.split(".")[1]}
+      <div
+        style={{ borderColor: "rgba(139, 92, 246, 0.24)" }}
+        className="soothe-enter glass-card hero-live-surface rounded-[26px] p-5"
+      >
+        <div className="hero-stats-horizon" aria-hidden="true" />
+        <div className="hero-stats-beam" aria-hidden="true" />
+        <div className="relative z-10 space-y-3">
+          <div className="flex items-center justify-between gap-4">
+            <div className="reveal-mask">
+              <div
+                key={cgpaStats.cgpaStr ?? "empty"}
+                className="reveal-mask-inner gap-1"
+              >
+                <span className="font-display text-5xl font-bold tabular-nums tracking-tight text-theme">
+                  {cgpaStats.cgpaStr ? cgpaStats.cgpaStr.split(".")[0] : "--"}
                 </span>
-              )}
+                {cgpaStats.cgpaStr && (
+                  <span className="font-display text-2xl font-bold text-theme-sub">
+                    .{cgpaStats.cgpaStr.split(".")[1]}
+                  </span>
+                )}
+              </div>
+            </div>
+
+            <div className="text-right">
+              <p className="text-xs text-theme-sub leading-tight">
+                Overall
+                <br />
+                CGPA
+              </p>
+              <p className="text-[11px] font-mono text-emerald-500 mt-1">
+                Target {targetNum.toFixed(1)}
+              </p>
             </div>
           </div>
 
-          <div className="text-right">
-            <p className="text-xs text-theme-sub leading-tight">
-              Overall
-              <br />
-              CGPA
-            </p>
-            <p className="text-[11px] font-mono text-emerald-500 mt-1">
-              Target {targetNum.toFixed(1)}
-            </p>
-          </div>
-        </div>
-
-        <div className="pt-2.5 border-t border-theme flex items-center justify-between text-xs">
-          <span className="text-theme-sub">
-            {tracked.length === 0
-              ? "No semesters graded yet"
-              : `Average of ${tracked.length} of 8 semesters`}
-          </span>
-          {delta !== null ? (
-            <span
-              className={`font-mono font-semibold inline-flex items-center gap-1 ${
-                delta > 0
-                  ? "text-emerald-500"
-                  : delta < 0
-                  ? "text-rose-500"
-                  : "text-theme-sub"
-              }`}
-            >
-              {delta > 0 ? (
-                <TrendingUp size={13} />
-              ) : delta < 0 ? (
-                <TrendingDown size={13} />
-              ) : (
-                <Minus size={13} />
-              )}
-              {delta > 0 ? `+${delta.toFixed(2)}` : delta.toFixed(2)} vs S{prevSem.sem}
+          <div className="pt-2.5 border-t border-theme flex items-center justify-between text-xs">
+            <span className="text-theme-sub">
+              {tracked.length === 0
+                ? "No semesters graded yet"
+                : `Average of ${tracked.length} of 8 semesters`}
             </span>
-          ) : (
-            <span className="font-mono text-theme-muted">10-pt scale</span>
-          )}
+            {delta !== null ? (
+              <span
+                className={`font-mono font-semibold inline-flex items-center gap-1 ${delta > 0
+                    ? "text-emerald-500"
+                    : delta < 0
+                      ? "text-rose-500"
+                      : "text-theme-sub"
+                  }`}
+              >
+                {delta > 0 ? (
+                  <TrendingUp size={13} />
+                ) : delta < 0 ? (
+                  <TrendingDown size={13} />
+                ) : (
+                  <Minus size={13} />
+                )}
+                {delta > 0 ? `+${delta.toFixed(2)}` : delta.toFixed(2)} vs S{prevSem.sem}
+              </span>
+            ) : (
+              <span className="font-mono text-theme-muted">10-pt scale</span>
+            )}
+          </div>
         </div>
-      </div>
+        </div>
 
-      {/* 8-Semester SGPA Curve Graph */}
-      <div className="soothe-enter glass-card rounded-[26px] p-4 space-y-2.5">
-        <div className="flex items-center justify-between px-1">
-          <div>
-            <h2 className="font-display text-sm font-semibold text-theme">
-              SGPA Progression
-            </h2>
-            <p className="text-[11px] text-theme-sub">
-              {activeHighlight
-                ? `Sem ${activeHighlight.sem}: ${activeHighlight.val.toFixed(2)} SGPA (${
-                    activeHighlight.source === "marks" ? "from marks" : "quick entry"
+        {/* 8-Semester SGPA Curve Graph */}
+        <div className="soothe-enter glass-card rounded-[26px] p-4 space-y-2.5">
+          <div className="flex items-center justify-between px-1">
+            <div>
+              <h2 className="font-display text-sm font-semibold text-theme">
+                SGPA Progression
+              </h2>
+              <p className="text-[11px] text-theme-sub">
+                {activeHighlight
+                  ? `Sem ${activeHighlight.sem}: ${activeHighlight.val.toFixed(2)} SGPA (${activeHighlight.source === "marks" ? "from marks" : "quick entry"
                   })`
-                : "Add marks or quick SGPA below to plot"}
-            </p>
+                  : "Add marks or quick SGPA below to plot"}
+              </p>
+            </div>
+
+            <span className="text-[10px] font-mono px-2.5 py-1 rounded-full glass-input text-emerald-500">
+              Goal {targetNum.toFixed(1)}
+            </span>
           </div>
 
-          <span className="text-[10px] font-mono px-2.5 py-1 rounded-full glass-input text-emerald-500">
-            Goal {targetNum.toFixed(1)}
-          </span>
-        </div>
+          <div className="w-full overflow-hidden">
+            <svg viewBox={`0 0 ${W} ${H}`} className="w-full h-auto select-none">
+              <defs>
+                <linearGradient id="peakAreaGrad" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stopColor="currentColor" stopOpacity="0.22" />
+                  <stop offset="100%" stopColor="currentColor" stopOpacity="0.0" />
+                </linearGradient>
+              </defs>
 
-        <div className="w-full overflow-hidden">
-          <svg viewBox={`0 0 ${W} ${H}`} className="w-full h-auto select-none">
-            <defs>
-              <linearGradient id="peakAreaGrad" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor="currentColor" stopOpacity="0.22" />
-                <stop offset="100%" stopColor="currentColor" stopOpacity="0.0" />
-              </linearGradient>
-            </defs>
-
-            {gridTicks.map((tick) => {
-              const y = getY(tick);
-              return (
-                <g key={tick}>
-                  <line
-                    x1={padLeft}
-                    y1={y}
-                    x2={W - padRight}
-                    y2={y}
-                    stroke="var(--divider)"
-                    strokeWidth="1"
-                  />
-                  <text
-                    x={padLeft - 6}
-                    y={y + 3}
-                    textAnchor="end"
-                    fontSize="9"
-                    className="font-mono"
-                    fill="var(--text-muted)"
-                  >
-                    {tick}
-                  </text>
-                </g>
-              );
-            })}
-
-            <line
-              x1={padLeft}
-              y1={targetY}
-              x2={W - padRight}
-              y2={targetY}
-              stroke="#10b981"
-              strokeOpacity="0.45"
-              strokeWidth="1.2"
-              strokeDasharray="4 4"
-            />
-
-            {areaPath && (
-              <path d={areaPath} fill="url(#peakAreaGrad)" className="text-theme" />
-            )}
-            {linePath && plottedPoints.length >= 2 && (
-              <path
-                d={linePath}
-                fill="none"
-                stroke="var(--text-primary)"
-                strokeWidth="2.4"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
-            )}
-
-            {SEM_NUMS.map((sem) => {
-              const x = getX(sem);
-              const pt = plottedPoints.find((p) => p.sem === sem);
-              const isSelected = activeHighlight?.sem === sem;
-
-              return (
-                <g
-                  key={sem}
-                  onClick={() => {
-                    if (!pt) return;
-                    onVibrate?.();
-                    setSelectedGraphSem(sem);
-                  }}
-                  className={pt ? "cursor-pointer" : ""}
-                >
-                  {!pt && (
-                    <circle
-                      cx={x}
-                      cy={H - padBottom}
-                      r="2.2"
-                      fill="var(--text-muted)"
-                      opacity="0.3"
+              {gridTicks.map((tick) => {
+                const y = getY(tick);
+                return (
+                  <g key={tick}>
+                    <line
+                      x1={padLeft}
+                      y1={y}
+                      x2={W - padRight}
+                      y2={y}
+                      stroke="var(--divider)"
+                      strokeWidth="1"
                     />
-                  )}
+                    <text
+                      x={padLeft - 6}
+                      y={y + 3}
+                      textAnchor="end"
+                      fontSize="9"
+                      className="font-mono"
+                      fill="var(--text-muted)"
+                    >
+                      {tick}
+                    </text>
+                  </g>
+                );
+              })}
 
-                  {pt && (
-                    <>
-                      {isSelected && (
+              <line
+                x1={padLeft}
+                y1={targetY}
+                x2={W - padRight}
+                y2={targetY}
+                stroke="#10b981"
+                strokeOpacity="0.45"
+                strokeWidth="1.2"
+                strokeDasharray="4 4"
+              />
+
+              {areaPath && (
+                <path d={areaPath} fill="url(#peakAreaGrad)" className="text-theme" />
+              )}
+              {linePath && plottedPoints.length >= 2 && (
+                <path
+                  d={linePath}
+                  fill="none"
+                  stroke="var(--text-primary)"
+                  strokeWidth="2.4"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+              )}
+
+              {SEM_NUMS.map((sem) => {
+                const x = getX(sem);
+                const pt = plottedPoints.find((p) => p.sem === sem);
+                const isSelected = activeHighlight?.sem === sem;
+
+                return (
+                  <g
+                    key={sem}
+                    onClick={() => {
+                      if (!pt) return;
+                      onVibrate?.();
+                      setSelectedGraphSem(sem);
+                    }}
+                    className={pt ? "cursor-pointer" : ""}
+                  >
+                    {!pt && (
+                      <circle
+                        cx={x}
+                        cy={H - padBottom}
+                        r="2.2"
+                        fill="var(--text-muted)"
+                        opacity="0.3"
+                      />
+                    )}
+
+                    {pt && (
+                      <>
+                        {isSelected && (
+                          <circle
+                            cx={pt.x}
+                            cy={pt.y}
+                            r="9"
+                            fill="var(--text-primary)"
+                            opacity="0.14"
+                          />
+                        )}
                         <circle
                           cx={pt.x}
                           cy={pt.y}
-                          r="9"
-                          fill="var(--text-primary)"
-                          opacity="0.14"
+                          r={isSelected ? "4.6" : "3.6"}
+                          fill="var(--bg-app)"
+                          stroke={
+                            pt.val >= targetNum ? "#10b981" : "var(--text-primary)"
+                          }
+                          strokeWidth="2.4"
                         />
-                      )}
-                      <circle
-                        cx={pt.x}
-                        cy={pt.y}
-                        r={isSelected ? "4.6" : "3.6"}
-                        fill="var(--bg-app)"
-                        stroke={
-                          pt.val >= targetNum ? "#10b981" : "var(--text-primary)"
-                        }
-                        strokeWidth="2.4"
-                      />
-                    </>
-                  )}
+                      </>
+                    )}
 
-                  <text
-                    x={x}
-                    y={H - 7}
-                    textAnchor="middle"
-                    fontSize="9.5"
-                    className="font-mono"
-                    fill={
-                      sem === viewingSem
-                        ? "var(--text-primary)"
-                        : "var(--text-muted)"
-                    }
-                    fontWeight={sem === viewingSem ? "700" : "500"}
+                    <text
+                      x={x}
+                      y={H - 7}
+                      textAnchor="middle"
+                      fontSize="9.5"
+                      className="font-mono"
+                      fill={
+                        sem === viewingSem
+                          ? "var(--text-primary)"
+                          : "var(--text-muted)"
+                      }
+                      fontWeight={sem === viewingSem ? "700" : "500"}
+                    >
+                      S{sem}
+                    </text>
+                  </g>
+                );
+              })}
+            </svg>
+          </div>
+        </div>
+
+        {/* Comparison & Target Radar Mini Cards */}
+        <div className="soothe-enter grid grid-cols-2 gap-2.5">
+          <div className="glass-card rounded-2xl p-4 space-y-1.5">
+            <div className="flex items-center justify-between text-theme-sub">
+              <span className="text-[11px]">Prev vs Latest</span>
+              <TrendingUp size={14} />
+            </div>
+            {latestSem && prevSem ? (
+              <>
+                <div className="reveal-mask">
+                  <p
+                    key={`${prevSem.sem}-${latestSem.sem}`}
+                    className="reveal-mask-inner font-display text-xl font-bold tabular-nums text-theme"
                   >
-                    S{sem}
-                  </text>
-                </g>
+                    {prevSem.effectiveSgpi.toFixed(2)}{" "}
+                    <span className="text-theme-muted font-normal text-sm mx-1">→</span>
+                    {latestSem.effectiveSgpi.toFixed(2)}
+                  </p>
+                </div>
+                <p className="text-[10px] font-mono text-theme-sub">
+                  Sem {prevSem.sem} to Sem {latestSem.sem}
+                </p>
+              </>
+            ) : (
+              <>
+                <p className="font-display text-lg font-bold text-theme">--</p>
+                <p className="text-[10px] font-mono text-theme-muted">
+                  Need 2+ sems to compare
+                </p>
+              </>
+            )}
+          </div>
+
+          <div className="glass-card rounded-2xl p-4 space-y-1.5">
+            <div className="flex items-center justify-between text-theme-sub">
+              <span className="text-[11px]">
+                {bestSem ? "Best Semester" : "Next Target"}
+              </span>
+              {bestSem ? <Award size={14} /> : <Target size={14} />}
+            </div>
+            {bestSem ? (
+              <>
+                <div className="reveal-mask">
+                  <p
+                    key={`best-${bestSem.sem}-${bestSem.effectiveSgpi.toFixed(2)}`}
+                    className="reveal-mask-inner font-display text-xl font-bold tabular-nums text-theme gap-1"
+                  >
+                    {bestSem.effectiveSgpi.toFixed(2)}
+                    <span className="text-xs font-mono text-emerald-500">
+                      S{bestSem.sem}
+                    </span>
+                  </p>
+                </div>
+                <p className="text-[10px] font-mono text-theme-sub">
+                  {requiredNextSgpi !== null
+                    ? requiredNextSgpi > 10
+                      ? "Need >10 next sem"
+                      : requiredNextSgpi <= 0
+                        ? "Target locked in"
+                        : `Next sem goal: ${requiredNextSgpi.toFixed(2)}`
+                    : "Highest SGPA so far"}
+                </p>
+              </>
+            ) : (
+              <>
+                <p className="font-display text-lg font-bold text-theme">
+                  {targetNum.toFixed(1)}
+                </p>
+                <p className="text-[10px] font-mono text-theme-muted">
+                  Start logging marks
+                </p>
+              </>
+            )}
+          </div>
+        </div>
+
+        {/* All 8 Semesters List (Expand the Same Element + Crossfade Icons + Pulse Confirm) */}
+        <div className="soothe-enter space-y-2.5 pt-1">
+          <div className="flex items-center justify-between px-1">
+            <h2 className="font-display text-base font-semibold text-theme">
+              All Semesters
+            </h2>
+            <span className="text-[11px] font-mono text-theme-muted">
+              Switch or quick-fill
+            </span>
+          </div>
+
+          <div className="space-y-2">
+            {semSummaries.map((s) => {
+              const isEditing = editingSem === s.sem;
+              const isCurrent = s.sem === currentSem;
+              const isViewing = s.sem === viewingSem;
+              const isPulsing = pulsingSem === s.sem;
+
+              return (
+                <div
+                  key={s.sem}
+                  className={`pulse-confirm glass-card rounded-2xl p-3.5 transition-all duration-300 ${isPulsing ? "is-pulsing text-emerald-500" : ""
+                    }`}
+                >
+                  <div className="flex items-center justify-between gap-3">
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div
+                        className={`w-10 h-10 rounded-xl flex items-center justify-center font-mono text-xs font-bold shrink-0 transition-colors ${isViewing ? "btn-primary" : "glass-input text-theme"
+                          }`}
+                      >
+                        S{s.sem}
+                      </div>
+
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-1.5">
+                          <p className="text-sm font-semibold text-theme">
+                            Semester {s.sem}
+                          </p>
+                          {isCurrent && (
+                            <span className="text-[9px] font-mono uppercase px-1.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-500">
+                              Current
+                            </span>
+                          )}
+                        </div>
+
+                        <p className="text-[11px] font-mono text-theme-sub truncate mt-0.5">
+                          {s.source === "marks"
+                            ? `${s.gradedSubjects}/${s.subjectCount} graded`
+                            : s.source === "quick"
+                              ? "Quick SGPA saved"
+                              : `${s.subjectCount} subjects ready`}
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <span
+                        className={`font-mono text-sm font-bold tabular-nums mr-1 ${s.effectiveSgpi !== null ? "text-theme" : "text-theme-muted"
+                          }`}
+                      >
+                        {formatNum(s.effectiveSgpi)}
+                      </span>
+
+                      {/* Crossfade Icons with Blur (Pencil <-> X) */}
+                      <button
+                        type="button"
+                        onClick={() => toggleQuickEdit(s)}
+                        title={isEditing ? "Close" : "Quick SGPA"}
+                        className="w-10 h-10 rounded-full glass-input flex items-center justify-center text-theme-sub hover:text-theme cursor-pointer active:scale-90 transition"
+                      >
+                        <span className="icon-blur-swap w-4 h-4">
+                          <span
+                            className={`icon-blur-layer ${isEditing ? "is-inactive" : "is-active"
+                              }`}
+                          >
+                            <Pencil size={13} />
+                          </span>
+                          <span
+                            className={`icon-blur-layer ${isEditing ? "is-active" : "is-inactive"
+                              }`}
+                          >
+                            <X size={14} />
+                          </span>
+                        </span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onVibrate?.();
+                          onOpenSemester(s.sem);
+                        }}
+                        title={`Open Semester ${s.sem}`}
+                        className="px-3 h-10 rounded-full glass-input hover:opacity-90 flex items-center gap-1 text-[11px] font-semibold text-theme cursor-pointer active:scale-95 transition"
+                      >
+                        <span>Open</span>
+                        <ArrowUpRight size={12} />
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Expand the Same Element (Smooth Inline Accordion) */}
+                  <div className={`inline-expand-wrap ${isEditing ? "is-open" : ""}`}>
+                    <div className="inline-expand-inner">
+                      <form
+                        onSubmit={(e) => handleSaveEdit(e, s.sem)}
+                        className="mt-3 pt-3 border-t border-theme space-y-2.5"
+                      >
+                        {s.source === "marks" && (
+                          <p className="text-[11px] text-theme-sub">
+                            Auto-calculated from subject marks. Open this semester to edit
+                            individual subjects.
+                          </p>
+                        )}
+
+                        <label className="glass-input rounded-xl px-3.5 py-2.5 block">
+                          <span className="text-[10px] font-mono text-theme-sub block">
+                            SGPA (0–10)
+                          </span>
+                          <input
+                            type="text"
+                            inputMode="decimal"
+                            value={isEditing ? sgpiInput : ""}
+                            onChange={(e) => setSgpiInput(e.target.value)}
+                            placeholder="Enter SGPA"
+                            className="w-full bg-transparent text-sm font-mono font-bold text-theme placeholder:opacity-40 outline-none mt-0.5"
+                          />
+                        </label>
+
+                        <div className="flex items-center justify-end gap-2">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              onVibrate?.();
+                              setEditingSem(null);
+                            }}
+                            className="px-4 h-10 rounded-full glass-input text-xs font-semibold text-theme-sub cursor-pointer"
+                          >
+                            Cancel
+                          </button>
+                          <button
+                            type="submit"
+                            onMouseMove={(e) => attachMagnetic(e.currentTarget, e)}
+                            onMouseLeave={(e) => resetMagnetic(e.currentTarget)}
+                            className="magnetic-btn px-4 h-10 rounded-full btn-primary text-xs font-semibold inline-flex items-center gap-1 cursor-pointer"
+                          >
+                            <Check size={13} /> Save
+                          </button>
+                        </div>
+                      </form>
+                    </div>
+                  </div>
+                </div>
               );
             })}
-          </svg>
-        </div>
-      </div>
-
-      {/* Comparison & Target Radar Mini Cards */}
-      <div className="soothe-enter grid grid-cols-2 gap-2.5">
-        <div className="glass-card rounded-2xl p-4 space-y-1.5">
-          <div className="flex items-center justify-between text-theme-sub">
-            <span className="text-[11px]">Prev vs Latest</span>
-            <TrendingUp size={14} />
           </div>
-          {latestSem && prevSem ? (
-            <>
-              <div className="reveal-mask">
-                <p
-                  key={`${prevSem.sem}-${latestSem.sem}`}
-                  className="reveal-mask-inner font-display text-xl font-bold tabular-nums text-theme"
-                >
-                  {prevSem.effectiveSgpi.toFixed(2)}{" "}
-                  <span className="text-theme-muted font-normal text-sm mx-1">→</span>
-                  {latestSem.effectiveSgpi.toFixed(2)}
-                </p>
-              </div>
-              <p className="text-[10px] font-mono text-theme-sub">
-                Sem {prevSem.sem} to Sem {latestSem.sem}
-              </p>
-            </>
-          ) : (
-            <>
-              <p className="font-display text-lg font-bold text-theme">--</p>
-              <p className="text-[10px] font-mono text-theme-muted">
-                Need 2+ sems to compare
-              </p>
-            </>
-          )}
-        </div>
-
-        <div className="glass-card rounded-2xl p-4 space-y-1.5">
-          <div className="flex items-center justify-between text-theme-sub">
-            <span className="text-[11px]">
-              {bestSem ? "Best Semester" : "Next Target"}
-            </span>
-            {bestSem ? <Award size={14} /> : <Target size={14} />}
-          </div>
-          {bestSem ? (
-            <>
-              <div className="reveal-mask">
-                <p
-                  key={`best-${bestSem.sem}-${bestSem.effectiveSgpi.toFixed(2)}`}
-                  className="reveal-mask-inner font-display text-xl font-bold tabular-nums text-theme gap-1"
-                >
-                  {bestSem.effectiveSgpi.toFixed(2)}
-                  <span className="text-xs font-mono text-emerald-500">
-                    S{bestSem.sem}
-                  </span>
-                </p>
-              </div>
-              <p className="text-[10px] font-mono text-theme-sub">
-                {requiredNextSgpi !== null
-                  ? requiredNextSgpi > 10
-                    ? "Need >10 next sem"
-                    : requiredNextSgpi <= 0
-                    ? "Target locked in"
-                    : `Next sem goal: ${requiredNextSgpi.toFixed(2)}`
-                  : "Highest SGPA so far"}
-              </p>
-            </>
-          ) : (
-            <>
-              <p className="font-display text-lg font-bold text-theme">
-                {targetNum.toFixed(1)}
-              </p>
-              <p className="text-[10px] font-mono text-theme-muted">
-                Start logging marks
-              </p>
-            </>
-          )}
         </div>
       </div>
-
-      {/* All 8 Semesters List (Expand the Same Element + Crossfade Icons + Pulse Confirm) */}
-      <div className="soothe-enter space-y-2.5 pt-1">
-        <div className="flex items-center justify-between px-1">
-          <h2 className="font-display text-base font-semibold text-theme">
-            All Semesters
-          </h2>
-          <span className="text-[11px] font-mono text-theme-muted">
-            Switch or quick-fill
-          </span>
-        </div>
-
-        <div className="space-y-2">
-          {semSummaries.map((s) => {
-            const isEditing = editingSem === s.sem;
-            const isCurrent = s.sem === currentSem;
-            const isViewing = s.sem === viewingSem;
-            const isPulsing = pulsingSem === s.sem;
-
-            return (
-              <div
-                key={s.sem}
-                className={`pulse-confirm glass-card rounded-2xl p-3.5 transition-all duration-300 ${
-                  isPulsing ? "is-pulsing text-emerald-500" : ""
-                }`}
-              >
-                <div className="flex items-center justify-between gap-3">
-                  <div className="flex items-center gap-3 min-w-0">
-                    <div
-                      className={`w-10 h-10 rounded-xl flex items-center justify-center font-mono text-xs font-bold shrink-0 transition-colors ${
-                        isViewing ? "btn-primary" : "glass-input text-theme"
-                      }`}
-                    >
-                      S{s.sem}
-                    </div>
-
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-1.5">
-                        <p className="text-sm font-semibold text-theme">
-                          Semester {s.sem}
-                        </p>
-                        {isCurrent && (
-                          <span className="text-[9px] font-mono uppercase px-1.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-500">
-                            Current
-                          </span>
-                        )}
-                      </div>
-
-                      <p className="text-[11px] font-mono text-theme-sub truncate mt-0.5">
-                        {s.source === "marks"
-                          ? `${s.gradedSubjects}/${s.subjectCount} graded`
-                          : s.source === "quick"
-                          ? "Quick SGPA saved"
-                          : `${s.subjectCount} subjects ready`}
-                      </p>
-                    </div>
-                  </div>
-
-                  <div className="flex items-center gap-1.5 shrink-0">
-                    <span
-                      className={`font-mono text-sm font-bold tabular-nums mr-1 ${
-                        s.effectiveSgpi !== null ? "text-theme" : "text-theme-muted"
-                      }`}
-                    >
-                      {formatNum(s.effectiveSgpi)}
-                    </span>
-
-                    {/* Crossfade Icons with Blur (Pencil <-> X) */}
-                    <button
-                      type="button"
-                      onClick={() => toggleQuickEdit(s)}
-                      title={isEditing ? "Close" : "Quick SGPA"}
-                      className="w-10 h-10 rounded-full glass-input flex items-center justify-center text-theme-sub hover:text-theme cursor-pointer active:scale-90 transition"
-                    >
-                      <span className="icon-blur-swap w-4 h-4">
-                        <span
-                          className={`icon-blur-layer ${
-                            isEditing ? "is-inactive" : "is-active"
-                          }`}
-                        >
-                          <Pencil size={13} />
-                        </span>
-                        <span
-                          className={`icon-blur-layer ${
-                            isEditing ? "is-active" : "is-inactive"
-                          }`}
-                        >
-                          <X size={14} />
-                        </span>
-                      </span>
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => {
-                        onVibrate?.();
-                        onOpenSemester(s.sem);
-                      }}
-                      title={`Open Semester ${s.sem}`}
-                      className="px-3 h-10 rounded-full glass-input hover:opacity-90 flex items-center gap-1 text-[11px] font-semibold text-theme cursor-pointer active:scale-95 transition"
-                    >
-                      <span>Open</span>
-                      <ArrowUpRight size={12} />
-                    </button>
-                  </div>
-                </div>
-
-                {/* Expand the Same Element (Smooth Inline Accordion) */}
-                <div className={`inline-expand-wrap ${isEditing ? "is-open" : ""}`}>
-                  <div className="inline-expand-inner">
-                    <form
-                      onSubmit={(e) => handleSaveEdit(e, s.sem)}
-                      className="mt-3 pt-3 border-t border-theme space-y-2.5"
-                    >
-                      {s.source === "marks" && (
-                        <p className="text-[11px] text-theme-sub">
-                          Auto-calculated from subject marks. Open this semester to edit
-                          individual subjects.
-                        </p>
-                      )}
-
-                      <label className="glass-input rounded-xl px-3.5 py-2.5 block">
-                        <span className="text-[10px] font-mono text-theme-sub block">
-                          SGPA (0–10)
-                        </span>
-                        <input
-                          type="text"
-                          inputMode="decimal"
-                          value={isEditing ? sgpiInput : ""}
-                          onChange={(e) => setSgpiInput(e.target.value)}
-                          placeholder="Enter SGPA"
-                          className="w-full bg-transparent text-sm font-mono font-bold text-theme placeholder:opacity-40 outline-none mt-0.5"
-                        />
-                      </label>
-
-                      <div className="flex items-center justify-end gap-2">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            onVibrate?.();
-                            setEditingSem(null);
-                          }}
-                          className="px-4 h-10 rounded-full glass-input text-xs font-semibold text-theme-sub cursor-pointer"
-                        >
-                          Cancel
-                        </button>
-                        <button
-                          type="submit"
-                          onMouseMove={(e) => attachMagnetic(e.currentTarget, e)}
-                          onMouseLeave={(e) => resetMagnetic(e.currentTarget)}
-                          className="magnetic-btn px-4 h-10 rounded-full btn-primary text-xs font-semibold inline-flex items-center gap-1 cursor-pointer"
-                        >
-                          <Check size={13} /> Save
-                        </button>
-                      </div>
-                    </form>
-                  </div>
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      </div>
-    </div>
-  );
+      );
 }

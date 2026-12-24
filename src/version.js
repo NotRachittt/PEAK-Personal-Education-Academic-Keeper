@@ -1,7 +1,15 @@
-export const APP_VERSION = "v2.7.1";
+export const APP_VERSION = "v2.7.2";
 export const APP_RELEASE_DATE = "2026-12-24";
 
 export const VERSION_HISTORY = [
+  {
+    version: "v2.7.2",
+    date: "2026-12-24",
+    changes: [
+      "Replaced muddy yellow/amber tones on Home with a crisp Electric Indigo & Ice Cyan palette",
+      "Added 4 distinct GPU-composited live motion backgrounds matched to each tab's hero color theory: Orbital Radar (Home), Liquid Prism Ribbon (Marks), Breathing Pulse (Attendance), and Aurora Horizon (Stats)",
+    ],
+  },
   {
     version: "v2.7.1",
     date: "2026-12-24",

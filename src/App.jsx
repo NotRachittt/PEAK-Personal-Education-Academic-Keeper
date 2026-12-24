@@ -2577,17 +2577,12 @@ export default function App() {
               return (
                 <div className="space-y-4">
                   {/* Sem Marks Overview Card (Matches Stats & Attendance Visual Energy) */}
-                  <div className="soothe-enter glass-card live-monitor-card rounded-[26px] p-5 space-y-3">
-                    <div
-                      className="live-aura-blob live-aura-a"
-                      style={{ background: "rgba(56, 189, 248, 0.16)" }}
-                      aria-hidden="true"
-                    />
-                    <div
-                      className="live-aura-blob live-aura-b"
-                      style={{ background: "rgba(16, 185, 129, 0.13)" }}
-                      aria-hidden="true"
-                    />
+                  <div
+                    style={{ borderColor: "rgba(56, 189, 248, 0.22)" }}
+                    className="soothe-enter glass-card hero-live-surface rounded-[26px] p-5 space-y-3"
+                  >
+                    <div className="hero-marks-ribbon" aria-hidden="true" />
+                    <div className="hero-marks-glow" aria-hidden="true" />
 
                     <div className="relative z-10 space-y-3">
                       <div className="flex items-start justify-between gap-3">
