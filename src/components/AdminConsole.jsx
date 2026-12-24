@@ -14,6 +14,7 @@ import { db } from "../firebase";
 import {
   BRANCH_LIST,
   calcSubjectStats,
+  calcAssignmentStats,
   getSubjectCredits,
 } from "../data/vitTemplates";
 import KineticText from "./KineticText";
@@ -26,7 +27,6 @@ import {
   Search,
   Shield,
   Trash2,
-  Check,
   X,
   ChevronDown,
   Calendar,
@@ -36,12 +36,22 @@ import {
   AlertTriangle,
   Info,
   Sparkles,
+  BookOpen,
+  CalendarCheck,
+  Clock,
+  Eye,
 } from "lucide-react";
 
 const ADMIN_TABS = [
   { id: "users", label: "Students", icon: Users },
   { id: "bugs", label: "Bugs", icon: Bug },
   { id: "broadcast", label: "Broadcast", icon: Megaphone },
+];
+
+const INSPECT_SECTIONS = [
+  { id: "marks", label: "Marks", icon: BookOpen },
+  { id: "attendance", label: "Attendance", icon: CalendarCheck },
+  { id: "schedule", label: "Schedule", icon: Clock },
 ];
 
 const NOTICE_TONES = [
@@ -51,6 +61,7 @@ const NOTICE_TONES = [
 ];
 
 const SEM_NUMS = [1, 2, 3, 4, 5, 6, 7, 8];
+const WEEK_DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
 function formatShortDate(iso) {
   if (!iso || !iso.includes("-")) return iso || "";
@@ -60,6 +71,16 @@ function formatShortDate(iso) {
     month: "short",
     year: "numeric",
   });
+}
+
+function formatTime12h(hhmm) {
+  if (!hhmm || !String(hhmm).includes(":")) return hhmm || "";
+  const [hStr, mStr] = String(hhmm).split(":");
+  const h = Number(hStr);
+  if (Number.isNaN(h)) return hhmm;
+  const suffix = h >= 12 ? "PM" : "AM";
+  const hr12 = h % 12 || 12;
+  return `${hr12}:${mStr || "00"} ${suffix}`;
 }
 
 function formatRelTime(ts) {
@@ -79,12 +100,35 @@ function formatRelTime(ts) {
   });
 }
 
+function getSemBucket(u, semNum) {
+  const stored = u.semesters?.[String(semNum)];
+  if (stored) return stored;
+  if (Number(semNum) === Number(u.currentSem)) {
+    return {
+      subjects: Array.isArray(u.subjects) ? u.subjects : [],
+      timetable: u.timetable || {},
+      attendanceLogs: u.attendanceLogs || {},
+      manualSgpi: "",
+      deadlines: [],
+    };
+  }
+  return null;
+}
+
 function computeSemSgpi(subs = []) {
   let num = 0;
   let den = 0;
   let graded = 0;
+  let internalsEntered = 0;
+
   subs.forEach((s) => {
     const st = calcSubjectStats(s);
+    const hasInt =
+      s.isaDirect !== "" && s.isaDirect !== undefined
+        ? true
+        : (s.mse1 !== "" && s.mse1 !== undefined) ||
+          (s.mse2 !== "" && s.mse2 !== undefined);
+    if (hasInt) internalsEntered += 1;
     if (st.points !== null) {
       const cr = getSubjectCredits(s) || 1;
       num += cr * st.points;
@@ -92,79 +136,159 @@ function computeSemSgpi(subs = []) {
       graded += 1;
     }
   });
+
   return {
     sgpi: den > 0 ? num / den : null,
     graded,
+    internalsEntered,
     total: subs.length,
   };
 }
 
-function computeStudentMetrics(u) {
-  const curSem = Number(u.currentSem) || 1;
-  const semesters = u.semesters || {};
-  const curBucket = semesters[String(curSem)] || {};
-  const curSubs = Array.isArray(curBucket.subjects)
-    ? curBucket.subjects
-    : Array.isArray(u.subjects)
-      ? u.subjects
-      : [];
-
-  const curRes = computeSemSgpi(curSubs);
-
-  const semVals = [];
-  SEM_NUMS.forEach((s) => {
-    const b = semesters[String(s)];
-    if (!b) return;
-    const res = computeSemSgpi(b.subjects || []);
-    if (res.sgpi !== null) {
-      semVals.push(res.sgpi);
-    } else if (b.manualSgpi !== "" && b.manualSgpi !== undefined) {
-      const n = Number(b.manualSgpi);
-      if (!Number.isNaN(n) && n > 0 && n <= 10) semVals.push(n);
-    }
-  });
-  if (semVals.length === 0 && curRes.sgpi !== null) {
-    semVals.push(curRes.sgpi);
+function computeBucketAttendance(bucket) {
+  if (!bucket) {
+    return {
+      attended: 0,
+      conducted: 0,
+      attPct: null,
+      holidaysCount: 0,
+      startDate: "",
+      slotCount: 0,
+      perSubject: [],
+    };
   }
 
-  const cgpa =
-    semVals.length > 0
-      ? semVals.reduce((a, b) => a + b, 0) / semVals.length
-      : null;
+  const logs = bucket.attendanceLogs || {};
+  const startDate = bucket.attendanceMeta?.startDate || "";
+  const tt = bucket.timetable || {};
+  const subs = Array.isArray(bucket.subjects) ? bucket.subjects : [];
+  const subNameMap = Object.fromEntries(subs.map((s) => [s.code, s.name]));
 
-  // Attendance calculation for current sem
-  const logs = curBucket.attendanceLogs || u.attendanceLogs || {};
-  const startDate = curBucket.attendanceMeta?.startDate || "";
-  const tt = curBucket.timetable || u.timetable || {};
   const activeSlotIds = new Set();
+  let slotCount = 0;
   Object.values(tt).forEach((arr) => {
-    if (Array.isArray(arr)) arr.forEach((slot) => slot?.id && activeSlotIds.add(slot.id));
+    if (Array.isArray(arr)) {
+      slotCount += arr.length;
+      arr.forEach((slot) => slot?.id && activeSlotIds.add(slot.id));
+    }
   });
 
+  const subMap = {};
   let attended = 0;
   let conducted = 0;
+  let holidaysCount = 0;
+
   Object.entries(logs).forEach(([dateKey, dLog]) => {
-    if (!dLog || dLog.__holiday) return;
+    if (!dLog) return;
     if (startDate && dateKey < startDate) return;
+    if (dLog.__holiday) {
+      holidaysCount += 1;
+      return;
+    }
     Object.entries(dLog).forEach(([k, v]) => {
       if (k === "__holiday" || !v?.status) return;
       if (activeSlotIds.size > 0 && !activeSlotIds.has(k)) return;
       if (v.status === "present" || v.status === "absent") {
         conducted += 1;
         if (v.status === "present") attended += 1;
+        const code = v.courseCode || "unknown";
+        if (!subMap[code]) {
+          subMap[code] = {
+            code,
+            name: subNameMap[code] || code,
+            attended: 0,
+            conducted: 0,
+          };
+        }
+        subMap[code].conducted += 1;
+        if (v.status === "present") subMap[code].attended += 1;
       }
     });
   });
 
+  const perSubject = Object.values(subMap)
+    .map((item) => ({
+      ...item,
+      pct: item.conducted > 0 ? Math.round((item.attended / item.conducted) * 100) : 0,
+    }))
+    .sort((a, b) => a.pct - b.pct);
+
   return {
-    curSgpi: curRes.sgpi,
-    graded: curRes.graded,
-    subjectCount: curRes.total,
-    cgpa,
-    trackedSems: semVals.length,
     attended,
     conducted,
     attPct: conducted > 0 ? Math.round((attended / conducted) * 100) : null,
+    holidaysCount,
+    startDate,
+    slotCount,
+    perSubject,
+  };
+}
+
+function computeStudentMetrics(u) {
+  const curSem = Number(u.currentSem) || 1;
+  const semList = SEM_NUMS.map((semNum) => {
+    const bucket = getSemBucket(u, semNum);
+    const subs = Array.isArray(bucket?.subjects) ? bucket.subjects : [];
+    const res = computeSemSgpi(subs);
+    const rawManual = bucket?.manualSgpi;
+    const parsedManual =
+      rawManual !== "" && rawManual !== undefined && !Number.isNaN(Number(rawManual))
+        ? Number(rawManual)
+        : null;
+    const validManual =
+      parsedManual !== null && parsedManual > 0 && parsedManual <= 10
+        ? parsedManual
+        : null;
+
+    const effectiveSgpi = res.sgpi !== null ? res.sgpi : validManual;
+    const source =
+      res.sgpi !== null ? "marks" : validManual !== null ? "quick" : "empty";
+    const att = computeBucketAttendance(bucket);
+    const remindersCount = Array.isArray(bucket?.deadlines)
+      ? bucket.deadlines.length
+      : 0;
+    const hasAnyData =
+      effectiveSgpi !== null ||
+      res.internalsEntered > 0 ||
+      att.conducted > 0 ||
+      att.slotCount > 0 ||
+      remindersCount > 0;
+
+    return {
+      sem: semNum,
+      bucket,
+      subjects: subs,
+      sgpi: effectiveSgpi,
+      source,
+      graded: res.graded,
+      internalsEntered: res.internalsEntered,
+      subjectCount: subs.length,
+      att,
+      remindersCount,
+      hasAnyData,
+    };
+  });
+
+  const tracked = semList.filter((s) => s.sgpi !== null);
+  const cgpa =
+    tracked.length > 0
+      ? tracked.reduce((a, b) => a + b.sgpi, 0) / tracked.length
+      : null;
+
+  const curSemData = semList.find((s) => s.sem === curSem) || semList[0];
+  const hasTimetable = semList.some((s) => s.att.slotCount > 0);
+  const isActive = semList.some((s) => s.hasAnyData);
+
+  return {
+    semList,
+    curSemData,
+    cgpa,
+    trackedSems: tracked.length,
+    attPct: curSemData?.att?.attPct ?? null,
+    attended: curSemData?.att?.attended ?? 0,
+    conducted: curSemData?.att?.conducted ?? 0,
+    hasTimetable,
+    isActive,
   };
 }
 
@@ -185,12 +309,12 @@ export default function AdminConsole({
   const [users, setUsers] = useState([]);
   const [bugs, setBugs] = useState([]);
 
-  // Users tab state
+  // Users tab state (100% Read-Only Inspector)
   const [userSearch, setUserSearch] = useState("");
   const [branchFilter, setBranchFilter] = useState("All");
   const [expandedUid, setExpandedUid] = useState(null);
-  const [editUserForm, setEditUserForm] = useState(null);
-  const [savingUser, setSavingUser] = useState(false);
+  const [inspectSem, setInspectSem] = useState(4);
+  const [inspectSection, setInspectSection] = useState("marks");
   const [confirmDeleteUid, setConfirmDeleteUid] = useState(null);
 
   // Bugs tab state
@@ -311,12 +435,28 @@ export default function AdminConsole({
     [bugs]
   );
 
-  const avgCgpa = useMemo(() => {
-    const vals = users
-      .map((u) => u.metrics?.cgpa)
-      .filter((v) => v !== null && v !== undefined);
-    if (vals.length === 0) return "--";
-    return (vals.reduce((a, b) => a + b, 0) / vals.length).toFixed(2);
+  // Actionable Overview Telemetry (Replaces useless Avg CGPA)
+  const overviewStats = useMemo(() => {
+    let activeUsers = 0;
+    let atRiskAtt = 0;
+    let withTimetable = 0;
+    const branchSet = new Set();
+
+    users.forEach((u) => {
+      if (u.branch) branchSet.add(u.branch);
+      if (u.metrics?.isActive) activeUsers += 1;
+      if (u.metrics?.hasTimetable) withTimetable += 1;
+      if (u.metrics?.attPct !== null && u.metrics.attPct < 75) {
+        atRiskAtt += 1;
+      }
+    });
+
+    return {
+      activeUsers,
+      atRiskAtt,
+      withTimetable,
+      branchesActive: branchSet.size,
+    };
   }, [users]);
 
   const branchCounts = useMemo(() => {
@@ -351,44 +491,11 @@ export default function AdminConsole({
     setConfirmDeleteUid(null);
     if (expandedUid === u.id) {
       setExpandedUid(null);
-      setEditUserForm(null);
       return;
     }
     setExpandedUid(u.id);
-    setEditUserForm({
-      name: u.name || "",
-      rollNo: u.rollNo || "",
-      branch: u.branch || "EXTC",
-      currentSem: Number(u.currentSem) || 1,
-      role: u.role === "admin" ? "admin" : "student",
-    });
-  };
-
-  const handleSaveUserEdit = async (e, targetUid) => {
-    e.preventDefault();
-    if (!editUserForm) return;
-    onVibrate?.();
-    setSavingUser(true);
-    try {
-      const patch = {
-        name: editUserForm.name.trim() || "Student",
-        rollNo: editUserForm.rollNo.trim(),
-        branch: editUserForm.branch,
-        currentSem: Number(editUserForm.currentSem) || 1,
-        role: targetUid === currentUid ? "admin" : editUserForm.role,
-      };
-      await updateDoc(doc(db, "users", targetUid), patch);
-      setUsers((prev) =>
-        prev.map((u) => (u.id === targetUid ? { ...u, ...patch } : u))
-      );
-      showToast("Student updated");
-      setExpandedUid(null);
-      setEditUserForm(null);
-    } catch (err) {
-      showToast(err?.message || "Update failed");
-    } finally {
-      setSavingUser(false);
-    }
+    setInspectSem(Number(u.currentSem) || 1);
+    setInspectSection("marks");
   };
 
   const handleDeleteUserDoc = async (targetUid) => {
@@ -403,7 +510,7 @@ export default function AdminConsole({
       setUsers((prev) => prev.filter((u) => u.id !== targetUid));
       setExpandedUid(null);
       setConfirmDeleteUid(null);
-      showToast("User profile removed");
+      showToast("Spam profile removed");
     } catch (err) {
       showToast(err?.message || "Delete failed");
     }
@@ -532,7 +639,9 @@ export default function AdminConsole({
       {/* Top Sticky Bar */}
       <div
         className="sticky top-0 z-30 max-w-md mx-auto px-4 pt-4 pb-3 backdrop-blur-xl"
-        style={{ backgroundColor: "color-mix(in srgb, var(--bg-app) 82%, transparent)" }}
+        style={{
+          backgroundColor: "color-mix(in srgb, var(--bg-app) 82%, transparent)",
+        }}
       >
         <div className="flex items-center justify-between gap-3">
           <button
@@ -571,7 +680,7 @@ export default function AdminConsole({
             <KineticText text="Admin Console" triggerKey={`admin-${open}`} nowrap />
           </h1>
           <p className="text-xs text-theme-sub mt-1.5">
-            Students, live bug inbox & college broadcasts
+            Read-only student stats, bug inbox & college broadcasts
           </p>
         </div>
       </div>
@@ -585,7 +694,7 @@ export default function AdminConsole({
           </div>
         )}
 
-        {/* Admin Live Hero Overview Card */}
+        {/* Admin Live Hero Overview Card (Actionable Usage Telemetry) */}
         <div
           style={{
             borderColor: "rgba(129, 140, 248, 0.28)",
@@ -595,28 +704,54 @@ export default function AdminConsole({
           className="glass-card hero-live-surface rounded-[26px] p-5"
         >
           <div className="hero-home-sweep" aria-hidden="true" />
-          <div className="relative z-10 grid grid-cols-3 gap-2 text-center">
-            <div className="glass-input rounded-2xl py-3 px-2">
-              <p className="font-display text-2xl font-bold tabular-nums text-theme">
-                {users.length}
-              </p>
-              <p className="text-[10px] font-mono text-theme-sub mt-0.5">Students</p>
+          <div className="relative z-10 space-y-3">
+            <div className="grid grid-cols-3 gap-2 text-center">
+              <div className="glass-input rounded-2xl py-3 px-2">
+                <p className="font-display text-2xl font-bold tabular-nums text-theme">
+                  {users.length}
+                </p>
+                <p className="text-[10px] font-mono text-theme-sub mt-0.5">
+                  Students
+                </p>
+              </div>
+              <div className="glass-input rounded-2xl py-3 px-2">
+                <p className="font-display text-2xl font-bold tabular-nums text-emerald-500">
+                  {overviewStats.activeUsers}
+                </p>
+                <p className="text-[10px] font-mono text-theme-sub mt-0.5">
+                  Active
+                </p>
+              </div>
+              <div className="glass-input rounded-2xl py-3 px-2">
+                <p
+                  className={`font-display text-2xl font-bold tabular-nums ${
+                    openBugsCount > 0 ? "text-rose-500" : "text-theme"
+                  }`}
+                >
+                  {openBugsCount}
+                </p>
+                <p className="text-[10px] font-mono text-theme-sub mt-0.5">
+                  Open Bugs
+                </p>
+              </div>
             </div>
-            <div className="glass-input rounded-2xl py-3 px-2">
-              <p className="font-display text-2xl font-bold tabular-nums text-emerald-500">
-                {avgCgpa}
-              </p>
-              <p className="text-[10px] font-mono text-theme-sub mt-0.5">Avg CGPA</p>
-            </div>
-            <div className="glass-input rounded-2xl py-3 px-2">
-              <p
-                className={`font-display text-2xl font-bold tabular-nums ${
-                  openBugsCount > 0 ? "text-rose-500" : "text-theme"
-                }`}
+
+            <div className="pt-2.5 border-t border-theme flex items-center justify-between text-[11px] font-mono">
+              <span
+                className={
+                  overviewStats.atRiskAtt > 0
+                    ? "text-rose-400 font-semibold"
+                    : "text-theme-sub"
+                }
               >
-                {openBugsCount}
-              </p>
-              <p className="text-[10px] font-mono text-theme-sub mt-0.5">Open Bugs</p>
+                {overviewStats.atRiskAtt} below 75%
+              </span>
+              <span className="text-theme-sub">
+                {overviewStats.withTimetable} timetables
+              </span>
+              <span className="text-sky-400">
+                {overviewStats.branchesActive}/{BRANCH_LIST.length} branches
+              </span>
             </div>
           </div>
         </div>
@@ -655,7 +790,7 @@ export default function AdminConsole({
                 <Icon size={13} />
                 <span>{t.label}</span>
                 {t.id === "bugs" && openBugsCount > 0 && (
-                  <span className="px-1.5 py-0.2 rounded-full bg-rose-500 text-white text-[9px] font-mono">
+                  <span className="px-1.5 py-0.5 rounded-full bg-rose-500 text-white text-[9px] font-mono leading-none">
                     {openBugsCount}
                   </span>
                 )}
@@ -666,7 +801,7 @@ export default function AdminConsole({
 
         <div ref={panelRef}>
           {/* =====================================================
-              1. STUDENTS TAB
+              1. STUDENTS TAB (100% READ-ONLY INSPECTOR)
               ===================================================== */}
           {subTab === "users" && (
             <div className="space-y-3">
@@ -727,6 +862,8 @@ export default function AdminConsole({
                     const isOpen = expandedUid === u.id;
                     const isSelf = u.id === currentUid;
                     const m = u.metrics;
+                    const activeSemInfo =
+                      m.semList.find((s) => s.sem === inspectSem) || m.curSemData;
 
                     return (
                       <div
@@ -734,6 +871,7 @@ export default function AdminConsole({
                         style={{ "--k-i": Math.min(idx, 8) }}
                         className="kinetic-list-item glass-card rounded-2xl p-3.5"
                       >
+                        {/* Student Header Row */}
                         <button
                           type="button"
                           onClick={() => toggleExpandUser(u)}
@@ -796,185 +934,398 @@ export default function AdminConsole({
                           </div>
                         </button>
 
-                        {/* Expanded Inspect + Edit Panel */}
+                        {/* Expanded 100% Read-Only Full Inspector */}
                         <div className={`inline-expand-wrap ${isOpen ? "is-open" : ""}`}>
                           <div className="inline-expand-inner">
-                            {isOpen && editUserForm && (
-                              <form
-                                onSubmit={(e) => handleSaveUserEdit(e, u.id)}
-                                className="mt-3 pt-3 border-t border-theme space-y-3"
-                              >
+                            {isOpen && activeSemInfo && (
+                              <div className="mt-3 pt-3 border-t border-theme space-y-3">
+                                {/* Meta + Read-Only Badge */}
+                                <div className="flex items-center justify-between gap-2 text-[11px] font-mono">
+                                  <span className="text-theme-muted truncate">
+                                    {u.email || "No email"}
+                                  </span>
+                                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full glass-input text-theme-sub shrink-0">
+                                    <Eye size={10} />
+                                    <span>View Only</span>
+                                  </span>
+                                </div>
+
+                                <div className="flex items-center justify-between gap-2 text-[11px] font-mono text-theme-sub">
+                                  <span>
+                                    Target:{" "}
+                                    <strong className="text-emerald-500">
+                                      {u.targetPointer ?? "--"}
+                                    </strong>
+                                  </span>
+                                  <span>
+                                    Overall CGPA:{" "}
+                                    <strong className="text-theme">
+                                      {m.cgpa !== null ? m.cgpa.toFixed(2) : "--"}
+                                    </strong>{" "}
+                                    ({m.trackedSems}/8 sems)
+                                  </span>
+                                </div>
+
+                                {/* All 8 Semesters Selector (View-Only, Never Modifies User) */}
+                                <div className="space-y-1.5">
+                                  <p className="text-[10px] font-mono uppercase tracking-wider text-theme-muted">
+                                    Inspect Semester (S1 – S8)
+                                  </p>
+                                  <div className="grid grid-cols-4 gap-1.5">
+                                    {m.semList.map((s) => {
+                                      const selected = inspectSem === s.sem;
+                                      const isCur = s.sem === Number(u.currentSem);
+                                      return (
+                                        <button
+                                          key={s.sem}
+                                          type="button"
+                                          onClick={() => {
+                                            onVibrate?.();
+                                            setInspectSem(s.sem);
+                                          }}
+                                          className={`rounded-xl px-2 py-1.5 text-center transition cursor-pointer ${
+                                            selected
+                                              ? "btn-primary"
+                                              : s.hasAnyData
+                                                ? "glass-input text-theme"
+                                                : "glass-input text-theme-muted opacity-55"
+                                          }`}
+                                        >
+                                          <div className="flex items-center justify-center gap-1">
+                                            <span className="text-[10px] font-mono font-bold">
+                                              S{s.sem}
+                                            </span>
+                                            {isCur && (
+                                              <span
+                                                className={`w-1.5 h-1.5 rounded-full ${
+                                                  selected
+                                                    ? "bg-current"
+                                                    : "bg-emerald-500"
+                                                }`}
+                                              />
+                                            )}
+                                          </div>
+                                          <p className="text-[10px] font-mono tabular-nums opacity-85 mt-0.5">
+                                            {s.sgpi !== null ? s.sgpi.toFixed(2) : "--"}
+                                          </p>
+                                        </button>
+                                      );
+                                    })}
+                                  </div>
+                                </div>
+
+                                {/* Selected Sem Summary Strip */}
                                 <div className="grid grid-cols-3 gap-1.5 text-center">
                                   <div className="glass-input rounded-xl py-2 px-1.5">
                                     <p className="text-[10px] font-mono text-theme-muted">
-                                      Sem SGPA
+                                      S{inspectSem} SGPA
                                     </p>
                                     <p className="text-xs font-mono font-bold text-theme mt-0.5">
-                                      {m.curSgpi !== null ? m.curSgpi.toFixed(2) : "--"}
+                                      {activeSemInfo.sgpi !== null
+                                        ? activeSemInfo.sgpi.toFixed(2)
+                                        : "--"}
+                                    </p>
+                                    <p className="text-[9px] font-mono text-theme-muted">
+                                      {activeSemInfo.source === "marks"
+                                        ? "from marks"
+                                        : activeSemInfo.source === "quick"
+                                          ? "quick entry"
+                                          : "ungraded"}
                                     </p>
                                   </div>
+
                                   <div className="glass-input rounded-xl py-2 px-1.5">
                                     <p className="text-[10px] font-mono text-theme-muted">
                                       Graded
                                     </p>
                                     <p className="text-xs font-mono font-bold text-theme mt-0.5">
-                                      {m.graded}/{m.subjectCount}
+                                      {activeSemInfo.graded}/{activeSemInfo.subjectCount}
+                                    </p>
+                                    <p className="text-[9px] font-mono text-theme-muted">
+                                      {activeSemInfo.internalsEntered} internals
                                     </p>
                                   </div>
+
                                   <div className="glass-input rounded-xl py-2 px-1.5">
                                     <p className="text-[10px] font-mono text-theme-muted">
-                                      Classes
+                                      Attendance
                                     </p>
-                                    <p className="text-xs font-mono font-bold text-theme mt-0.5">
-                                      {m.attended}/{m.conducted}
+                                    <p
+                                      className={`text-xs font-mono font-bold mt-0.5 ${
+                                        activeSemInfo.att.attPct === null
+                                          ? "text-theme"
+                                          : activeSemInfo.att.attPct >= 75
+                                            ? "text-emerald-500"
+                                            : "text-rose-500"
+                                      }`}
+                                    >
+                                      {activeSemInfo.att.attPct !== null
+                                        ? `${activeSemInfo.att.attPct}%`
+                                        : "--"}
+                                    </p>
+                                    <p className="text-[9px] font-mono text-theme-muted">
+                                      {activeSemInfo.att.attended}/
+                                      {activeSemInfo.att.conducted}
                                     </p>
                                   </div>
                                 </div>
 
-                                <p className="text-[11px] font-mono text-theme-muted truncate px-0.5">
-                                  {u.email || "No email"} · Target {u.targetPointer ?? "--"}
-                                </p>
-
-                                <div className="grid grid-cols-2 gap-2">
-                                  <label className="glass-input rounded-xl px-3 py-2 block">
-                                    <span className="text-[10px] text-theme-sub block">
-                                      Name
-                                    </span>
-                                    <input
-                                      type="text"
-                                      value={editUserForm.name}
-                                      onChange={(e) =>
-                                        setEditUserForm((f) => ({
-                                          ...f,
-                                          name: e.target.value,
-                                        }))
-                                      }
-                                      className="w-full bg-transparent text-xs font-semibold text-theme outline-none mt-0.5"
-                                    />
-                                  </label>
-
-                                  <label className="glass-input rounded-xl px-3 py-2 block">
-                                    <span className="text-[10px] text-theme-sub block">
-                                      Roll No
-                                    </span>
-                                    <input
-                                      type="text"
-                                      value={editUserForm.rollNo}
-                                      onChange={(e) =>
-                                        setEditUserForm((f) => ({
-                                          ...f,
-                                          rollNo: e.target.value,
-                                        }))
-                                      }
-                                      className="w-full bg-transparent text-xs font-mono font-semibold text-theme outline-none mt-0.5"
-                                    />
-                                  </label>
+                                {/* Section Switcher: Marks · Attendance · Schedule */}
+                                <div className="grid grid-cols-3 gap-1.5">
+                                  {INSPECT_SECTIONS.map((sec) => {
+                                    const Icon = sec.icon;
+                                    const active = inspectSection === sec.id;
+                                    return (
+                                      <button
+                                        key={sec.id}
+                                        type="button"
+                                        onClick={() => {
+                                          onVibrate?.();
+                                          setInspectSection(sec.id);
+                                        }}
+                                        className={`h-8 rounded-xl text-[11px] font-semibold inline-flex items-center justify-center gap-1 cursor-pointer transition ${
+                                          active
+                                            ? "btn-primary"
+                                            : "glass-input text-theme-sub"
+                                        }`}
+                                      >
+                                        <Icon size={11} />
+                                        <span>{sec.label}</span>
+                                      </button>
+                                    );
+                                  })}
                                 </div>
 
-                                <div className="grid grid-cols-3 gap-2">
-                                  <label className="glass-input rounded-xl px-2.5 py-2 block">
-                                    <span className="text-[10px] text-theme-sub block">
-                                      Branch
-                                    </span>
-                                    <select
-                                      value={editUserForm.branch}
-                                      onChange={(e) =>
-                                        setEditUserForm((f) => ({
-                                          ...f,
-                                          branch: e.target.value,
-                                        }))
-                                      }
-                                      className="w-full bg-transparent text-xs font-semibold text-theme outline-none mt-0.5"
-                                    >
-                                      {BRANCH_LIST.map((b) => (
-                                        <option key={b} value={b} className="bg-zinc-900">
-                                          {b}
-                                        </option>
-                                      ))}
-                                    </select>
-                                  </label>
+                                {/* VIEW 1: MARKS BREAKDOWN */}
+                                {inspectSection === "marks" && (
+                                  <div className="space-y-1.5 max-h-60 overflow-y-auto pr-0.5">
+                                    {activeSemInfo.subjects.length === 0 ? (
+                                      <p className="text-xs text-theme-muted text-center py-3">
+                                        {activeSemInfo.source === "quick"
+                                          ? `Quick SGPA (${activeSemInfo.sgpi.toFixed(2)}) saved — no subject breakdown.`
+                                          : `No data saved for Semester ${inspectSem}.`}
+                                      </p>
+                                    ) : (
+                                      activeSemInfo.subjects.map((sub) => {
+                                        const st = calcSubjectStats(sub);
+                                        const assg = calcAssignmentStats(
+                                          sub.assignments,
+                                          sub.isaMax
+                                        );
+                                        const hasInt =
+                                          (sub.isaDirect !== "" &&
+                                            sub.isaDirect !== undefined) ||
+                                          (sub.mse1 !== "" && sub.mse1 !== undefined) ||
+                                          (sub.mse2 !== "" && sub.mse2 !== undefined);
+                                        const intMax =
+                                          (Number(sub.isaMax) || 0) +
+                                          (Number(sub.mseMax) || 0);
 
-                                  <label className="glass-input rounded-xl px-2.5 py-2 block">
-                                    <span className="text-[10px] text-theme-sub block">
-                                      Sem
-                                    </span>
-                                    <select
-                                      value={editUserForm.currentSem}
-                                      onChange={(e) =>
-                                        setEditUserForm((f) => ({
-                                          ...f,
-                                          currentSem: Number(e.target.value),
-                                        }))
-                                      }
-                                      className="w-full bg-transparent text-xs font-semibold text-theme outline-none mt-0.5"
-                                    >
-                                      {SEM_NUMS.map((s) => (
-                                        <option key={s} value={s} className="bg-zinc-900">
-                                          Sem {s}
-                                        </option>
-                                      ))}
-                                    </select>
-                                  </label>
+                                        return (
+                                          <div
+                                            key={sub.code}
+                                            className="glass-input rounded-xl px-3 py-2 flex items-center justify-between gap-2"
+                                          >
+                                            <div className="min-w-0">
+                                              <p className="text-xs font-semibold text-theme truncate">
+                                                {sub.name}
+                                              </p>
+                                              <p className="text-[10px] font-mono text-theme-muted truncate">
+                                                {sub.mode}
+                                                {hasInt
+                                                  ? ` · Int ${st.internalTotal}/${intMax}`
+                                                  : " · No internals"}
+                                                {assg.doneCount > 0
+                                                  ? ` · A ${assg.doneCount}/11`
+                                                  : ""}
+                                                {sub.ese !== "" && sub.ese !== undefined
+                                                  ? ` · ESE ${sub.ese}/${sub.eseMax}`
+                                                  : ""}
+                                              </p>
+                                            </div>
+                                            <span
+                                              className={`text-[10px] font-mono font-bold px-2 py-0.5 rounded-full shrink-0 ${
+                                                st.grade === "O"
+                                                  ? "bg-emerald-500/15 text-emerald-500"
+                                                  : st.grade === "A"
+                                                    ? "bg-sky-500/15 text-sky-400"
+                                                    : st.grade !== "-"
+                                                      ? "bg-amber-500/15 text-amber-500"
+                                                      : "text-theme-muted"
+                                              }`}
+                                            >
+                                              {st.grade !== "-"
+                                                ? `${st.grade} · ${st.pct}%`
+                                                : "--"}
+                                            </span>
+                                          </div>
+                                        );
+                                      })
+                                    )}
+                                  </div>
+                                )}
 
-                                  <label className="glass-input rounded-xl px-2.5 py-2 block">
-                                    <span className="text-[10px] text-theme-sub block">
-                                      Role
-                                    </span>
-                                    <select
-                                      disabled={isSelf}
-                                      value={editUserForm.role}
-                                      onChange={(e) =>
-                                        setEditUserForm((f) => ({
-                                          ...f,
-                                          role: e.target.value,
-                                        }))
-                                      }
-                                      className="w-full bg-transparent text-xs font-semibold text-theme outline-none mt-0.5 disabled:opacity-50"
-                                    >
-                                      <option value="student" className="bg-zinc-900">
-                                        Student
-                                      </option>
-                                      <option value="admin" className="bg-zinc-900">
-                                        Admin
-                                      </option>
-                                    </select>
-                                  </label>
-                                </div>
+                                {/* VIEW 2: ATTENDANCE BREAKDOWN */}
+                                {inspectSection === "attendance" && (
+                                  <div className="space-y-2 max-h-60 overflow-y-auto pr-0.5">
+                                    {(activeSemInfo.att.startDate ||
+                                      activeSemInfo.att.holidaysCount > 0) && (
+                                      <div className="flex items-center justify-between text-[10px] font-mono text-theme-muted px-1">
+                                        <span>
+                                          {activeSemInfo.att.startDate
+                                            ? `Term start: ${formatShortDate(activeSemInfo.att.startDate)}`
+                                            : "No start date set"}
+                                        </span>
+                                        <span>
+                                          {activeSemInfo.att.holidaysCount} holidays
+                                        </span>
+                                      </div>
+                                    )}
 
-                                <div className="flex items-center justify-between gap-2 pt-1">
-                                  {!isSelf ? (
+                                    {activeSemInfo.att.perSubject.length === 0 ? (
+                                      <p className="text-xs text-theme-muted text-center py-3">
+                                        No attendance logged for Semester {inspectSem}.
+                                      </p>
+                                    ) : (
+                                      activeSemInfo.att.perSubject.map((item) => (
+                                        <div
+                                          key={item.code}
+                                          className="glass-input rounded-xl px-3 py-2 flex items-center justify-between gap-2"
+                                        >
+                                          <div className="min-w-0">
+                                            <p className="text-xs font-semibold text-theme truncate">
+                                              {item.name}
+                                            </p>
+                                            <p className="text-[10px] font-mono text-theme-muted">
+                                              {item.attended}/{item.conducted} attended
+                                            </p>
+                                          </div>
+                                          <span
+                                            className={`text-xs font-mono font-bold tabular-nums shrink-0 ${
+                                              item.pct >= 75
+                                                ? "text-emerald-500"
+                                                : "text-rose-500"
+                                            }`}
+                                          >
+                                            {item.pct}%
+                                          </span>
+                                        </div>
+                                      ))
+                                    )}
+                                  </div>
+                                )}
+
+                                {/* VIEW 3: TIMETABLE & REMINDERS */}
+                                {inspectSection === "schedule" && (() => {
+                                  const tt = activeSemInfo.bucket?.timetable || {};
+                                  const subNameMap = Object.fromEntries(
+                                    activeSemInfo.subjects.map((s) => [s.code, s.name])
+                                  );
+                                  const daysWithSlots = WEEK_DAYS.filter(
+                                    (d) => Array.isArray(tt[d]) && tt[d].length > 0
+                                  );
+                                  const reminders = Array.isArray(
+                                    activeSemInfo.bucket?.deadlines
+                                  )
+                                    ? activeSemInfo.bucket.deadlines
+                                    : [];
+
+                                  return (
+                                    <div className="space-y-2.5 max-h-60 overflow-y-auto pr-0.5">
+                                      {daysWithSlots.length === 0 ? (
+                                        <p className="text-xs text-theme-muted text-center py-2">
+                                          No timetable set for Semester {inspectSem}.
+                                        </p>
+                                      ) : (
+                                        <div className="space-y-1.5">
+                                          <p className="text-[10px] font-mono uppercase tracking-wider text-theme-muted px-0.5">
+                                            Timetable ({activeSemInfo.att.slotCount} slots)
+                                          </p>
+                                          {daysWithSlots.map((day) => (
+                                            <div
+                                              key={day}
+                                              className="glass-input rounded-xl px-3 py-2 space-y-1"
+                                            >
+                                              <p className="text-[10px] font-mono font-bold text-indigo-400">
+                                                {day}
+                                              </p>
+                                              {tt[day].map((slot) => (
+                                                <div
+                                                  key={slot.id}
+                                                  className="flex items-center justify-between gap-2 text-[11px]"
+                                                >
+                                                  <span className="text-theme truncate">
+                                                    {subNameMap[slot.courseCode] ||
+                                                      slot.courseCode}
+                                                  </span>
+                                                  <span className="font-mono text-[10px] text-theme-muted shrink-0">
+                                                    {formatTime12h(slot.time)}
+                                                  </span>
+                                                </div>
+                                              ))}
+                                            </div>
+                                          ))}
+                                        </div>
+                                      )}
+
+                                      {reminders.length > 0 && (
+                                        <div className="space-y-1.5">
+                                          <p className="text-[10px] font-mono uppercase tracking-wider text-theme-muted px-0.5">
+                                            Reminders ({reminders.length})
+                                          </p>
+                                          {reminders.map((r, rIdx) => (
+                                            <div
+                                              key={r.id || rIdx}
+                                              className="glass-input rounded-xl px-3 py-2 flex items-center justify-between gap-2 text-[11px]"
+                                            >
+                                              <span
+                                                className={`truncate ${
+                                                  r.done
+                                                    ? "line-through text-theme-muted"
+                                                    : "text-theme font-medium"
+                                                }`}
+                                              >
+                                                {r.title}
+                                              </span>
+                                              <span className="font-mono text-[10px] text-theme-muted shrink-0">
+                                                {formatShortDate(r.date)}
+                                              </span>
+                                            </div>
+                                          ))}
+                                        </div>
+                                      )}
+                                    </div>
+                                  );
+                                })()}
+
+                                {/* Footer: Read-only guarantee + Spam cleanup */}
+                                <div className="pt-2 border-t border-theme flex items-center justify-between gap-2">
+                                  <span className="text-[10px] font-mono text-theme-muted">
+                                    {isSelf
+                                      ? "Your admin account"
+                                      : "Protected · editing disabled"}
+                                  </span>
+
+                                  {!isSelf && (
                                     <button
                                       type="button"
                                       onClick={() => handleDeleteUserDoc(u.id)}
-                                      className={`px-3 h-9 rounded-full text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer transition ${
+                                      className={`px-3 h-8 rounded-full text-[10px] font-semibold inline-flex items-center gap-1 cursor-pointer transition ${
                                         confirmDeleteUid === u.id
                                           ? "bg-rose-500 text-white"
                                           : "bg-rose-500/12 border border-rose-500/25 text-rose-500"
                                       }`}
                                     >
-                                      <Trash2 size={12} />
+                                      <Trash2 size={11} />
                                       <span>
                                         {confirmDeleteUid === u.id
-                                          ? "Tap to Delete"
-                                          : "Delete"}
+                                          ? "Confirm Remove"
+                                          : "Remove Spam"}
                                       </span>
                                     </button>
-                                  ) : (
-                                    <span className="text-[10px] font-mono text-theme-muted">
-                                      Your account
-                                    </span>
                                   )}
-
-                                  <button
-                                    type="submit"
-                                    disabled={savingUser}
-                                    className="px-4 h-9 rounded-full btn-primary text-xs font-semibold inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
-                                  >
-                                    <Check size={13} />
-                                    <span>{savingUser ? "Saving..." : "Save"}</span>
-                                  </button>
                                 </div>
-                              </form>
+                              </div>
                             )}
                           </div>
                         </div>
