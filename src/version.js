@@ -1,7 +1,16 @@
-export const APP_VERSION = "v2.7.0";
+export const APP_VERSION = "v2.7.1";
 export const APP_RELEASE_DATE = "2026-12-24";
 
 export const VERSION_HISTORY = [
+  {
+    version: "v2.7.1",
+    date: "2026-12-24",
+    changes: [
+      "Simplified the 11-Assignment tracker to 1-tap Submitted / Not Submitted toggles with automatic Best-10 ISA sync",
+      "Removed the ESE input from Internal Marks Entry; added an on-demand 'Got ESE result?' toggle inside ESE Target Radar that switches to Final Grade once entered",
+      "Unified PEAK's dark-glass color theory across Marks and Home with a Sem Marks overview card, semantic progress bars, silky hero sheen, and amber streak consistency",
+    ],
+  },
   {
     version: "v2.7.0",
     date: "2026-12-24",

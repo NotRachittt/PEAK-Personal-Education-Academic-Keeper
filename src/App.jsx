@@ -2549,130 +2549,305 @@ export default function App() {
             )}
 
             {/* =================================================
-                TAB 2: MARKS (Search Expand + Tap Pill Glide)
+                TAB 2: MARKS (Color-Alive Cards + Sem Overview)
                 ================================================= */}
-            {!settingsOpen && tab === "marks" && (
-              <div className="space-y-4">
-                {/* Search Expand Bar with Blur-Crossfade Clear Button */}
-                <div className="soothe-enter glass-card search-expand-pill rounded-full px-4 h-11 flex items-center gap-2.5">
-                  <Search size={16} className="text-theme-sub shrink-0" />
-                  <input
-                    type="text"
-                    value={searchQuery}
-                    onChange={(e) => setSearchQuery(e.target.value)}
-                    placeholder="Search subjects"
-                    className="w-full bg-transparent text-xs text-theme placeholder:text-theme-muted outline-none"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => {
-                      vibrateTap();
-                      setSearchQuery("");
-                    }}
-                    aria-label="Clear search"
-                    className={`w-7 h-7 rounded-full glass-input flex items-center justify-center text-theme-sub shrink-0 cursor-pointer transition-all duration-200 ${searchQuery
-                        ? "opacity-100 scale-100 blur-0"
-                        : "opacity-0 scale-75 blur-[3px] pointer-events-none"
-                      }`}
-                  >
-                    <X size={13} />
-                  </button>
-                </div>
+            {!settingsOpen && tab === "marks" && (() => {
+              let gradedTotal = 0;
+              let internalsEntered = 0;
+              let totalAssgDone = 0;
+              let totalAssgSlots = 0;
 
-                {/* Tap Pill Glide Filter Control */}
-                <div className="soothe-enter glass-card glide-pill-track grid-cols-4">
-                  <div
-                    className="glide-pill-thumb"
-                    style={{
-                      width: "calc((100% - 8px) / 4)",
-                      transform: `translate3d(${activeFilterIdx * 100}%, 0, 0)`,
-                    }}
-                  />
-                  {FILTER_OPTIONS.map((f) => {
-                    const isActive = filter === f;
-                    return (
-                      <button
-                        key={f}
-                        type="button"
-                        onClick={() => {
-                          vibrateTap();
-                          setFilter(f);
-                        }}
-                        className="relative z-10 h-9 rounded-full text-xs font-semibold cursor-pointer transition-colors duration-200"
-                        style={{
-                          color: isActive
-                            ? "var(--btn-primary-text)"
-                            : "var(--text-secondary)",
-                        }}
-                      >
-                        {f}
-                      </button>
-                    );
-                  })}
-                </div>
+              subjects.forEach((s) => {
+                const st = calcSubjectStats(s);
+                if (st.grade !== "-") gradedTotal += 1;
+                if (s.isaDirect !== "" || s.mse1 !== "" || s.mse2 !== "") {
+                  internalsEntered += 1;
+                }
+                if (s.mode !== "Project" && Number(s.isaMax) > 0) {
+                  totalAssgSlots += 11;
+                  totalAssgDone += calcAssignmentStats(s.assignments, s.isaMax).doneCount;
+                }
+              });
 
-                {filteredSubjects.length === 0 ? (
-                  <div className="soothe-enter glass-card rounded-[24px] p-7 text-center space-y-1.5">
-                    <p className="text-sm font-semibold text-theme">
-                      No matching subjects
-                    </p>
-                    <p className="text-xs text-theme-sub">
-                      Try clearing your search or filter.
-                    </p>
+              const trackPct =
+                subjects.length > 0
+                  ? Math.round((internalsEntered / subjects.length) * 100)
+                  : 0;
+
+              return (
+                <div className="space-y-4">
+                  {/* Sem Marks Overview Card (Matches Stats & Attendance Visual Energy) */}
+                  <div className="soothe-enter glass-card live-monitor-card rounded-[26px] p-5 space-y-3">
+                    <div
+                      className="live-aura-blob live-aura-a"
+                      style={{ background: "rgba(56, 189, 248, 0.16)" }}
+                      aria-hidden="true"
+                    />
+                    <div
+                      className="live-aura-blob live-aura-b"
+                      style={{ background: "rgba(16, 185, 129, 0.13)" }}
+                      aria-hidden="true"
+                    />
+
+                    <div className="relative z-10 space-y-3">
+                      <div className="flex items-start justify-between gap-3">
+                        <div>
+                          <p className="text-[11px] text-theme-sub">
+                            {sgpiStr ? `Sem ${viewingSem} SGPA` : `Sem ${viewingSem} Progress`}
+                          </p>
+                          <div className="reveal-mask mt-0.5">
+                            <div
+                              key={`marks-hero-${viewingSem}-${sgpiStr ?? internalsEntered}`}
+                              className="reveal-mask-inner items-baseline gap-1"
+                            >
+                              {sgpiStr ? (
+                                <>
+                                  <span className="font-display text-4xl font-bold tabular-nums text-theme">
+                                    {sgpiStr.split(".")[0]}
+                                  </span>
+                                  <span className="font-display text-xl font-bold text-theme-sub">
+                                    .{sgpiStr.split(".")[1]}
+                                  </span>
+                                </>
+                              ) : (
+                                <>
+                                  <span className="font-display text-4xl font-bold tabular-nums text-theme">
+                                    {internalsEntered}
+                                  </span>
+                                  <span className="font-display text-xl font-bold text-theme-sub">
+                                    /{subjects.length}
+                                  </span>
+                                  <span className="text-xs text-theme-sub ml-1">
+                                    tracked
+                                  </span>
+                                </>
+                              )}
+                            </div>
+                          </div>
+                        </div>
+
+                        <div className="flex flex-col items-end gap-1.5 shrink-0">
+                          <span className="text-[11px] font-semibold px-2.5 py-1 rounded-full bg-emerald-500/15 border border-emerald-500/25 text-emerald-500 tabular-nums">
+                            Goal {formatPointer(profile.targetPointer)}
+                          </span>
+                          {totalAssgDone > 0 && (
+                            <span className="text-[11px] text-theme-sub tabular-nums">
+                              {totalAssgDone}/{totalAssgSlots} assignments
+                            </span>
+                          )}
+                        </div>
+                      </div>
+
+                      <div className="h-1.5 w-full rounded-full overflow-hidden glass-input">
+                        <div
+                          className="h-full rounded-full transition-all duration-500"
+                          style={{
+                            width: `${gradedTotal > 0 ? Math.round((gradedTotal / subjects.length) * 100) : trackPct}%`,
+                            background: "linear-gradient(90deg, #38bdf8, #10b981)",
+                          }}
+                        />
+                      </div>
+
+                      <div className="flex items-center justify-between text-[11px] tabular-nums">
+                        <span className="text-sky-400 font-medium">
+                          {gradedTotal > 0
+                            ? `${gradedTotal}/${subjects.length} final graded`
+                            : internalsEntered > 0
+                            ? `${internalsEntered} ${internalsEntered === 1 ? "subject" : "subjects"} with internals`
+                            : "Tap any subject to log internals"}
+                        </span>
+                        <span className="text-theme-muted">VIT Scale</span>
+                      </div>
+                    </div>
                   </div>
-                ) : (
-                  <div className="soothe-enter space-y-2">
-                    {filteredSubjects.map((sub) => {
-                      const st = calcSubjectStats(sub);
-                      const assg = calcAssignmentStats(sub.assignments, sub.isaMax);
-                      const hasInt =
-                        sub.isaDirect !== "" || sub.mse1 !== "" || sub.mse2 !== "";
 
+                  {/* Search Expand Bar */}
+                  <div className="soothe-enter glass-card search-expand-pill rounded-full px-4 h-11 flex items-center gap-2.5">
+                    <Search size={16} className="text-theme-sub shrink-0" />
+                    <input
+                      type="text"
+                      value={searchQuery}
+                      onChange={(e) => setSearchQuery(e.target.value)}
+                      placeholder="Search subjects"
+                      className="w-full bg-transparent text-xs text-theme placeholder:text-theme-muted outline-none"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => {
+                        vibrateTap();
+                        setSearchQuery("");
+                      }}
+                      aria-label="Clear search"
+                      className={`w-7 h-7 rounded-full glass-input flex items-center justify-center text-theme-sub shrink-0 cursor-pointer transition-all duration-200 ${
+                        searchQuery
+                          ? "opacity-100 scale-100 blur-0"
+                          : "opacity-0 scale-75 blur-[3px] pointer-events-none"
+                      }`}
+                    >
+                      <X size={13} />
+                    </button>
+                  </div>
+
+                  {/* Tap Pill Glide Filter Control */}
+                  <div className="soothe-enter glass-card glide-pill-track grid-cols-4">
+                    <div
+                      className="glide-pill-thumb"
+                      style={{
+                        width: "calc((100% - 8px) / 4)",
+                        transform: `translate3d(${activeFilterIdx * 100}%, 0, 0)`,
+                      }}
+                    />
+                    {FILTER_OPTIONS.map((f) => {
+                      const isActive = filter === f;
                       return (
                         <button
-                          key={sub.code}
-                          onClick={() => openSubjectSheet(sub.code)}
-                          className="w-full text-left glass-card glass-card-interactive active:scale-[0.985] rounded-2xl p-4 flex items-center justify-between gap-3 cursor-pointer"
+                          key={f}
+                          type="button"
+                          onClick={() => {
+                            vibrateTap();
+                            setFilter(f);
+                          }}
+                          className="relative z-10 h-9 rounded-full text-xs font-semibold cursor-pointer transition-colors duration-200"
+                          style={{
+                            color: isActive
+                              ? "var(--btn-primary-text)"
+                              : "var(--text-secondary)",
+                          }}
                         >
-                          <div className="min-w-0">
-                            <p className="text-sm font-semibold text-theme truncate">
-                              {sub.name}
-                            </p>
-                            <p className="text-[11px] font-mono text-theme-sub mt-1">
-                              {sub.mode}
-                              {assg.doneCount > 0 || assg.givenCount > 0
-                                ? ` · A ${assg.doneCount}/11${assg.givenCount > 0 ? ` (${assg.givenCount} given)` : ""}`
-                                : ""}
-                              {hasInt
-                                ? ` · Int: ${st.internalTotal}/${sub.isaMax + sub.mseMax}${st.needForA !== null ? ` · 9-Pt ESE: ${st.needForA}/${sub.eseMax}` : ""
-                                }`
-                                : assg.doneCount === 0 && assg.givenCount === 0
-                                  ? " · Tap to enter marks"
-                                  : ""}
-                            </p>
-                          </div>
-
-                          <div className="shrink-0">
-                            <span
-                              className={`text-xs font-mono font-semibold px-3 py-1.5 rounded-full ${st.grade === "O"
-                                  ? "bg-emerald-500/15 text-emerald-500"
-                                  : st.grade === "A"
-                                    ? "bg-sky-500/15 text-sky-500"
-                                    : st.grade === "-"
-                                      ? "glass-input text-theme-sub"
-                                      : "bg-amber-500/15 text-amber-500"
-                                }`}
-                            >
-                              {st.grade === "-" ? "Edit" : `${st.grade} · ${st.pct}%`}
-                            </span>
-                          </div>
+                          {f}
                         </button>
                       );
                     })}
                   </div>
-                )}
-              </div>
-            )}
+
+                  {filteredSubjects.length === 0 ? (
+                    <div className="soothe-enter glass-card rounded-[24px] p-7 text-center space-y-1.5">
+                      <p className="text-sm font-semibold text-theme">
+                        No matching subjects
+                      </p>
+                      <p className="text-xs text-theme-sub">
+                        Try clearing your search or filter.
+                      </p>
+                    </div>
+                  ) : (
+                    <div className="soothe-enter space-y-2">
+                      {filteredSubjects.map((sub) => {
+                        const st = calcSubjectStats(sub);
+                        const assg = calcAssignmentStats(sub.assignments, sub.isaMax);
+                        const hasInt =
+                          sub.isaDirect !== "" || sub.mse1 !== "" || sub.mse2 !== "";
+                        const intMax = sub.isaMax + sub.mseMax;
+                        const fillPct =
+                          st.grade !== "-"
+                            ? Math.min(100, st.pct)
+                            : hasInt && intMax > 0
+                            ? Math.min(100, Math.round((st.internalTotal / intMax) * 100))
+                            : 0;
+
+                        const cardTint =
+                          st.grade === "O"
+                            ? {
+                                background: "rgba(16, 185, 129, 0.08)",
+                                borderColor: "rgba(16, 185, 129, 0.24)",
+                              }
+                            : st.grade === "A"
+                            ? {
+                                background: "rgba(56, 189, 248, 0.08)",
+                                borderColor: "rgba(56, 189, 248, 0.24)",
+                              }
+                            : hasInt
+                            ? { borderColor: "rgba(56, 189, 248, 0.16)" }
+                            : undefined;
+
+                        const barColor =
+                          st.grade === "O"
+                            ? "#10b981"
+                            : st.grade === "A"
+                            ? "#38bdf8"
+                            : st.grade !== "-"
+                            ? "#f59e0b"
+                            : "#38bdf8";
+
+                        return (
+                          <button
+                            key={sub.code}
+                            onClick={() => openSubjectSheet(sub.code)}
+                            style={cardTint}
+                            className="w-full text-left glass-card glass-card-interactive active:scale-[0.985] rounded-2xl p-4 space-y-2.5 cursor-pointer"
+                          >
+                            <div className="flex items-center justify-between gap-3">
+                              <div className="min-w-0">
+                                <p className="text-sm font-semibold text-theme truncate">
+                                  {sub.name}
+                                </p>
+                                <div className="flex items-center flex-wrap gap-1.5 mt-1 text-[11px] tabular-nums text-theme-sub">
+                                  <span>{sub.mode}</span>
+                                  {assg.doneCount > 0 && (
+                                    <span className="text-emerald-500 font-medium">
+                                      · A {assg.doneCount}/11
+                                    </span>
+                                  )}
+                                  {hasInt ? (
+                                    <span>
+                                      · Int {st.internalTotal}/{intMax}
+                                    </span>
+                                  ) : (
+                                    assg.doneCount === 0 && (
+                                      <span className="text-theme-muted">
+                                        · Tap to log
+                                      </span>
+                                    )
+                                  )}
+                                </div>
+                              </div>
+
+                              <div className="shrink-0">
+                                {st.grade !== "-" ? (
+                                  <span
+                                    className={`text-xs font-semibold tabular-nums px-3 py-1.5 rounded-full ${
+                                      st.grade === "O"
+                                        ? "bg-emerald-500/15 text-emerald-500"
+                                        : st.grade === "A"
+                                        ? "bg-sky-500/15 text-sky-400"
+                                        : "bg-amber-500/15 text-amber-500"
+                                    }`}
+                                  >
+                                    {st.grade} · {st.pct}%
+                                  </span>
+                                ) : hasInt && st.needForA !== null ? (
+                                  <span className="text-[11px] font-semibold tabular-nums px-2.5 py-1 rounded-full bg-sky-500/15 text-sky-400">
+                                    9-Pt: {st.needForA}/{sub.eseMax}
+                                  </span>
+                                ) : (
+                                  <span className="text-xs font-medium px-3 py-1 rounded-full glass-input text-theme-sub">
+                                    Add
+                                  </span>
+                                )}
+                              </div>
+                            </div>
+
+                            {fillPct > 0 && (
+                              <div
+                                className="h-1 w-full rounded-full overflow-hidden"
+                                style={{ backgroundColor: "var(--divider)" }}
+                              >
+                                <div
+                                  className="h-full rounded-full transition-all duration-500"
+                                  style={{
+                                    width: `${fillPct}%`,
+                                    backgroundColor: barColor,
+                                  }}
+                                />
+                              </div>
+                            )}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              );
+            })()}
 
             {/* =================================================
                 TAB 3: ATTENDANCE
@@ -3699,7 +3874,6 @@ export default function App() {
         subject={activeSubject}
         onClose={closeSubjectSheet}
         onUpdate={updateMark}
-        onAddReminder={addQuickReminder}
         onVibrate={vibrateTap}
       />
     </div>

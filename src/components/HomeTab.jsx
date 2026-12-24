@@ -173,22 +173,29 @@ function getBunkVerdict(stat) {
 function getAuraStyles(mood) {
   if (mood === "danger") {
     return {
-      blobA: "rgba(244, 63, 94, 0.16)",
-      blobB: "rgba(255, 255, 255, 0.04)",
-      border: "rgba(244, 63, 94, 0.22)",
+      blobA: "rgba(244, 63, 94, 0.24)",
+      blobB: "rgba(251, 113, 133, 0.12)",
+      border: "rgba(244, 63, 94, 0.28)",
+    };
+  }
+  if (mood === "warn") {
+    return {
+      blobA: "rgba(245, 158, 11, 0.22)",
+      blobB: "rgba(56, 189, 248, 0.1)",
+      border: "rgba(245, 158, 11, 0.26)",
     };
   }
   if (mood === "safe") {
     return {
-      blobA: "rgba(16, 185, 129, 0.14)",
-      blobB: "rgba(255, 255, 255, 0.04)",
-      border: "rgba(16, 185, 129, 0.2)",
+      blobA: "rgba(16, 185, 129, 0.22)",
+      blobB: "rgba(56, 189, 248, 0.14)",
+      border: "rgba(16, 185, 129, 0.26)",
     };
   }
   return {
-    blobA: "rgba(255, 255, 255, 0.09)",
-    blobB: "rgba(255, 255, 255, 0.04)",
-    border: "var(--glass-card-border)",
+    blobA: "rgba(56, 189, 248, 0.18)",
+    blobB: "rgba(16, 185, 129, 0.12)",
+    border: "rgba(56, 189, 248, 0.2)",
   };
 }
 
@@ -329,9 +336,8 @@ function ReminderModal({
                   onVibrate?.();
                   setCategory(cat);
                 }}
-                className={`h-9 rounded-xl text-[11px] font-semibold cursor-pointer transition ${
-                  category === cat ? "btn-primary" : "glass-input text-theme-sub"
-                }`}
+                className={`h-9 rounded-xl text-[11px] font-semibold cursor-pointer transition ${category === cat ? "btn-primary" : "glass-input text-theme-sub"
+                  }`}
               >
                 {cat}
               </button>
@@ -350,8 +356,8 @@ function ReminderModal({
                 category === "Exam"
                   ? "e.g. MSE-1, ESE starts"
                   : category === "Viva"
-                  ? "e.g. Microcontrollers Viva"
-                  : "e.g. EDC Assignment 04"
+                    ? "e.g. Microcontrollers Viva"
+                    : "e.g. EDC Assignment 04"
               }
               className="w-full glass-input rounded-2xl px-4 py-3 text-sm text-theme placeholder:text-theme-muted outline-none"
             />
@@ -372,9 +378,8 @@ function ReminderModal({
                 <span>{formatShortDate(dueDate)}</span>
                 <ChevronDown
                   size={12}
-                  className={`text-theme-sub transition-transform duration-200 ${
-                    calOpen ? "rotate-180" : ""
-                  }`}
+                  className={`text-theme-sub transition-transform duration-200 ${calOpen ? "rotate-180" : ""
+                    }`}
                 />
               </button>
             </div>
@@ -388,9 +393,8 @@ function ReminderModal({
                     onVibrate?.();
                     setDueDate(qd.iso);
                   }}
-                  className={`h-9 rounded-xl text-[11px] font-semibold cursor-pointer transition ${
-                    dueDate === qd.iso ? "btn-primary" : "glass-input text-theme-sub"
-                  }`}
+                  className={`h-9 rounded-xl text-[11px] font-semibold cursor-pointer transition ${dueDate === qd.iso ? "btn-primary" : "glass-input text-theme-sub"
+                    }`}
                 >
                   {qd.label}
                 </button>
@@ -448,13 +452,12 @@ function ReminderModal({
                             setDueDate(cell.iso);
                             setCalOpen(false);
                           }}
-                          className={`h-8 rounded-lg text-[11px] tabular-nums cursor-pointer transition ${
-                            cell.isSelected
-                              ? "btn-primary font-bold"
-                              : cell.isToday
+                          className={`h-8 rounded-lg text-[11px] tabular-nums cursor-pointer transition ${cell.isSelected
+                            ? "btn-primary font-bold"
+                            : cell.isToday
                               ? "glass-card text-theme font-bold"
                               : "text-theme-sub hover:text-theme"
-                          }`}
+                            }`}
                         >
                           {cell.day}
                         </button>
@@ -475,9 +478,8 @@ function ReminderModal({
                   onVibrate?.();
                   setCourseCode("");
                 }}
-                className={`px-3 h-8 rounded-full text-[11px] font-semibold shrink-0 cursor-pointer transition ${
-                  courseCode === "" ? "btn-primary" : "glass-input text-theme-sub"
-                }`}
+                className={`px-3 h-8 rounded-full text-[11px] font-semibold shrink-0 cursor-pointer transition ${courseCode === "" ? "btn-primary" : "glass-input text-theme-sub"
+                  }`}
               >
                 None
               </button>
@@ -489,9 +491,8 @@ function ReminderModal({
                     onVibrate?.();
                     setCourseCode(s.code);
                   }}
-                  className={`px-3 h-8 rounded-full text-[11px] font-semibold shrink-0 max-w-[160px] truncate cursor-pointer transition ${
-                    courseCode === s.code ? "btn-primary" : "glass-input text-theme-sub"
-                  }`}
+                  className={`px-3 h-8 rounded-full text-[11px] font-semibold shrink-0 max-w-[160px] truncate cursor-pointer transition ${courseCode === s.code ? "btn-primary" : "glass-input text-theme-sub"
+                    }`}
                 >
                   {s.name}
                 </button>
@@ -699,7 +700,7 @@ export default function HomeTab({
       const verdict = getBunkVerdict(subjectStats[activeSlot.courseCode]);
       return {
         state: "live",
-        mood: verdict?.tone === "danger" ? "danger" : verdict?.tone === "safe" ? "safe" : "neutral",
+        mood: verdict?.tone === "danger" ? "danger" : verdict?.tone === "warn" ? "warn" : "safe",
         slot: activeSlot,
         nextAfter,
         verdict,
@@ -717,7 +718,7 @@ export default function HomeTab({
       const verdict = getBunkVerdict(subjectStats[upcomingSlot.courseCode]);
       return {
         state: "up_next",
-        mood: verdict?.tone === "danger" ? "danger" : verdict?.tone === "safe" ? "safe" : "neutral",
+       mood: verdict?.tone === "danger" ? "danger" : verdict?.tone === "warn" ? "warn" : "safe",
         slot: upcomingSlot,
         verdict,
         minsUntil: upcomingSlot.startMin - nowMinutes,
@@ -826,6 +827,7 @@ export default function HomeTab({
           style={{ background: aura.blobB }}
           aria-hidden="true"
         />
+        <div className="card-sheen" aria-hidden="true" />
 
         <div className="relative z-10 space-y-4">
           {/* Row 1: Quiet Status + Time */}
@@ -860,8 +862,8 @@ export default function HomeTab({
 
             <div className="flex items-center gap-2 shrink-0 text-theme-sub tabular-nums">
               {streakDays > 0 && (
-                <span className="inline-flex items-center gap-0.5 text-[11px] font-semibold text-theme">
-                  <Flame size={12} className="text-emerald-500" />
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-500/15 border border-amber-500/25 text-[10px] font-semibold text-amber-500">
+                  <Flame size={10} className="fill-current" />
                   {streakDays}d
                 </span>
               )}
@@ -935,29 +937,29 @@ export default function HomeTab({
           {(monitor.state === "done_today" ||
             monitor.state === "weekend" ||
             monitor.state === "holiday") && (
-            <div className="space-y-1">
-              {monitor.nextDay ? (
-                <>
-                  <h2 className="font-display text-2xl font-semibold text-theme leading-tight">
-                    {monitor.nextDay.slots[0].meta?.name || "Lecture"}
-                  </h2>
-                  <p className="text-xs text-theme-sub">
-                    First class at {formatTime12h(monitor.nextDay.slots[0].time)} ·{" "}
-                    {monitor.nextDay.slots.length} total
-                  </p>
-                </>
-              ) : (
-                <>
-                  <h2 className="font-display text-xl font-semibold text-theme">
-                    Clear ahead
-                  </h2>
-                  <p className="text-xs text-theme-sub">
-                    No classes scheduled in your timetable.
-                  </p>
-                </>
-              )}
-            </div>
-          )}
+              <div className="space-y-1">
+                {monitor.nextDay ? (
+                  <>
+                    <h2 className="font-display text-2xl font-semibold text-theme leading-tight">
+                      {monitor.nextDay.slots[0].meta?.name || "Lecture"}
+                    </h2>
+                    <p className="text-xs text-theme-sub">
+                      First class at {formatTime12h(monitor.nextDay.slots[0].time)} ·{" "}
+                      {monitor.nextDay.slots.length} total
+                    </p>
+                  </>
+                ) : (
+                  <>
+                    <h2 className="font-display text-xl font-semibold text-theme">
+                      Clear ahead
+                    </h2>
+                    <p className="text-xs text-theme-sub">
+                      No classes scheduled in your timetable.
+                    </p>
+                  </>
+                )}
+              </div>
+            )}
 
           {/* Row 3: Minimal Inline Footer (Verdict + Expand Schedule) */}
           {(monitor.verdict || monitor.timelineSlots.length > 0) && (
@@ -965,13 +967,14 @@ export default function HomeTab({
               <div className="flex items-center justify-between gap-3 text-xs">
                 {monitor.verdict ? (
                   <span
-                    className={`font-medium truncate ${
-                      monitor.verdict.tone === "danger"
-                        ? "text-rose-500"
+                    className={`font-medium truncate ${monitor.verdict.tone === "danger"
+                      ? "text-rose-500"
+                      : monitor.verdict.tone === "warn"
+                        ? "text-amber-500"
                         : monitor.verdict.tone === "safe"
-                        ? "text-emerald-500"
-                        : "text-theme-sub"
-                    }`}
+                          ? "text-emerald-500"
+                          : "text-theme-sub"
+                      }`}
                   >
                     {monitor.verdict.label}
                   </span>
@@ -999,9 +1002,8 @@ export default function HomeTab({
                     </span>
                     <ChevronDown
                       size={13}
-                      className={`transition-transform duration-300 ${
-                        scheduleOpen ? "rotate-180" : ""
-                      }`}
+                      className={`transition-transform duration-300 ${scheduleOpen ? "rotate-180" : ""
+                        }`}
                     />
                   </button>
                 )}
@@ -1023,20 +1025,18 @@ export default function HomeTab({
                         return (
                           <div
                             key={slot.id}
-                            className={`py-2.5 flex items-center justify-between gap-3 text-xs ${
-                              isPast ? "opacity-40" : ""
-                            }`}
+                            className={`py-2.5 flex items-center justify-between gap-3 text-xs ${isPast ? "opacity-40" : ""
+                              }`}
                           >
                             <div className="flex items-center gap-3 min-w-0">
                               <span className="text-[11px] text-theme-muted tabular-nums w-16 shrink-0">
                                 {formatTime12h(slot.time)}
                               </span>
                               <span
-                                className={`truncate ${
-                                  isLiveSlot
-                                    ? "font-semibold text-theme"
-                                    : "font-medium text-theme-sub"
-                                }`}
+                                className={`truncate ${isLiveSlot
+                                  ? "font-semibold text-theme"
+                                  : "font-medium text-theme-sub"
+                                  }`}
                               >
                                 {slot.meta?.name || "Subject"}
                               </span>
@@ -1044,13 +1044,12 @@ export default function HomeTab({
 
                             {v && (
                               <span
-                                className={`text-[11px] font-medium tabular-nums shrink-0 ${
-                                  v.tone === "danger"
-                                    ? "text-rose-500"
-                                    : v.tone === "safe"
+                                className={`text-[11px] font-medium tabular-nums shrink-0 ${v.tone === "danger"
+                                  ? "text-rose-500"
+                                  : v.tone === "safe"
                                     ? "text-emerald-500"
                                     : "text-theme-sub"
-                                }`}
+                                  }`}
                               >
                                 {v.short}
                               </span>
@@ -1160,17 +1159,32 @@ export default function HomeTab({
                     <p className="text-sm font-semibold text-theme truncate">
                       {item.title}
                     </p>
-                    <p className="text-[11px] text-theme-sub truncate mt-0.5">
-                      {item.category || "Task"}
-                      {linkedSub ? ` · ${linkedSub.name}` : ""}
+                    <p className="text-[11px] text-theme-sub truncate mt-0.5 inline-flex items-center gap-1.5">
+                      <span
+                        className={`w-1.5 h-1.5 rounded-full shrink-0 ${
+                          item.category === "Exam"
+                            ? "bg-amber-500"
+                            : item.category === "Viva"
+                              ? "bg-emerald-500"
+                              : "bg-sky-400"
+                        }`}
+                      />
+                      <span className="truncate">
+                        {item.category || "Task"}
+                        {linkedSub ? ` · ${linkedSub.name}` : ""}
+                      </span>
                     </p>
                   </button>
 
-                  {/* Clean Monochrome Countdown + Visible Check Ring */}
+                  {/* Countdown + Visible Check Ring */}
                   <div className="flex items-center gap-2.5 shrink-0">
                     <span
-                      className={`text-xs font-medium tabular-nums inline-flex items-center gap-1.5 ${
-                        cd.urgent ? "text-rose-500" : "text-theme-sub"
+                      className={`text-xs font-semibold tabular-nums inline-flex items-center gap-1.5 ${
+                        cd.urgent
+                          ? "text-rose-500"
+                          : cd.label === "Tomorrow"
+                            ? "text-amber-500"
+                            : "text-sky-400"
                       }`}
                     >
                       {cd.urgent && (
@@ -1179,129 +1193,127 @@ export default function HomeTab({
                       {cd.label}
                     </span>
 
-                    <button
-                      type="button"
-                      onClick={() => toggleReminderDone(item.id)}
-                      aria-label="Mark completed"
-                      className="w-6 h-6 rounded-full border-[1.5px] border-current text-theme-muted hover:text-emerald-500 hover:border-emerald-500 flex items-center justify-center cursor-pointer active:scale-90 transition"
-                    >
-                      <Check size={12} className="opacity-0 hover:opacity-100 transition-opacity" />
-                    </button>
-                  </div>
-                </div>
-              );
-            })}
-
-            {/* Smart Collapse Row when > 4 Reminders */}
-            {hiddenCount > 0 && (
-              <button
-                type="button"
-                onClick={() => {
-                  onVibrate?.();
-                  setShowAllReminders((s) => !s);
-                }}
-                className="w-full px-4 py-3 text-xs font-medium text-theme-sub hover:text-theme flex items-center justify-center gap-1 cursor-pointer transition"
-              >
-                <span>
-                  {showAllReminders
-                    ? "Show less"
-                    : `Show ${hiddenCount} more`}
-                </span>
-                <ChevronDown
-                  size={13}
-                  className={`transition-transform duration-200 ${
-                    showAllReminders ? "rotate-180" : ""
-                  }`}
-                />
-              </button>
-            )}
-          </div>
-        )}
-
-        {/* Quiet Completed Footer */}
-        {completedReminders.length > 0 && (
-          <div className="space-y-2 pt-0.5 px-1">
-            <div className="flex items-center justify-between">
-              <button
-                type="button"
-                onClick={() => {
-                  onVibrate?.();
-                  setShowCompleted((s) => !s);
-                }}
-                className="inline-flex items-center gap-1 text-xs text-theme-muted hover:text-theme cursor-pointer transition"
-              >
-                <span>Completed ({completedReminders.length})</span>
-                <ChevronDown
-                  size={12}
-                  className={`transition-transform duration-200 ${
-                    showCompleted ? "rotate-180" : ""
-                  }`}
-                />
-              </button>
-
-              {showCompleted && (
                 <button
                   type="button"
-                  onClick={clearCompleted}
-                  className="text-xs text-rose-500 cursor-pointer"
+                  onClick={() => toggleReminderDone(item.id)}
+                  aria-label="Mark completed"
+                  className="w-6 h-6 rounded-full border-[1.5px] border-current text-theme-muted hover:text-emerald-500 hover:border-emerald-500 flex items-center justify-center cursor-pointer active:scale-90 transition"
                 >
-                  Clear all
+                  <Check size={12} className="opacity-0 hover:opacity-100 transition-opacity" />
                 </button>
-              )}
-            </div>
-
-            {showCompleted && (
-              <div className="glass-card rounded-[20px] overflow-hidden divide-y divide-[var(--divider)] opacity-65">
-                {completedReminders.map((item) => (
-                  <div
-                    key={item.id}
-                    className="px-4 py-3 flex items-center justify-between gap-3"
-                  >
-                    <button
-                      type="button"
-                      onClick={() => toggleReminderDone(item.id)}
-                      className="flex items-center gap-3 min-w-0 flex-1 text-left cursor-pointer"
-                    >
-                      <span className="w-5 h-5 rounded-full bg-emerald-500/20 text-emerald-500 flex items-center justify-center shrink-0">
-                        <Check size={11} />
-                      </span>
-                      <span className="text-xs text-theme-sub line-through truncate">
-                        {item.title}
-                      </span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        onVibrate?.();
-                        deleteReminder(item.id);
-                      }}
-                      className="text-theme-muted hover:text-rose-500 p-1 cursor-pointer"
-                      aria-label="Delete"
-                    >
-                      <Trash2 size={13} />
-                    </button>
-                  </div>
-                ))}
               </div>
-            )}
-          </div>
+                </div>
+        );
+            })}
+
+        {/* Smart Collapse Row when > 4 Reminders */}
+        {hiddenCount > 0 && (
+          <button
+            type="button"
+            onClick={() => {
+              onVibrate?.();
+              setShowAllReminders((s) => !s);
+            }}
+            className="w-full px-4 py-3 text-xs font-medium text-theme-sub hover:text-theme flex items-center justify-center gap-1 cursor-pointer transition"
+          >
+            <span>
+              {showAllReminders
+                ? "Show less"
+                : `Show ${hiddenCount} more`}
+            </span>
+            <ChevronDown
+              size={13}
+              className={`transition-transform duration-200 ${showAllReminders ? "rotate-180" : ""
+                }`}
+            />
+          </button>
         )}
       </div>
+        )}
 
-      {/* Add / Edit Reminder Sheet */}
-      <ReminderModal
-        open={modalOpen}
-        todayISO={todayISO}
-        subjects={subjects}
-        editingItem={editingItem}
-        onSave={saveReminder}
-        onDelete={deleteReminder}
-        onClose={() => {
-          setModalOpen(false);
-          setEditingItem(null);
-        }}
-        onVibrate={onVibrate}
-      />
+      {/* Quiet Completed Footer */}
+      {completedReminders.length > 0 && (
+        <div className="space-y-2 pt-0.5 px-1">
+          <div className="flex items-center justify-between">
+            <button
+              type="button"
+              onClick={() => {
+                onVibrate?.();
+                setShowCompleted((s) => !s);
+              }}
+              className="inline-flex items-center gap-1 text-xs text-theme-muted hover:text-theme cursor-pointer transition"
+            >
+              <span>Completed ({completedReminders.length})</span>
+              <ChevronDown
+                size={12}
+                className={`transition-transform duration-200 ${showCompleted ? "rotate-180" : ""
+                  }`}
+              />
+            </button>
+
+            {showCompleted && (
+              <button
+                type="button"
+                onClick={clearCompleted}
+                className="text-xs text-rose-500 cursor-pointer"
+              >
+                Clear all
+              </button>
+            )}
+          </div>
+
+          {showCompleted && (
+            <div className="glass-card rounded-[20px] overflow-hidden divide-y divide-[var(--divider)] opacity-65">
+              {completedReminders.map((item) => (
+                <div
+                  key={item.id}
+                  className="px-4 py-3 flex items-center justify-between gap-3"
+                >
+                  <button
+                    type="button"
+                    onClick={() => toggleReminderDone(item.id)}
+                    className="flex items-center gap-3 min-w-0 flex-1 text-left cursor-pointer"
+                  >
+                    <span className="w-5 h-5 rounded-full bg-emerald-500/20 text-emerald-500 flex items-center justify-center shrink-0">
+                      <Check size={11} />
+                    </span>
+                    <span className="text-xs text-theme-sub line-through truncate">
+                      {item.title}
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onVibrate?.();
+                      deleteReminder(item.id);
+                    }}
+                    className="text-theme-muted hover:text-rose-500 p-1 cursor-pointer"
+                    aria-label="Delete"
+                  >
+                    <Trash2 size={13} />
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
     </div>
+
+      {/* Add / Edit Reminder Sheet */ }
+  <ReminderModal
+    open={modalOpen}
+    todayISO={todayISO}
+    subjects={subjects}
+    editingItem={editingItem}
+    onSave={saveReminder}
+    onDelete={deleteReminder}
+    onClose={() => {
+      setModalOpen(false);
+      setEditingItem(null);
+    }}
+    onVibrate={onVibrate}
+  />
+    </div >
   );
 }
