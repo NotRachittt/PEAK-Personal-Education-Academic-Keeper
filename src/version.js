@@ -1,7 +1,16 @@
-export const APP_VERSION = "v2.7.3";
+export const APP_VERSION = "v2.7.4";
 export const APP_RELEASE_DATE = "2026-12-24";
 
 export const VERSION_HISTORY = [
+  {
+    version: "v2.7.4",
+    date: "2026-12-24",
+    changes: [
+      "Added a quick privacy note bottom sheet after new account setup and fresh sign-ins",
+      "Re-enabled instant Gmail alerts for in-app bug reports alongside Firestore storage",
+    ],
+  },
+
   {
     version: "v2.7.3",
     date: "2026-12-24",

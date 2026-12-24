@@ -90,6 +90,8 @@ const DEFAULT_PREFS = {
 
 const PREFS_STORAGE_KEY = "peak_prefs_v2";
 const HEART_STORAGE_KEY = "peak_creator_heart_v1";
+const PRIVACY_AFTER_SIGNIN_KEY = "peak_privacy_after_signin_v1";
+
 
 function loadPrefs() {
   try {
@@ -475,6 +477,7 @@ export default function App() {
   const [semMenuOpen, setSemMenuOpen] = useState(false);
   const [prevSemPromptOpen, setPrevSemPromptOpen] = useState(false);
   const [prevSemValues, setPrevSemValues] = useState({});
+  const [privacyOpen, setPrivacyOpen] = useState(false);
   const [navMotion, setNavMotion] = useState("fade");
 
   const [filter, setFilter] = useState("All");
@@ -556,6 +559,10 @@ export default function App() {
   const bugSheetRef = useRef(null);
   const prevSemBackdropRef = useRef(null);
   const prevSemSheetRef = useRef(null);
+  const privacyBackdropRef = useRef(null);
+  const privacySheetRef = useRef(null);
+  const pendingPrivacyAfterPrevSemRef = useRef(false);
+
 
   const historyReadyRef = useRef(false);
   const pendingTabAfterBackRef = useRef(null);
@@ -684,7 +691,7 @@ export default function App() {
     }
   }, [prefs.theme, prefs.reducedMotion]);
 
-  // Auth & Profile Listener
+    // Auth & Profile Listener
   useEffect(() => {
     const unsub = onAuthStateChanged(auth, async (u) => {
       setUser(u);
@@ -695,6 +702,14 @@ export default function App() {
           const normalized = normalizeProfile(snap.data());
           setProfile(normalized);
           setViewingSem(normalized.currentSem);
+          try {
+            if (localStorage.getItem(PRIVACY_AFTER_SIGNIN_KEY) === "1") {
+              localStorage.removeItem(PRIVACY_AFTER_SIGNIN_KEY);
+              setPrivacyOpen(true);
+            }
+          } catch {
+            // ignore storage access issues
+          }
         } else {
           setProfile(null);
         }
@@ -707,12 +722,15 @@ export default function App() {
         setBugOpen(false);
         setSemMenuOpen(false);
         setPrevSemPromptOpen(false);
+        setPrivacyOpen(false);
+        pendingPrivacyAfterPrevSemRef.current = false;
         historyReadyRef.current = false;
       }
       setLoading(false);
     });
     return () => unsub();
   }, []);
+
 
   // Active Semester Bucket
   const activeSemBucket = useMemo(() => {
@@ -738,6 +756,7 @@ export default function App() {
     signOutOpen ||
     bugOpen ||
     prevSemPromptOpen ||
+    privacyOpen ||
     activeSubject
   );
 
@@ -1230,6 +1249,13 @@ export default function App() {
     }
   }, [prevSemPromptOpen]);
 
+    useEffect(() => {
+    if (privacyOpen) {
+      animateSheetIn(privacyBackdropRef.current, privacySheetRef.current);
+    }
+  }, [privacyOpen]);
+
+
   const navigateToTab = (nextTab, motionOverride = null) => {
     vibrateTap();
 
@@ -1542,9 +1568,16 @@ export default function App() {
     );
   };
 
-  const closePrevSemPrompt = () => {
-    if (!prevSemSheetRef.current) {
+    const closePrevSemPrompt = () => {
+    const finish = () => {
       setPrevSemPromptOpen(false);
+      if (pendingPrivacyAfterPrevSemRef.current) {
+        pendingPrivacyAfterPrevSemRef.current = false;
+        setTimeout(() => setPrivacyOpen(true), 120);
+      }
+    };
+    if (!prevSemSheetRef.current) {
+      finish();
       return;
     }
     gsap.to(prevSemBackdropRef.current, { opacity: 0, duration: 0.2 });
@@ -1552,9 +1585,25 @@ export default function App() {
       y: "100%",
       duration: 0.28,
       ease: "power3.in",
-      onComplete: () => setPrevSemPromptOpen(false),
+      onComplete: finish,
     });
   };
+
+  const closePrivacySheet = () => {
+    vibrateTap();
+    if (!privacySheetRef.current) {
+      setPrivacyOpen(false);
+      return;
+    }
+    gsap.to(privacyBackdropRef.current, { opacity: 0, duration: 0.2 });
+    gsap.to(privacySheetRef.current, {
+      y: "100%",
+      duration: 0.28,
+      ease: "power3.in",
+      onComplete: () => setPrivacyOpen(false),
+    });
+  };
+
 
   const handleSavePrevSemSgpas = async (e) => {
     e.preventDefault();
@@ -1692,11 +1741,17 @@ export default function App() {
     }
   };
 
-  const handleConfirmSignOut = async () => {
+    const handleConfirmSignOut = async () => {
     vibrateTap();
     setSignOutOpen(false);
+    try {
+      localStorage.setItem(PRIVACY_AFTER_SIGNIN_KEY, "1");
+    } catch {
+      // ignore storage quota
+    }
     await signOut(auth);
   };
+
 
   const handleExportBackup = () => {
     vibrateTap();
@@ -1757,11 +1812,20 @@ export default function App() {
     setProfile(newProfile);
     setViewingSem(chosenSem);
 
+        try {
+      localStorage.removeItem(PRIVACY_AFTER_SIGNIN_KEY);
+    } catch {
+      // ignore
+    }
+
     if (chosenSem > 1) {
       const blankMap = {};
       for (let i = 1; i < chosenSem; i += 1) blankMap[String(i)] = "";
       setPrevSemValues(blankMap);
+      pendingPrivacyAfterPrevSemRef.current = true;
       setPrevSemPromptOpen(true);
+    } else {
+      setPrivacyOpen(true);
     }
   };
 
@@ -3943,6 +4007,56 @@ export default function App() {
           </div>
         </div>
       )}
+
+      {/* Quick Privacy Note Sheet (New Account / Post Sign-In Only) */}
+      {privacyOpen && (
+        <div className="fixed inset-0 z-50 flex items-end justify-center">
+          <div
+            ref={privacyBackdropRef}
+            onClick={closePrivacySheet}
+            className="fixed inset-0 backdrop-blur-md"
+            style={{ background: "var(--backdrop-scrim)" }}
+          />
+          <div
+            ref={privacySheetRef}
+            className="glass-sheet relative z-10 w-full max-w-md rounded-t-[32px] px-6 pb-8 pt-3 space-y-5"
+          >
+            <div
+              {...createSheetDragProps(privacySheetRef, closePrivacySheet)}
+              className="flex justify-center pt-1 pb-2 cursor-grab active:cursor-grabbing touch-none"
+            >
+              <div className="w-11 h-1 rounded-full bg-current opacity-20" />
+            </div>
+
+            <div className="flex items-start gap-3.5">
+              <div className="w-11 h-11 rounded-2xl bg-emerald-500/15 border border-emerald-500/25 text-emerald-500 flex items-center justify-center shrink-0">
+                <Shield size={20} />
+              </div>
+              <div className="space-y-1.5">
+                <h3 className="font-display text-lg font-bold text-theme leading-snug">
+                  Real quick — your data stays safe.
+                </h3>
+                <p className="text-xs text-theme-sub leading-relaxed">
+                  Zero ads, zero weird tracking, and nothing ever gets shared with
+                  college or third parties. Everything stays synced privately to
+                  your account purely to keep your semesters in one place.
+                </p>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onMouseMove={(e) => attachMagnetic(e.currentTarget, e)}
+              onMouseLeave={(e) => resetMagnetic(e.currentTarget)}
+              onClick={closePrivacySheet}
+              className="magnetic-btn w-full h-12 rounded-full btn-primary font-semibold text-sm active:scale-[0.98] transition cursor-pointer"
+            >
+              Got it, let's roll
+            </button>
+          </div>
+        </div>
+      )}
+
 
       {/* Subject Marks Bottom Sheet */}
       <SubjectDrawer
