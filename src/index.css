@@ -1141,7 +1141,7 @@ html.reduced-motion .origin-menu-panel {
 }
 
 /* =========================================================
-   SIGNATURE HERO LIVE MOTION BACKGROUNDS (v2.7.2)
+   SIGNATURE HERO LIVE MOTION BACKGROUNDS (FAST · NO RING)
    ========================================================= */
 .hero-live-surface {
   position: relative;
@@ -1149,7 +1149,7 @@ html.reduced-motion .origin-menu-panel {
   transition: border-color 0.45s ease;
 }
 
-/* 1. HOME — Orbital Radar Sweep + Expanding Ring */
+/* 1. HOME — Fast Orbital Radar Sweep (No Ring) */
 .hero-home-sweep {
   position: absolute;
   top: -75%;
@@ -1167,21 +1167,8 @@ html.reduced-motion .origin-menu-panel {
   );
   filter: blur(28px);
   pointer-events: none;
-  animation: heroRadarSpin 14s linear infinite;
+  animation: heroRadarSpin 5.5s linear infinite;
   will-change: transform;
-}
-
-.hero-home-ring {
-  position: absolute;
-  top: -28px;
-  right: -28px;
-  width: 150px;
-  height: 150px;
-  border-radius: 999px;
-  border: 1px solid var(--home-ring, rgba(56, 189, 248, 0.22));
-  pointer-events: none;
-  animation: heroRadarPing 5.5s cubic-bezier(0.22, 1, 0.36, 1) infinite;
-  will-change: transform, opacity;
 }
 
 @keyframes heroRadarSpin {
@@ -1189,13 +1176,7 @@ html.reduced-motion .origin-menu-panel {
   100% { transform: rotate(360deg); }
 }
 
-@keyframes heroRadarPing {
-  0% { transform: scale(0.75); opacity: 0; }
-  30% { opacity: 0.55; }
-  100% { transform: scale(1.75); opacity: 0; }
-}
-
-/* 2. MARKS — Diagonal Liquid Prism Ribbon (Sky + Emerald) */
+/* 2. MARKS — Fast Diagonal Liquid Prism Ribbon */
 .hero-marks-ribbon {
   position: absolute;
   inset: -45% -35%;
@@ -1208,7 +1189,7 @@ html.reduced-motion .origin-menu-panel {
   );
   filter: blur(26px);
   pointer-events: none;
-  animation: heroPrismGlide 9s ease-in-out infinite alternate;
+  animation: heroPrismGlide 3.8s ease-in-out infinite alternate;
   will-change: transform;
 }
 
@@ -1222,7 +1203,7 @@ html.reduced-motion .origin-menu-panel {
   background: radial-gradient(circle, rgba(16, 185, 129, 0.2), transparent 70%);
   filter: blur(22px);
   pointer-events: none;
-  animation: heroPrismCounter 11s ease-in-out infinite alternate;
+  animation: heroPrismCounter 4.6s ease-in-out infinite alternate;
   will-change: transform;
 }
 
@@ -1236,7 +1217,7 @@ html.reduced-motion .origin-menu-panel {
   100% { transform: translate3d(-40px, -18px, 0) scale(1.18); }
 }
 
-/* 3. ATTENDANCE — Dual Asynchronous Heartbeat Pulse */
+/* 3. ATTENDANCE — Fast Dual Heartbeat Pulse */
 .hero-att-pulse-1,
 .hero-att-pulse-2 {
   position: absolute;
@@ -1252,7 +1233,7 @@ html.reduced-motion .origin-menu-panel {
   top: -80px;
   left: -50px;
   background: var(--att-c1, rgba(16, 185, 129, 0.24));
-  animation: heroBreathA 5.8s ease-in-out infinite;
+  animation: heroBreathA 2.6s ease-in-out infinite;
 }
 
 .hero-att-pulse-2 {
@@ -1261,7 +1242,7 @@ html.reduced-motion .origin-menu-panel {
   bottom: -75px;
   right: -45px;
   background: var(--att-c2, rgba(20, 184, 166, 0.18));
-  animation: heroBreathB 7.6s ease-in-out infinite;
+  animation: heroBreathB 3.4s ease-in-out infinite;
 }
 
 @keyframes heroBreathA {
@@ -1274,7 +1255,7 @@ html.reduced-motion .origin-menu-panel {
   50% { transform: scale(0.82); opacity: 0.4; }
 }
 
-/* 4. STATS — Aurora Horizon Undulating Wave (Violet + Sky + Emerald) */
+/* 4. STATS — Fast Aurora Horizon Wave */
 .hero-stats-horizon {
   position: absolute;
   left: -25%;
@@ -1290,7 +1271,7 @@ html.reduced-motion .origin-menu-panel {
   );
   filter: blur(30px);
   pointer-events: none;
-  animation: heroHorizonWave 9.5s ease-in-out infinite alternate;
+  animation: heroHorizonWave 4s ease-in-out infinite alternate;
   will-change: transform;
 }
 
@@ -1304,7 +1285,7 @@ html.reduced-motion .origin-menu-panel {
   background: radial-gradient(ellipse, rgba(167, 139, 250, 0.18), transparent 72%);
   filter: blur(24px);
   pointer-events: none;
-  animation: heroBeamSlide 12s ease-in-out infinite alternate;
+  animation: heroBeamSlide 4.8s ease-in-out infinite alternate;
   will-change: transform;
 }
 
@@ -1320,7 +1301,6 @@ html.reduced-motion .origin-menu-panel {
 }
 
 html.reduced-motion .hero-home-sweep,
-html.reduced-motion .hero-home-ring,
 html.reduced-motion .hero-marks-ribbon,
 html.reduced-motion .hero-marks-glow,
 html.reduced-motion .hero-att-pulse-1,

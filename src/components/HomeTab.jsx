@@ -827,8 +827,6 @@ export default function HomeTab({
         className="soothe-enter glass-card hero-live-surface rounded-[28px] p-5"
       >
         <div className="hero-home-sweep" aria-hidden="true" />
-        <div className="hero-home-ring" aria-hidden="true" />
-
         <div className="relative z-10 space-y-4">
           {/* Row 1: Quiet Status + Time */}
           <div className="flex items-center justify-between gap-2 text-xs">
@@ -970,7 +968,7 @@ export default function HomeTab({
                     className={`font-medium truncate ${monitor.verdict.tone === "danger"
                       ? "text-rose-500"
                       : monitor.verdict.tone === "warn"
-                        ? "text-amber-500"
+                        ? "text-indigo-400"
                         : monitor.verdict.tone === "safe"
                           ? "text-emerald-500"
                           : "text-theme-sub"
@@ -1162,7 +1160,7 @@ export default function HomeTab({
                     <p className="text-[11px] text-theme-sub truncate mt-0.5 inline-flex items-center gap-1.5">
                       <span
                         className={`w-1.5 h-1.5 rounded-full shrink-0 ${item.category === "Exam"
-                            ? "bg-amber-500"
+                            ? "bg-indigo-400"
                             : item.category === "Viva"
                               ? "bg-emerald-500"
                               : "bg-sky-400"
@@ -1181,7 +1179,7 @@ export default function HomeTab({
                       className={`text-xs font-semibold tabular-nums inline-flex items-center gap-1.5 ${cd.urgent
                           ? "text-rose-500"
                           : cd.label === "Tomorrow"
-                            ? "text-amber-500"
+                            ? "text-indigo-400"
                             : "text-sky-400"
                         }`}
                     >
