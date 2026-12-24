@@ -624,6 +624,7 @@ export default function AttendanceTab({
   const [newTime, setNewTime] = useState("09:00");
   const [pulsingKey, setPulsingKey] = useState("");
   const panelRef = useRef(null);
+  const prevSubTabIdxRef = useRef(0);
   const pulseTimerRef = useRef(null);
   const resetTimerRef = useRef(null);
 
@@ -659,11 +660,33 @@ export default function AttendanceTab({
   }, [termOpen]);
 
   useEffect(() => {
+    if (subTab === "timetable") {
+      setEditDay(getDefaultEditDay());
+    }
+  }, [subTab]);
+
+  useEffect(() => {
+    if (!termOpen) setConfirmReset(false);
+  }, [termOpen]);
+
+  useEffect(() => {
     if (!panelRef.current) return;
+    const nextIdx = SUB_TABS.findIndex((t) => t.id === subTab);
+    const dir = nextIdx >= prevSubTabIdxRef.current ? 1 : -1;
+    prevSubTabIdxRef.current = nextIdx;
+
+    gsap.killTweensOf(panelRef.current);
     gsap.fromTo(
       panelRef.current,
-      { opacity: 0, y: 10 },
-      { opacity: 1, y: 0, duration: 0.34, ease: "power3.out", clearProps: "transform" }
+      { opacity: 0, x: dir * 20, filter: "blur(3px)" },
+      {
+        opacity: 1,
+        x: 0,
+        filter: "blur(0px)",
+        duration: 0.34,
+        ease: "power3.out",
+        clearProps: "transform,filter",
+      }
     );
   }, [subTab]);
 
@@ -901,7 +924,7 @@ export default function AttendanceTab({
 
   const heroIsRisk = !lecturesEnded && riskSubjectList.length > 0;
 
-  const renderSlotCard = (slot, isMarked) => {
+  const renderSlotCard = (slot, isMarked, idx = 0) => {
     const status = dayLog[slot.id]?.status;
     const metaSub = courseMap[slot.courseCode];
 
@@ -920,9 +943,9 @@ export default function AttendanceTab({
 
     return (
       <div
-        key={slot.id}
-        style={cardTint}
-        className={`glass-card rounded-2xl p-4 flex items-center justify-between gap-3 transition-all duration-300 ${
+        key={`${selectedDate}-${slot.id}`}
+        style={{ ...cardTint, "--k-i": Math.min(idx, 7) }}
+        className={`kinetic-list-item glass-card rounded-2xl p-4 flex items-center justify-between gap-3 transition-all duration-300 ${
           status === "cancelled" ? "opacity-75" : ""
         }`}
       >
@@ -1428,7 +1451,7 @@ export default function AttendanceTab({
                         </div>
 
                         <div className="space-y-2">
-                          {pendingSlots.map((slot) => renderSlotCard(slot, false))}
+                          {pendingSlots.map((slot, idx) => renderSlotCard(slot, false, idx))}
                         </div>
                       </div>
                     )}
@@ -1445,7 +1468,7 @@ export default function AttendanceTab({
                         </div>
 
                         <div className="space-y-2">
-                          {markedSlots.map((slot) => renderSlotCard(slot, true))}
+                          {markedSlots.map((slot, idx) => renderSlotCard(slot, true, idx))}
                         </div>
                       </div>
                     )}
@@ -1637,10 +1660,11 @@ export default function AttendanceTab({
                   No classes added for {editDay} yet. Set once — stays saved all semester.
                 </p>
               ) : (
-                (safeTimetable[editDay] || []).map((slot) => (
+                (safeTimetable[editDay] || []).map((slot, idx) => (
                   <div
-                    key={slot.id}
-                    className="glass-card rounded-2xl px-4 py-3.5 flex items-center justify-between text-xs gap-3"
+                    key={`${editDay}-${slot.id}`}
+                    style={{ "--k-i": Math.min(idx, 7) }}
+                    className="kinetic-list-item glass-card rounded-2xl px-4 py-3.5 flex items-center justify-between text-xs gap-3"
                   >
                     <div className="min-w-0">
                       <span className="font-mono text-theme-sub mr-2.5">

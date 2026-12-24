@@ -22,6 +22,7 @@ import SubjectDrawer from "./components/SubjectDrawer";
 import AttendanceTab from "./components/AttendanceTab";
 import StatsTab from "./components/StatsTab";
 import HomeTab from "./components/HomeTab";
+import KineticText from "./components/KineticText";
 import {
   Home,
   BookOpen,
@@ -925,22 +926,12 @@ export default function App() {
     if (prefs.reducedMotion) return;
 
     const ctx = gsap.context(() => {
-      if (navMotion === "forward") {
+      const fromX = navMotion === "forward" ? 26 : navMotion === "back" ? -26 : 0;
+
+      if (fromX !== 0) {
         gsap.fromTo(
           ".screen-stage",
-          { opacity: 0, x: 24 },
-          {
-            opacity: 1,
-            x: 0,
-            duration: 0.36,
-            ease: "power3.out",
-            clearProps: "transform",
-          }
-        );
-      } else if (navMotion === "back") {
-        gsap.fromTo(
-          ".screen-stage",
-          { opacity: 0, x: -24 },
+          { opacity: 0, x: fromX },
           {
             opacity: 1,
             x: 0,
@@ -949,20 +940,21 @@ export default function App() {
             clearProps: "transform",
           }
         );
-      } else {
-        gsap.fromTo(
-          ".soothe-enter",
-          { opacity: 0, y: 12 },
-          {
-            opacity: 1,
-            y: 0,
-            duration: 0.36,
-            stagger: 0.038,
-            ease: "power3.out",
-            clearProps: "transform",
-          }
-        );
       }
+
+      gsap.fromTo(
+        ".soothe-enter",
+        { opacity: 0, y: 14, filter: "blur(3px)" },
+        {
+          opacity: 1,
+          y: 0,
+          filter: "blur(0px)",
+          duration: 0.4,
+          stagger: 0.045,
+          ease: "power3.out",
+          clearProps: "transform,filter",
+        }
+      );
     }, viewRef);
 
     return () => ctx.revert();
@@ -1235,13 +1227,19 @@ export default function App() {
     }
   }, [prevSemPromptOpen]);
 
-  const navigateToTab = (nextTab, motionOverride = "fade") => {
+  const navigateToTab = (nextTab, motionOverride = null) => {
     vibrateTap();
 
     if (tab === nextTab && !settingsOpen) {
       window.scrollTo({ top: 0, behavior: "smooth" });
       return;
     }
+
+    const curIdx = NAV_ITEMS.findIndex((n) => n.id === tab);
+    const nextIdx = NAV_ITEMS.findIndex((n) => n.id === nextTab);
+    const dirMotion =
+      motionOverride ||
+      (nextIdx > curIdx ? "forward" : nextIdx < curIdx ? "back" : "fade");
 
     if (settingsOpen) {
       if (nextTab === "home") {
@@ -1260,16 +1258,17 @@ export default function App() {
         { peak: true, depth: 1, tab: nextTab, settings: false, overlay: null },
         ""
       );
-      setNavMotion(motionOverride);
+      setNavMotion(dirMotion);
       setTab(nextTab);
     } else if (tab !== "home" && nextTab === "home") {
+      setNavMotion("back");
       window.history.back();
     } else {
       window.history.replaceState(
         { peak: true, depth: 1, tab: nextTab, settings: false, overlay: null },
         ""
       );
-      setNavMotion(motionOverride);
+      setNavMotion(dirMotion);
       setTab(nextTab);
     }
   };
@@ -2174,7 +2173,11 @@ export default function App() {
               className={`pointer-events-none absolute left-0 top-2 z-10 font-display text-[32px] leading-none font-bold tracking-tight text-theme whitespace-nowrap ${settingsOpen ? "collapsing-title-settings" : "collapsing-title-main"
                 }`}
             >
-              {headerTitle}
+              <KineticText
+                text={headerTitle}
+                triggerKey={`ht-${settingsOpen ? "settings" : tab}-${viewingSem}`}
+                nowrap
+              />
             </h1>
 
             {settingsOpen ? (
@@ -2236,7 +2239,12 @@ export default function App() {
         >
           <div className="screen-stage space-y-5">
             <p className="collapsing-subtitle text-xs text-theme-sub">
-              {headerSubtitle}
+              <span
+                key={`hs-${settingsOpen ? "settings" : tab}-${viewingSem}`}
+                className="kinetic-sub-enter"
+              >
+                {headerSubtitle}
+              </span>
             </p>
 
             {!settingsOpen &&
@@ -2726,7 +2734,7 @@ export default function App() {
                     </div>
                   ) : (
                     <div className="soothe-enter space-y-2">
-                      {filteredSubjects.map((sub) => {
+                      {filteredSubjects.map((sub, idx) => {
                         const st = calcSubjectStats(sub);
                         const assg = calcAssignmentStats(sub.assignments, sub.isaMax);
                         const hasInt =
@@ -2765,11 +2773,11 @@ export default function App() {
 
                         return (
                           <button
-                            key={sub.code}
-                            onClick={() => openSubjectSheet(sub.code)}
-                            style={cardTint}
-                            className="w-full text-left glass-card glass-card-interactive active:scale-[0.985] rounded-2xl p-4 space-y-2.5 cursor-pointer"
-                          >
+                          key={`${filter}-${sub.code}`}
+                          onClick={() => openSubjectSheet(sub.code)}
+                          style={{ ...cardTint, "--k-i": Math.min(idx, 8) }}
+                          className="kinetic-list-item w-full text-left glass-card glass-card-interactive active:scale-[0.985] rounded-2xl p-4 space-y-2.5 cursor-pointer"
+                        >
                             <div className="flex items-center justify-between gap-3">
                               <div className="min-w-0">
                                 <p className="text-sm font-semibold text-theme truncate">

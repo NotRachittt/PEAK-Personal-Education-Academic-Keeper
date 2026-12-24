@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import gsap from "gsap";
+import KineticText from "./KineticText";
 import { Check, ChevronDown, Plus, Award } from "lucide-react";
 import {
   ASSIGNMENT_COUNT,
@@ -130,7 +131,12 @@ export default function SubjectDrawer({ subject, onClose, onUpdate, onVibrate })
               {subject.mode}
             </p>
             <h3 className="font-display text-xl font-bold text-theme mt-1 leading-snug">
-              {subject.name}
+              <KineticText
+  text={subject.name}
+  triggerKey={subject.code}
+  className="justify-center"
+  baseDelayMs={70}
+/>
             </h3>
           </div>
 

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import gsap from "gsap";
+import KineticText from "./KineticText";
 import {
   ChevronRight,
   ChevronDown,
@@ -877,7 +878,10 @@ export default function HomeTab({
           {monitor.state === "live" && (
             <div className="space-y-1">
               <h2 className="font-display text-[26px] font-semibold tracking-tight text-theme leading-tight">
-                {monitor.slot.meta?.name || "Lecture"}
+                <KineticText
+  text={monitor.slot.meta?.name || "Lecture"}
+  triggerKey={`${monitor.state}-${monitor.slot.id}`}
+/>
               </h2>
               <p className="text-xs text-theme-sub truncate">
                 {monitor.slot.meta?.mode || "Lecture"} · Ends{" "}
@@ -892,7 +896,10 @@ export default function HomeTab({
           {monitor.state === "up_next" && (
             <div className="space-y-1">
               <h2 className="font-display text-[26px] font-semibold tracking-tight text-theme leading-tight">
-                {monitor.slot.meta?.name || "Lecture"}
+                <KineticText
+  text={monitor.slot.meta?.name || "Lecture"}
+  triggerKey={`${monitor.state}-${monitor.slot.id}`}
+/>
               </h2>
               <p className="text-xs text-theme-sub">
                 {monitor.slot.meta?.mode || "Lecture"} · Starts at{" "}
@@ -939,7 +946,10 @@ export default function HomeTab({
                 {monitor.nextDay ? (
                   <>
                     <h2 className="font-display text-2xl font-semibold text-theme leading-tight">
-                      {monitor.nextDay.slots[0].meta?.name || "Lecture"}
+                      <KineticText
+  text={monitor.nextDay.slots[0].meta?.name || "Lecture"}
+  triggerKey={`next-${monitor.nextDay.iso}-${monitor.nextDay.slots[0].id}`}
+/>
                     </h2>
                     <p className="text-xs text-theme-sub">
                       First class at {formatTime12h(monitor.nextDay.slots[0].time)} ·{" "}

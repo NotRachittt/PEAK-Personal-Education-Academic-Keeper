@@ -1,7 +1,16 @@
-export const APP_VERSION = "v2.7.2";
+export const APP_VERSION = "v2.7.3";
 export const APP_RELEASE_DATE = "2026-12-24";
 
 export const VERSION_HISTORY = [
+  {
+    version: "v2.7.3",
+    date: "2026-12-24",
+    changes: [
+      "Added word-by-word kinetic masked blur-rise typography across page headers, live Home lectures, and Subject Drawers",
+      "Upgraded bottom nav taps to auto-directional screen transitions with layered card choreography",
+      "Added directional sub-tab slides and staggered list cascades when switching Marks filters, Attendance views, and weekday schedules",
+    ],
+  },
   {
     version: "v2.7.2",
     date: "2026-12-24",
