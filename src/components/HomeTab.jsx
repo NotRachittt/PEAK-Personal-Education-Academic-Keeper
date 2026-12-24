@@ -1152,21 +1152,22 @@ export default function HomeTab({
                       setEditingItem(item);
                       setModalOpen(true);
                     }}
-                    className="min-w-0 flex-1 text-left cursor-pointer"
+                    className="min-w-0 flex-1 overflow-hidden text-left cursor-pointer"
                   >
                     <p className="text-sm font-semibold text-theme truncate">
                       {item.title}
                     </p>
-                    <p className="text-[11px] text-theme-sub truncate mt-0.5 inline-flex items-center gap-1.5">
+                    <p className="mt-0.5 flex w-full min-w-0 items-center gap-1.5 text-[11px] text-theme-sub">
                       <span
-                        className={`w-1.5 h-1.5 rounded-full shrink-0 ${item.category === "Exam"
+                        className={`w-1.5 h-1.5 rounded-full shrink-0 ${
+                          item.category === "Exam"
                             ? "bg-indigo-400"
                             : item.category === "Viva"
                               ? "bg-emerald-500"
                               : "bg-sky-400"
-                          }`}
+                        }`}
                       />
-                      <span className="truncate">
+                      <span className="min-w-0 truncate">
                         {item.category || "Task"}
                         {linkedSub ? ` · ${linkedSub.name}` : ""}
                       </span>
