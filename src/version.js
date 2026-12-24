@@ -7,6 +7,16 @@ export const VERSION_HISTORY = [
     date: "2026-12-24",
     changes: [
       "Launched the role-gated Admin Console (hidden from standard student accounts)",
+      "Added a read-only S1–S8 student inspector covering marks, attendance, timetables, and reminders alongside live usage telemetry",
+      "Added an in-app Bug Reports inbox with Resolve/Reopen and Delete actions",
+      "Added Broadcast controls with a slow-scrolling live marquee notice strip on Home and college-wide holidays",
+    ],
+  },
+  {
+    version: "v2.8.0",
+    date: "2026-12-24",
+    changes: [
+      "Launched the role-gated Admin Console (hidden from standard student accounts)",
       "Added live Student Directory with search, branch filters, SGPA/CGPA & attendance metrics, and inline account management",
       "Added an in-app Bug Reports inbox with Resolve/Reopen and Delete actions",
       "Added Broadcast controls for live Home notice banners and college-wide holidays",
