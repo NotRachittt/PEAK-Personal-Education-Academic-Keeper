@@ -575,3 +575,80 @@ export function calcSubjectStats(sub) {
     needForO,
   };
 }
+
+
+export const ASSIGNMENT_COUNT = 11;
+export const BEST_ASSIGNMENT_COUNT = 10;
+export const ASSIGNMENT_MAX_SCORE = 10;
+
+export function normalizeAssignments(list) {
+  return Array.from({ length: ASSIGNMENT_COUNT }, (_, idx) => {
+    const item = Array.isArray(list) ? list[idx] : null;
+    const status =
+      item?.status === "done" || item?.status === "given" ? item.status : "none";
+    const score =
+      item?.score !== undefined && item?.score !== null && item?.score !== ""
+        ? String(item.score)
+        : "";
+    return { status, score };
+  });
+}
+
+export function calcAssignmentStats(assignments, isaMax = 15) {
+  const items = normalizeAssignments(assignments);
+  const doneEntries = [];
+  let givenCount = 0;
+
+  items.forEach((item, index) => {
+    if (item.status === "given") {
+      givenCount += 1;
+    } else if (item.status === "done") {
+      const parsed =
+        item.score !== "" && !isNaN(Number(item.score))
+          ? Math.min(ASSIGNMENT_MAX_SCORE, Math.max(0, Number(item.score)))
+          : ASSIGNMENT_MAX_SCORE;
+      doneEntries.push({ index, score: parsed });
+    }
+  });
+
+  const doneCount = doneEntries.length;
+  let droppedIndex = null;
+  let counted = doneEntries;
+
+  if (doneCount > BEST_ASSIGNMENT_COUNT) {
+    let minEntry = doneEntries[0];
+    for (let i = 1; i < doneEntries.length; i += 1) {
+      if (doneEntries[i].score <= minEntry.score) {
+        minEntry = doneEntries[i];
+      }
+    }
+    droppedIndex = minEntry.index;
+    counted = doneEntries.filter((e) => e.index !== droppedIndex);
+  }
+
+  const bestSum =
+    Math.round(counted.reduce((acc, e) => acc + e.score, 0) * 10) / 10;
+  const maxBestSum = BEST_ASSIGNMENT_COUNT * ASSIGNMENT_MAX_SCORE;
+  const scaledIsa =
+    doneCount > 0 && Number(isaMax) > 0
+      ? Math.round((bestSum / maxBestSum) * Number(isaMax) * 10) / 10
+      : null;
+
+  const paceIsa =
+    doneCount > 0 && doneCount < BEST_ASSIGNMENT_COUNT && Number(isaMax) > 0
+      ? Math.round(
+          (bestSum / (doneCount * ASSIGNMENT_MAX_SCORE)) * Number(isaMax) * 10
+        ) / 10
+      : null;
+
+  return {
+    items,
+    doneCount,
+    givenCount,
+    droppedIndex,
+    bestSum,
+    maxBestSum,
+    scaledIsa,
+    paceIsa,
+  };
+}

@@ -1,7 +1,16 @@
-export const APP_VERSION = "v2.6.1";
+export const APP_VERSION = "v2.7.0";
 export const APP_RELEASE_DATE = "2026-12-24";
 
 export const VERSION_HISTORY = [
+  {
+    version: "v2.7.0",
+    date: "2026-12-24",
+    changes: [
+      "Added an 11-Assignment (Best 10) tracker inside every Theory and Lab subject drawer",
+      "Automatically drops the lowest score once all 11 assignments are submitted and scales Best 10 directly into ISA marks",
+      "Added Not Given / Given / Submitted status tracking, 1-tap Next Submit, and quick Home Reminders sync for assigned work",
+    ],
+  },
   {
     version: "v2.6.1",
     date: "2026-12-24",

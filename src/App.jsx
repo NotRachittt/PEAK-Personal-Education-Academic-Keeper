@@ -14,6 +14,7 @@ import {
   normalizeBranch,
   buildBranchSemSubjects,
   calcSubjectStats,
+  calcAssignmentStats,
   getSubjectCredits,
 } from "./data/vitTemplates";
 import { APP_VERSION, VERSION_HISTORY } from "./version";
@@ -180,7 +181,7 @@ function computeSemSummary(branch, semNum, bucket) {
       ? bucket.subjects
       : buildBranchSemSubjects(branch, semNum);
 
- const graded = subs
+  const graded = subs
     .map((s) => ({ ...calcSubjectStats(s), weight: getSubjectCredits(s) }))
     .filter((s) => s.points !== null);
 
@@ -729,11 +730,11 @@ export default function App() {
   const isDark = prefs.theme !== "light";
   const anySheetOpen = Boolean(
     accountOpen ||
-      changelogOpen ||
-      signOutOpen ||
-      bugOpen ||
-      prevSemPromptOpen ||
-      activeSubject
+    changelogOpen ||
+    signOutOpen ||
+    bugOpen ||
+    prevSemPromptOpen ||
+    activeSubject
   );
 
   // All 8 Semesters Summaries + Pure Average CGPA
@@ -756,7 +757,7 @@ export default function App() {
   const activeSemSummary = semSummaries.find((s) => s.sem === viewingSem) || null;
   const sgpiStr =
     activeSemSummary?.effectiveSgpi !== null &&
-    activeSemSummary?.effectiveSgpi !== undefined
+      activeSemSummary?.effectiveSgpi !== undefined
       ? activeSemSummary.effectiveSgpi.toFixed(2)
       : null;
 
@@ -769,10 +770,10 @@ export default function App() {
       existing && Array.isArray(existing.subjects) && existing.subjects.length > 0
         ? existing
         : {
-            ...emptySemBucket(profile.branch, semNum),
-            ...(existing || {}),
-            subjects: buildBranchSemSubjects(profile.branch, semNum),
-          };
+          ...emptySemBucket(profile.branch, semNum),
+          ...(existing || {}),
+          subjects: buildBranchSemSubjects(profile.branch, semNum),
+        };
 
     const updatedBucket = { ...baseBucket, ...patch };
     const nextSemesters = { ...(profile.semesters || {}), [key]: updatedBucket };
@@ -1128,7 +1129,7 @@ export default function App() {
     };
   }, [profile, anySheetOpen, semMenuOpen, prefs.reducedMotion]);
 
- // Liquid Glass Swiping Capsule Indicator Animation (5 tabs + Squashy Motion)
+  // Liquid Glass Swiping Capsule Indicator Animation (5 tabs + Squashy Motion)
   const activeNavIndex = NAV_ITEMS.findIndex((n) => n.id === tab);
   useEffect(() => {
     if (!navPillRef.current || !profile) return;
@@ -1769,10 +1770,14 @@ export default function App() {
     }
   };
 
-  const updateMark = (code, field, value) => {
+  const updateMark = (code, fieldOrPatch, value) => {
     if (!profile || !user) return;
+    const patch =
+      typeof fieldOrPatch === "object" && fieldOrPatch !== null
+        ? fieldOrPatch
+        : { [fieldOrPatch]: value };
     const updated = subjects.map((s) =>
-      s.code === code ? { ...s, [field]: value } : s
+      s.code === code ? { ...s, ...patch } : s
     );
     const key = String(viewingSem);
     const baseBucket = {
@@ -1795,6 +1800,13 @@ export default function App() {
     }, 600);
   };
 
+  const addQuickReminder = async (item) => {
+    const existing = Array.isArray(activeSemBucket.deadlines)
+      ? activeSemBucket.deadlines
+      : [];
+    await saveSemPatch(viewingSem, { deadlines: [...existing, item] });
+  };
+
   const filteredSubjects = subjects.filter((s) => {
     const matchesSearch = s.name.toLowerCase().includes(searchQuery.toLowerCase());
     if (!matchesSearch) return false;
@@ -1805,7 +1817,7 @@ export default function App() {
     return true;
   });
 
-  
+
 
 
   // ====== END OF PART 1 — PASTE PART 2 RIGHT BELOW THIS LINE ======
@@ -1903,9 +1915,8 @@ export default function App() {
                     vibrateTap();
                     setBranch(b);
                   }}
-                  className={`h-11 rounded-xl text-xs font-mono font-semibold transition-all duration-200 cursor-pointer ${
-                    branch === b ? "btn-primary" : "glass-input text-theme-sub"
-                  }`}
+                  className={`h-11 rounded-xl text-xs font-mono font-semibold transition-all duration-200 cursor-pointer ${branch === b ? "btn-primary" : "glass-input text-theme-sub"
+                    }`}
                 >
                   {b}
                 </button>
@@ -1924,9 +1935,8 @@ export default function App() {
                     vibrateTap();
                     setSem(s);
                   }}
-                  className={`h-11 rounded-xl text-xs font-mono font-semibold transition-all duration-200 cursor-pointer ${
-                    sem === s ? "btn-primary" : "glass-input text-theme-sub"
-                  }`}
+                  className={`h-11 rounded-xl text-xs font-mono font-semibold transition-all duration-200 cursor-pointer ${sem === s ? "btn-primary" : "glass-input text-theme-sub"
+                    }`}
                 >
                   {s}
                 </button>
@@ -1953,9 +1963,8 @@ export default function App() {
                       setTargetPointer(String(p));
                       setCustomPointer("");
                     }}
-                    className={`h-11 rounded-xl text-xs font-mono font-semibold transition-all duration-200 cursor-pointer ${
-                      isSelected ? "btn-primary" : "glass-input text-theme-sub"
-                    }`}
+                    className={`h-11 rounded-xl text-xs font-mono font-semibold transition-all duration-200 cursor-pointer ${isSelected ? "btn-primary" : "glass-input text-theme-sub"
+                      }`}
                   >
                     {p}
                   </button>
@@ -2003,26 +2012,26 @@ export default function App() {
   const headerTitle = settingsOpen
     ? "Settings"
     : tab === "home"
-    ? "Home"
-    : tab === "marks"
-    ? "Marks"
-    : tab === "attendance"
-    ? "Attendance"
-    : tab === "stats"
-    ? "CGPA & Stats"
-    : `Hello, ${firstName}`;
+      ? "Home"
+      : tab === "marks"
+        ? "Marks"
+        : tab === "attendance"
+          ? "Attendance"
+          : tab === "stats"
+            ? "CGPA & Stats"
+            : `Hello, ${firstName}`;
 
   const headerSubtitle = settingsOpen
     ? "Appearance, preferences & backup"
     : tab === "home"
-    ? `Hello again, ${firstName} · Sem ${viewingSem}`
-    : tab === "marks"
-    ? `Semester ${viewingSem} · ${subjects.length} subjects`
-    : tab === "attendance"
-    ? `Semester ${viewingSem} · Daily check-in & 75% radar`
-    : tab === "stats"
-    ? "All 8 semesters · CGPA curve & comparison"
-    : "Your live academic pass & account";
+      ? `Hello again, ${firstName} · Sem ${viewingSem}`
+      : tab === "marks"
+        ? `Semester ${viewingSem} · ${subjects.length} subjects`
+        : tab === "attendance"
+          ? `Semester ${viewingSem} · Daily check-in & 75% radar`
+          : tab === "stats"
+            ? "All 8 semesters · CGPA curve & comparison"
+            : "Your live academic pass & account";
 
   const mailtoFallbackHref = `${CREATOR_GITHUB_URL}/issues/new?template=bug_report.md&title=${encodeURIComponent(
     `[Bug] ${bugCategory}: `
@@ -2098,9 +2107,8 @@ export default function App() {
                   )}
                   <ChevronDown
                     size={13}
-                    className={`text-theme-muted transition-transform duration-300 ${
-                      semMenuOpen ? "rotate-180" : ""
-                    }`}
+                    className={`text-theme-muted transition-transform duration-300 ${semMenuOpen ? "rotate-180" : ""
+                      }`}
                   />
                 </button>
 
@@ -2125,18 +2133,16 @@ export default function App() {
                             key={s.sem}
                             type="button"
                             onClick={() => selectViewingSem(s.sem)}
-                            className={`rounded-2xl px-3 py-2.5 text-left transition-all cursor-pointer active:scale-[0.96] ${
-                              isViewing ? "btn-primary" : "glass-input text-theme"
-                            }`}
+                            className={`rounded-2xl px-3 py-2.5 text-left transition-all cursor-pointer active:scale-[0.96] ${isViewing ? "btn-primary" : "glass-input text-theme"
+                              }`}
                           >
                             <div className="flex items-center justify-between">
                               <span className="font-display text-xs font-bold">
                                 Sem {s.sem}
                               </span>
                               <span
-                                className={`font-mono text-[11px] font-bold ${
-                                  isViewing ? "opacity-90" : "text-theme-sub"
-                                }`}
+                                className={`font-mono text-[11px] font-bold ${isViewing ? "opacity-90" : "text-theme-sub"
+                                  }`}
                               >
                                 {s.effectiveSgpi !== null
                                   ? s.effectiveSgpi.toFixed(2)
@@ -2144,17 +2150,16 @@ export default function App() {
                               </span>
                             </div>
                             <p
-                              className={`text-[9px] font-mono mt-0.5 truncate ${
-                                isViewing ? "opacity-75" : "text-theme-muted"
-                              }`}
+                              className={`text-[9px] font-mono mt-0.5 truncate ${isViewing ? "opacity-75" : "text-theme-muted"
+                                }`}
                             >
                               {isCurrent
                                 ? "Current"
                                 : s.source === "marks"
-                                ? `${s.gradedSubjects}/${s.subjectCount} graded`
-                                : s.source === "quick"
-                                ? "Quick SGPA"
-                                : `${s.subjectCount} subjects`}
+                                  ? `${s.gradedSubjects}/${s.subjectCount} graded`
+                                  : s.source === "quick"
+                                    ? "Quick SGPA"
+                                    : `${s.subjectCount} subjects`}
                             </p>
                           </button>
                         );
@@ -2166,9 +2171,8 @@ export default function App() {
             )}
 
             <h1
-              className={`pointer-events-none absolute left-0 top-2 z-10 font-display text-[32px] leading-none font-bold tracking-tight text-theme whitespace-nowrap ${
-                settingsOpen ? "collapsing-title-settings" : "collapsing-title-main"
-              }`}
+              className={`pointer-events-none absolute left-0 top-2 z-10 font-display text-[32px] leading-none font-bold tracking-tight text-theme whitespace-nowrap ${settingsOpen ? "collapsing-title-settings" : "collapsing-title-main"
+                }`}
             >
               {headerTitle}
             </h1>
@@ -2266,16 +2270,14 @@ export default function App() {
                         <div className="w-10 h-10 rounded-full glass-input flex items-center justify-center shrink-0 text-theme">
                           <span className="icon-blur-swap w-4 h-4">
                             <span
-                              className={`icon-blur-layer ${
-                                isDark ? "is-active" : "is-inactive"
-                              }`}
+                              className={`icon-blur-layer ${isDark ? "is-active" : "is-inactive"
+                                }`}
                             >
                               <Moon size={16} />
                             </span>
                             <span
-                              className={`icon-blur-layer ${
-                                !isDark ? "is-active" : "is-inactive"
-                              }`}
+                              className={`icon-blur-layer ${!isDark ? "is-active" : "is-inactive"
+                                }`}
                             >
                               <Sun size={16} />
                             </span>
@@ -2405,11 +2407,10 @@ export default function App() {
                             key={opt.id}
                             type="button"
                             onClick={() => updatePref("defaultTab", opt.id)}
-                            className={`h-10 rounded-xl text-xs font-semibold cursor-pointer transition-all ${
-                              prefs.defaultTab === opt.id
+                            className={`h-10 rounded-xl text-xs font-semibold cursor-pointer transition-all ${prefs.defaultTab === opt.id
                                 ? "btn-primary"
                                 : "glass-input text-theme-sub"
-                            }`}
+                              }`}
                           >
                             {opt.label}
                           </button>
@@ -2569,11 +2570,10 @@ export default function App() {
                       setSearchQuery("");
                     }}
                     aria-label="Clear search"
-                    className={`w-7 h-7 rounded-full glass-input flex items-center justify-center text-theme-sub shrink-0 cursor-pointer transition-all duration-200 ${
-                      searchQuery
+                    className={`w-7 h-7 rounded-full glass-input flex items-center justify-center text-theme-sub shrink-0 cursor-pointer transition-all duration-200 ${searchQuery
                         ? "opacity-100 scale-100 blur-0"
                         : "opacity-0 scale-75 blur-[3px] pointer-events-none"
-                    }`}
+                      }`}
                   >
                     <X size={13} />
                   </button>
@@ -2624,6 +2624,7 @@ export default function App() {
                   <div className="soothe-enter space-y-2">
                     {filteredSubjects.map((sub) => {
                       const st = calcSubjectStats(sub);
+                      const assg = calcAssignmentStats(sub.assignments, sub.isaMax);
                       const hasInt =
                         sub.isaDirect !== "" || sub.mse1 !== "" || sub.mse2 !== "";
 
@@ -2639,29 +2640,28 @@ export default function App() {
                             </p>
                             <p className="text-[11px] font-mono text-theme-sub mt-1">
                               {sub.mode}
+                              {assg.doneCount > 0 || assg.givenCount > 0
+                                ? ` · A ${assg.doneCount}/11${assg.givenCount > 0 ? ` (${assg.givenCount} given)` : ""}`
+                                : ""}
                               {hasInt
-                                ? ` · Int: ${st.internalTotal}/${
-                                    sub.isaMax + sub.mseMax
-                                  }${
-                                    st.needForA !== null
-                                      ? ` · 9-Pt ESE: ${st.needForA}/${sub.eseMax}`
-                                      : ""
-                                  }`
-                                : " · Tap to enter marks"}
+                                ? ` · Int: ${st.internalTotal}/${sub.isaMax + sub.mseMax}${st.needForA !== null ? ` · 9-Pt ESE: ${st.needForA}/${sub.eseMax}` : ""
+                                }`
+                                : assg.doneCount === 0 && assg.givenCount === 0
+                                  ? " · Tap to enter marks"
+                                  : ""}
                             </p>
                           </div>
 
                           <div className="shrink-0">
                             <span
-                              className={`text-xs font-mono font-semibold px-3 py-1.5 rounded-full ${
-                                st.grade === "O"
+                              className={`text-xs font-mono font-semibold px-3 py-1.5 rounded-full ${st.grade === "O"
                                   ? "bg-emerald-500/15 text-emerald-500"
                                   : st.grade === "A"
-                                  ? "bg-sky-500/15 text-sky-500"
-                                  : st.grade === "-"
-                                  ? "glass-input text-theme-sub"
-                                  : "bg-amber-500/15 text-amber-500"
-                              }`}
+                                    ? "bg-sky-500/15 text-sky-500"
+                                    : st.grade === "-"
+                                      ? "glass-input text-theme-sub"
+                                      : "bg-amber-500/15 text-amber-500"
+                                }`}
                             >
                               {st.grade === "-" ? "Edit" : `${st.grade} · ${st.pct}%`}
                             </span>
@@ -2993,11 +2993,10 @@ export default function App() {
                         type="button"
                         onClick={toggleCreatorHeart}
                         aria-label="Send love to creator"
-                        className={`liquid-heart-btn w-11 h-11 rounded-full flex items-center justify-center shrink-0 cursor-pointer ${
-                          creatorLiked
+                        className={`liquid-heart-btn w-11 h-11 rounded-full flex items-center justify-center shrink-0 cursor-pointer ${creatorLiked
                             ? "is-liked bg-rose-500/20 border border-rose-500/35 text-rose-500"
                             : "glass-input text-theme-sub hover:text-rose-400"
-                        }`}
+                          }`}
                       >
                         {heartBurstKey > 0 && creatorLiked && (
                           <span key={heartBurstKey} className="liquid-heart-ring" />
@@ -3095,18 +3094,15 @@ export default function App() {
                   key={item.id}
                   onClick={() => navigateToTab(item.id)}
                   aria-label={item.label}
-                  className={`nav-icon-btn relative z-10 h-12 rounded-full flex items-center justify-center cursor-pointer ${
-                    isSquashing ? "is-squashing" : ""
-                  } ${
-                    active ? "text-theme" : "text-theme-muted hover:text-theme-sub"
-                  }`}
+                  className={`nav-icon-btn relative z-10 h-12 rounded-full flex items-center justify-center cursor-pointer ${isSquashing ? "is-squashing" : ""
+                    } ${active ? "text-theme" : "text-theme-muted hover:text-theme-sub"
+                    }`}
                 >
                   <Icon
                     size={19}
                     strokeWidth={active ? 2.3 : 1.85}
-                    className={`transition-transform duration-300 ${
-                      active ? "scale-105" : "scale-100"
-                    }`}
+                    className={`transition-transform duration-300 ${active ? "scale-105" : "scale-100"
+                      }`}
                   />
                 </button>
               );
@@ -3262,11 +3258,10 @@ export default function App() {
                           vibrateTap();
                           setBugCategory(cat);
                         }}
-                        className={`px-3.5 h-9 rounded-full text-xs font-semibold cursor-pointer transition-all ${
-                          bugCategory === cat
+                        className={`px-3.5 h-9 rounded-full text-xs font-semibold cursor-pointer transition-all ${bugCategory === cat
                             ? "btn-primary"
                             : "glass-input text-theme-sub"
-                        }`}
+                          }`}
                       >
                         {cat}
                       </button>
@@ -3444,11 +3439,10 @@ export default function App() {
                         vibrateTap();
                         setEditForm({ ...editForm, branch: b });
                       }}
-                      className={`h-11 rounded-xl text-xs font-mono font-semibold cursor-pointer transition-all ${
-                        editForm.branch === b
+                      className={`h-11 rounded-xl text-xs font-mono font-semibold cursor-pointer transition-all ${editForm.branch === b
                           ? "btn-primary"
                           : "glass-input text-theme-sub"
-                      }`}
+                        }`}
                     >
                       {b}
                     </button>
@@ -3467,11 +3461,10 @@ export default function App() {
                         vibrateTap();
                         setEditForm({ ...editForm, currentSem: s });
                       }}
-                      className={`h-11 rounded-xl text-xs font-mono font-semibold cursor-pointer transition-all ${
-                        editForm.currentSem === s
+                      className={`h-11 rounded-xl text-xs font-mono font-semibold cursor-pointer transition-all ${editForm.currentSem === s
                           ? "btn-primary"
                           : "glass-input text-theme-sub"
-                      }`}
+                        }`}
                     >
                       {s}
                     </button>
@@ -3503,9 +3496,8 @@ export default function App() {
                           setEditForm({ ...editForm, targetPointer: String(p) });
                           setEditCustomPointer("");
                         }}
-                        className={`h-11 rounded-xl text-xs font-mono font-semibold cursor-pointer transition-all ${
-                          isSelected ? "btn-primary" : "glass-input text-theme-sub"
-                        }`}
+                        className={`h-11 rounded-xl text-xs font-mono font-semibold cursor-pointer transition-all ${isSelected ? "btn-primary" : "glass-input text-theme-sub"
+                          }`}
                       >
                         {p}
                       </button>
@@ -3707,6 +3699,8 @@ export default function App() {
         subject={activeSubject}
         onClose={closeSubjectSheet}
         onUpdate={updateMark}
+        onAddReminder={addQuickReminder}
+        onVibrate={vibrateTap}
       />
     </div>
   );
