@@ -1,7 +1,15 @@
-export const APP_VERSION = "v2.8.1";
+export const APP_VERSION = "v2.9.0";
 export const APP_RELEASE_DATE = "2026-12-25";
-
 export const VERSION_HISTORY = [
+  {
+    version: "v2.9.0",
+    date: "2026-12-25",
+    changes: [
+      "Added an interactive 2.5D Hoodie Cat companion room on Home (PeakBuddy) with a 1-point perspective desk, window, nightstand, rug, and sofa",
+      "Built continuous prop & jump physics (desk coffee, laptop grind, sofa nap, headphones vibe, paper plane, moonwalk, pushups, and window gaze)",
+      "Added tap-to-switch-task and spam-tap dizzy/fainting animations with zero UI text clutter",
+    ],
+  },
   {
     version: "v2.8.1",
     date: "2026-12-25",
