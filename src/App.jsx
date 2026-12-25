@@ -3442,7 +3442,7 @@ export default function App() {
                   </div>
                 </div>
 
-                {/* Settings & Account Section */}
+               {/* Settings & Account Section */}
                 <div className="soothe-enter space-y-2 pt-1">
                   <p className="text-xs text-theme-sub px-1">Settings & Account</p>
 
@@ -3451,7 +3451,9 @@ export default function App() {
                     className="w-full glass-card glass-card-interactive active:scale-[0.99] rounded-2xl px-4 py-4 flex items-center justify-between cursor-pointer"
                   >
                     <div className="flex items-center gap-3">
-                      <Settings size={18} className="text-theme" />
+                      <div className="w-9 h-9 rounded-full bg-sky-500/15 border border-sky-500/25 text-sky-500 flex items-center justify-center shrink-0">
+                        <Settings size={16} />
+                      </div>
                       <div className="text-left">
                         <span className="text-sm font-semibold text-theme block">
                           Open Settings
@@ -3469,7 +3471,9 @@ export default function App() {
                     className="w-full glass-card glass-card-interactive active:scale-[0.99] rounded-2xl px-4 py-4 flex items-center justify-between cursor-pointer"
                   >
                     <div className="flex items-center gap-3">
-                      <UserCog size={18} className="text-theme" />
+                      <div className="w-9 h-9 rounded-full bg-violet-500/15 border border-violet-500/25 text-violet-500 flex items-center justify-center shrink-0">
+                        <UserCog size={16} />
+                      </div>
                       <div className="text-left">
                         <span className="text-sm font-semibold text-theme block">
                           Account Details
@@ -3487,7 +3491,9 @@ export default function App() {
                     className="w-full glass-card glass-card-interactive active:scale-[0.99] rounded-2xl px-4 py-4 flex items-center justify-between cursor-pointer"
                   >
                     <div className="flex items-center gap-3">
-                      <Bug size={18} className="text-theme" />
+                      <div className="w-9 h-9 rounded-full bg-amber-500/15 border border-amber-500/25 text-amber-500 flex items-center justify-center shrink-0">
+                        <Bug size={16} />
+                      </div>
                       <div className="text-left">
                         <span className="text-sm font-semibold text-theme block">
                           Report a Bug
@@ -3500,13 +3506,15 @@ export default function App() {
                     <ChevronRight size={16} className="text-theme-muted" />
                   </button>
 
-                 <button
+                  <button
                     type="button"
                     onClick={handleShareApp}
                     className="w-full glass-card glass-card-interactive active:scale-[0.99] rounded-2xl px-4 py-4 flex items-center justify-between cursor-pointer"
                   >
                     <div className="flex items-center gap-3">
-                      <Share2 size={18} className="text-emerald-500" />
+                      <div className="w-9 h-9 rounded-full bg-emerald-500/15 border border-emerald-500/25 text-emerald-500 flex items-center justify-center shrink-0">
+                        <Share2 size={16} />
+                      </div>
                       <div className="text-left">
                         <span className="text-sm font-semibold text-theme block">
                           Share PEAK
@@ -3553,13 +3561,14 @@ export default function App() {
                     </button>
                   )}
 
-
                   <button
                     onClick={openSignOutConfirm}
                     className="w-full glass-card hover:bg-rose-500/15 active:scale-[0.99] rounded-2xl px-4 py-4 flex items-center justify-between cursor-pointer text-rose-500"
                   >
                     <div className="flex items-center gap-3">
-                      <LogOut size={18} />
+                      <div className="w-9 h-9 rounded-full bg-rose-500/15 border border-rose-500/25 text-rose-500 flex items-center justify-center shrink-0">
+                        <LogOut size={16} />
+                      </div>
                       <span className="text-sm font-semibold">Sign Out</span>
                     </div>
                     <ChevronRight size={16} className="opacity-60" />
