@@ -4,6 +4,73 @@ All notable changes to **PEAK** are documented here.
 
 ---
 
+## [v2.9.0] — 2026-12-25
+### Added
+- Added an interactive 2.5D Hoodie Cat companion room on Home (`PeakBuddy`) with a 1-point perspective desk, window, nightstand, rug, and sofa.
+- Built continuous prop and jump physics (desk coffee, laptop grind, sofa nap, headphones vibe, paper plane, moonwalk, pushups, and window gaze).
+- Added tap-to-switch-task and spam-tap dizzy/fainting reactions with zero UI text clutter.
+
+---
+
+## [v2.8.1] — 2026-12-25
+### Added
+- Added collective and per-student active app usage time tracking in Admin Console.
+
+---
+
+## [v2.8.0] — 2026-12-24
+### Added
+- Launched the role-gated Admin Console (hidden from standard student accounts).
+- Added live Student Directory and read-only S1–S8 student inspector covering marks, attendance, timetables, reminders, and usage telemetry.
+- Added an in-app Bug Reports inbox with Resolve/Reopen and Delete actions.
+- Added Broadcast controls with a slow-scrolling live marquee notice strip on Home and college-wide holidays.
+
+---
+
+## [v2.7.4] — 2026-12-24
+### Added
+- Added a quick privacy note bottom sheet after new account setup and fresh sign-ins.
+- Re-enabled instant Gmail alerts for in-app bug reports alongside Firestore storage.
+
+---
+
+## [v2.7.3] — 2026-12-24
+### Added
+- Added word-by-word kinetic masked blur-rise typography across page headers, live Home lectures, and Subject Drawers.
+- Upgraded bottom nav taps to auto-directional screen transitions with layered card choreography, directional sub-tab slides, and staggered list cascades.
+
+---
+
+## [v2.7.2] — 2026-12-24
+### Changed
+- Replaced amber tones on Home with an Electric Indigo & Ice Cyan palette.
+- Added 4 GPU-composited live motion backgrounds: Orbital Radar (Home), Liquid Prism Ribbon (Marks), Breathing Pulse (Attendance), and Aurora Horizon (Stats).
+
+---
+
+## [v2.7.0 – v2.7.1] — 2026-12-24
+### Added & Changed
+- Added an 11-Assignment (Best 10) tracker inside every Theory and Lab subject drawer with 1-tap Submitted toggles and automatic ISA sync.
+- Moved ESE entry to an on-demand "Got ESE result?" toggle inside ESE Target Radar.
+- Unified dark-glass color theory across Marks and Home with a Sem Marks overview card and semantic progress bars.
+
+---
+
+## [v2.6.0 – v2.6.1] — 2026-12-22 → 2026-12-24
+### Added & Changed
+- Rebuilt Home into a living dashboard with a real-time Live Lecture Monitor and T-Minus Reminders with a Liquid Glass calendar sheet.
+- Upgraded typography app-wide to Sora (headers) and Plus Jakarta Sans with tabular numerals.
+
+---
+
+## [v2.5.5] — 2026-12-21
+### Security & Performance
+- Migrated in-app bug reports to a protected Firestore collection and removed exposed email/FormSubmit tokens.
+- Enabled Firebase App Check with Google Cloud Fraud Defense (reCAPTCHA Enterprise) for Firestore.
+- Added debounced mark writes to protect Firebase quota during rapid edits.
+
+---
+
 ## [v2.5.4] — 2026-12-19
 ### Security & Performance
 - Added 600ms debounced Firestore sync for marks input with guaranteed flush on drawer close to prevent redundant writes.
