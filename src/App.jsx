@@ -57,6 +57,7 @@ import {
   RotateCcw,
   Heart,
   X,
+  Share2,
 } from "lucide-react";
 
 gsap.config({ force3D: true, nullTargetWarn: false });
@@ -81,6 +82,8 @@ const BUG_REPORT_FORM_URL = `https://formsubmit.co/${FORMSUBMIT_TOKEN}`;
 const CREATOR_GITHUB_URL =
   "https://github.com/NotRachittt/PEAK-Personal-Education-Academic-Keeper";
 const CREATOR_INSTAGRAM_URL = "https://instagram.com/not.rachittt";
+const APP_SHARE_URL =
+  "https://notrachittt.github.io/PEAK-Personal-Education-Academic-Keeper/";
 
 const DEFAULT_PREFS = {
   theme: "dark",
@@ -491,6 +494,7 @@ export default function App() {
   const [activeCode, setActiveCode] = useState(null);
   const [idFlipped, setIdFlipped] = useState(false);
   const [exportToast, setExportToast] = useState("");
+  const [shareToast, setShareToast] = useState("");
   const [prefsResetToast, setPrefsResetToast] = useState(false);
   const [creatorLiked, setCreatorLiked] = useState(loadHeartState);
   const [heartBurstKey, setHeartBurstKey] = useState(0);
@@ -1860,6 +1864,32 @@ export default function App() {
     setTimeout(() => setExportToast(""), 2400);
   };
 
+  const handleShareApp = async () => {
+    vibrateTap();
+    const shareData = {
+      title: "PEAK — VIT Academic Tracker",
+      text: "Track your marks, 9-pointer targets & 75% attendance in one place:",
+      url: APP_SHARE_URL,
+    };
+
+    if (navigator.share) {
+      try {
+        await navigator.share(shareData);
+        return;
+      } catch (err) {
+        if (err?.name === "AbortError") return;
+      }
+    }
+
+    try {
+      await navigator.clipboard.writeText(APP_SHARE_URL);
+      setShareToast("Link copied to clipboard!");
+      setTimeout(() => setShareToast(""), 2400);
+    } catch {
+      window.open(APP_SHARE_URL, "_blank", "noopener,noreferrer");
+    }
+  };
+
   const handleLogin = async () => {
     try {
       await signInWithPopup(auth, googleProvider);
@@ -2696,6 +2726,29 @@ export default function App() {
                       </div>
                       <ChevronRight size={16} className="text-theme-muted shrink-0" />
                     </button>
+
+                    <button
+                    type="button"
+                    onClick={handleShareApp}
+                    className="w-full glass-card glass-card-interactive active:scale-[0.99] rounded-2xl px-4 py-4 flex items-center justify-between cursor-pointer"
+                  >
+                    <div className="flex items-center gap-3">
+                      <Share2 size={18} className="text-emerald-500" />
+                      <div className="text-left">
+                        <span className="text-sm font-semibold text-theme block">
+                          Share PEAK
+                        </span>
+                        <span
+                          className={`text-[11px] ${
+                            shareToast ? "text-emerald-500 font-medium" : "text-theme-sub"
+                          }`}
+                        >
+                          {shareToast || "Send app link to your friends"}
+                        </span>
+                      </div>
+                    </div>
+                    <ChevronRight size={16} className="text-theme-muted" />
+                  </button>
 
                     <button
                       onClick={handleExportBackup}
