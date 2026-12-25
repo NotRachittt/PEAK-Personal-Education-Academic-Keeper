@@ -2727,48 +2727,57 @@ export default function App() {
                       <ChevronRight size={16} className="text-theme-muted shrink-0" />
                     </button>
 
-                    <button
-                    type="button"
-                    onClick={handleShareApp}
-                    className="w-full glass-card glass-card-interactive active:scale-[0.99] rounded-2xl px-4 py-4 flex items-center justify-between cursor-pointer"
-                  >
-                    <div className="flex items-center gap-3">
-                      <Share2 size={18} className="text-emerald-500" />
-                      <div className="text-left">
-                        <span className="text-sm font-semibold text-theme block">
-                          Share PEAK
-                        </span>
-                        <span
-                          className={`text-[11px] ${
-                            shareToast ? "text-emerald-500 font-medium" : "text-theme-sub"
-                          }`}
-                        >
-                          {shareToast || "Send app link to your friends"}
-                        </span>
-                      </div>
-                    </div>
-                    <ChevronRight size={16} className="text-theme-muted" />
-                  </button>
-
-                    <button
-                      onClick={handleExportBackup}
+                  <button
+                      type="button"
+                      onClick={handleShareApp}
                       className="w-full px-4 py-4 flex items-center justify-between gap-3 glass-card-interactive transition cursor-pointer"
                     >
                       <div className="flex items-center gap-3 min-w-0">
-                        <div className="w-10 h-10 rounded-full glass-input flex items-center justify-center shrink-0 text-theme">
-                          <Download size={16} />
+                        <div className="w-10 h-10 rounded-full glass-input flex items-center justify-center shrink-0 text-emerald-500">
+                          <Share2 size={16} />
                         </div>
                         <div className="text-left min-w-0">
                           <span className="text-sm font-semibold text-theme block">
-                            Export User Data
+                            Share PEAK
                           </span>
-                          <span className="text-[11px] text-theme-sub">
-                            {exportToast || "Download all semesters as JSON"}
+                          <span
+                            className={`text-[11px] ${
+                              shareToast
+                                ? "text-emerald-500 font-medium"
+                                : "text-theme-sub"
+                            }`}
+                          >
+                            {shareToast || "Send app link to your friends"}
                           </span>
                         </div>
                       </div>
                       <ChevronRight size={16} className="text-theme-muted shrink-0" />
                     </button>
+
+                    <button
+                  type="button"
+                  onClick={handleShareApp}
+                  className="w-full glass-card glass-card-interactive active:scale-[0.99] rounded-2xl px-4 py-4 flex items-center justify-between cursor-pointer"
+                >
+                  <div className="flex items-center gap-3">
+                    <Share2 size={18} className="text-emerald-500" />
+                    <div className="text-left">
+                      <span className="text-sm font-semibold text-theme block">
+                        Share PEAK
+                      </span>
+                      <span
+                        className={`text-[11px] ${
+                          shareToast
+                            ? "text-emerald-500 font-medium"
+                            : "text-theme-sub"
+                        }`}
+                      >
+                        {shareToast || "Send app link to your friends"}
+                      </span>
+                    </div>
+                  </div>
+                  <ChevronRight size={16} className="text-theme-muted" />
+                </button>
 
                     <button
                       onClick={openChangelog}
@@ -3496,7 +3505,34 @@ export default function App() {
                     <ChevronRight size={16} className="text-theme-muted" />
                   </button>
 
-                                    {isAdmin && (
+                  <button
+                      type="button"
+                      onClick={handleShareApp}
+                      className="w-full px-4 py-4 flex items-center justify-between gap-3 glass-card-interactive transition cursor-pointer"
+                    >
+                      <div className="flex items-center gap-3 min-w-0">
+                        <div className="w-10 h-10 rounded-full glass-input flex items-center justify-center shrink-0 text-emerald-500">
+                          <Share2 size={16} />
+                        </div>
+                        <div className="text-left min-w-0">
+                          <span className="text-sm font-semibold text-theme block">
+                            Share PEAK
+                          </span>
+                          <span
+                            className={`text-[11px] ${
+                              shareToast
+                                ? "text-emerald-500 font-medium"
+                                : "text-theme-sub"
+                            }`}
+                          >
+                            {shareToast || "Send app link to your friends"}
+                          </span>
+                        </div>
+                      </div>
+                      <ChevronRight size={16} className="text-theme-muted shrink-0" />
+                    </button>
+
+                  {isAdmin && (
                     <button
                       type="button"
                       onClick={openAdminConsole}
