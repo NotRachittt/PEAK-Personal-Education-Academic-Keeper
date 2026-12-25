@@ -134,9 +134,19 @@ function resetMagnetic(el) {
   el.style.setProperty("--my", "0px");
 }
 
-function summarizeDayLog(dLog, activeSlotIds) {
-  if (!dLog) return { present: 0, absent: 0, cancelled: 0, holiday: false };
-  if (dLog.__holiday) return { present: 0, absent: 0, cancelled: 0, holiday: true };
+function summarizeDayLog(dLog, activeSlotIds, isCollegeHoliday = false) {
+  if (isCollegeHoliday || dLog?.__holiday) {
+    return {
+      present: 0,
+      absent: 0,
+      cancelled: 0,
+      holiday: true,
+      collegeHoliday: Boolean(isCollegeHoliday),
+    };
+  }
+  if (!dLog) {
+    return { present: 0, absent: 0, cancelled: 0, holiday: false, collegeHoliday: false };
+  }
   let present = 0;
   let absent = 0;
   let cancelled = 0;
@@ -147,8 +157,9 @@ function summarizeDayLog(dLog, activeSlotIds) {
     else if (v.status === "absent") absent += 1;
     else if (v.status === "cancelled") cancelled += 1;
   });
-  return { present, absent, cancelled, holiday: false };
+  return { present, absent, cancelled, holiday: false, collegeHoliday: false };
 }
+
 
 function GlassSubjectPickerModal({
   open,
@@ -230,9 +241,8 @@ function GlassSubjectPickerModal({
                   onVibrate?.();
                   setModeFilter(m);
                 }}
-                className={`px-3 h-8 rounded-full text-[11px] font-semibold cursor-pointer shrink-0 transition ${
-                  modeFilter === m ? "btn-primary" : "glass-input text-theme-sub"
-                }`}
+                className={`px-3 h-8 rounded-full text-[11px] font-semibold cursor-pointer shrink-0 transition ${modeFilter === m ? "btn-primary" : "glass-input text-theme-sub"
+                  }`}
               >
                 {m}
               </button>
@@ -255,14 +265,13 @@ function GlassSubjectPickerModal({
                 style={
                   isSelected
                     ? {
-                        background: "rgba(16, 185, 129, 0.12)",
-                        borderColor: "rgba(16, 185, 129, 0.35)",
-                      }
+                      background: "rgba(16, 185, 129, 0.12)",
+                      borderColor: "rgba(16, 185, 129, 0.35)",
+                    }
                     : undefined
                 }
-                className={`w-full rounded-2xl px-3.5 py-3 flex items-center justify-between gap-3 text-left cursor-pointer active:scale-[0.98] transition ${
-                  isSelected ? "border" : "glass-input hover:opacity-95"
-                }`}
+                className={`w-full rounded-2xl px-3.5 py-3 flex items-center justify-between gap-3 text-left cursor-pointer active:scale-[0.98] transition ${isSelected ? "border" : "glass-input hover:opacity-95"
+                  }`}
               >
                 <div className="min-w-0 flex-1">
                   <p className="text-xs font-semibold text-theme truncate">{s.name}</p>
@@ -337,9 +346,8 @@ function GlassTimePickerModal({ open, value, onChange, onClose, onVibrate }) {
                   onVibrate?.();
                   onChange(toTime24h(parsed.hour, parsed.minute, p));
                 }}
-                className={`px-3 h-8 rounded-full text-xs font-mono font-bold cursor-pointer transition ${
-                  parsed.period === p ? "btn-primary" : "text-theme-sub"
-                }`}
+                className={`px-3 h-8 rounded-full text-xs font-mono font-bold cursor-pointer transition ${parsed.period === p ? "btn-primary" : "text-theme-sub"
+                  }`}
               >
                 {p}
               </button>
@@ -360,9 +368,8 @@ function GlassTimePickerModal({ open, value, onChange, onClose, onVibrate }) {
                   onVibrate?.();
                   onChange(toTime24h(h, parsed.minute, parsed.period));
                 }}
-                className={`h-10 rounded-xl text-xs font-mono font-bold cursor-pointer active:scale-95 transition ${
-                  parsed.hour === h ? "btn-primary" : "glass-input text-theme"
-                }`}
+                className={`h-10 rounded-xl text-xs font-mono font-bold cursor-pointer active:scale-95 transition ${parsed.hour === h ? "btn-primary" : "glass-input text-theme"
+                  }`}
               >
                 {h}
               </button>
@@ -383,9 +390,8 @@ function GlassTimePickerModal({ open, value, onChange, onClose, onVibrate }) {
                   onVibrate?.();
                   onChange(toTime24h(parsed.hour, m, parsed.period));
                 }}
-                className={`h-10 rounded-xl text-xs font-mono font-bold cursor-pointer active:scale-95 transition ${
-                  parsed.minute === m ? "btn-primary" : "glass-input text-theme"
-                }`}
+                className={`h-10 rounded-xl text-xs font-mono font-bold cursor-pointer active:scale-95 transition ${parsed.minute === m ? "btn-primary" : "glass-input text-theme"
+                  }`}
               >
                 :{m}
               </button>
@@ -416,6 +422,7 @@ function GlassCalendarModal({
   todayISO,
   logs,
   activeSlotIds,
+  collegeHolidayMap = {},
   allowClear = false,
   onSelect,
   onClear,
@@ -455,7 +462,7 @@ function GlassCalendarModal({
       isWeekend: dow === 0 || dow === 6,
       isToday: iso === todayISO,
       isSelected: iso === value,
-      summary: summarizeDayLog(logs?.[iso], activeSlotIds),
+      summary: summarizeDayLog(logs?.[iso], activeSlotIds, Boolean(collegeHolidayMap[iso])),
     });
   }
 
@@ -509,9 +516,8 @@ function GlassCalendarModal({
           {CAL_HEADERS.map((h, i) => (
             <span
               key={h}
-              className={`text-[10px] font-mono py-1 ${
-                i >= 5 ? "text-theme-muted opacity-55" : "text-theme-sub"
-              }`}
+              className={`text-[10px] font-mono py-1 ${i >= 5 ? "text-theme-muted opacity-55" : "text-theme-sub"
+                }`}
             >
               {h}
             </span>
@@ -520,15 +526,17 @@ function GlassCalendarModal({
           {cells.map((cell, idx) => {
             if (!cell) return <span key={`empty-${idx}`} className="h-10" />;
 
-            const dotColor = cell.summary.holiday
-              ? "bg-amber-400"
-              : cell.summary.present > 0
-              ? "bg-emerald-500"
-              : cell.summary.absent > 0
-              ? "bg-rose-500"
-              : cell.summary.cancelled > 0
-              ? "bg-zinc-400"
-              : "";
+            const dotColor = cell.summary.collegeHoliday
+              ? "bg-indigo-400"
+              : cell.summary.holiday
+                ? "bg-amber-400"
+                : cell.summary.present > 0
+                  ? "bg-emerald-500"
+                  : cell.summary.absent > 0
+                    ? "bg-rose-500"
+                    : cell.summary.cancelled > 0
+                      ? "bg-zinc-400"
+                      : "";
 
             return (
               <button
@@ -539,15 +547,14 @@ function GlassCalendarModal({
                   onSelect(cell.iso);
                   onClose();
                 }}
-                className={`h-10 rounded-xl flex flex-col items-center justify-center gap-0.5 text-xs font-mono cursor-pointer active:scale-90 transition ${
-                  cell.isSelected
+                className={`h-10 rounded-xl flex flex-col items-center justify-center gap-0.5 text-xs font-mono cursor-pointer active:scale-90 transition ${cell.isSelected
                     ? "btn-primary font-bold"
                     : cell.isToday
-                    ? "glass-input text-theme font-bold border border-emerald-500/45"
-                    : cell.isWeekend
-                    ? "text-theme-muted opacity-45 hover:opacity-80"
-                    : "text-theme hover:bg-white/5"
-                }`}
+                      ? "glass-input text-theme font-bold border border-emerald-500/45"
+                      : cell.isWeekend
+                        ? "text-theme-muted opacity-45 hover:opacity-80"
+                        : "text-theme hover:bg-white/5"
+                  }`}
               >
                 <span className="leading-none">{cell.day}</span>
                 <span
@@ -608,6 +615,7 @@ export default function AttendanceTab({
   attendanceLogs,
   attendanceMeta,
   viewingSem,
+  collegeHolidays = [],
   onSaveSemPatch,
   onVibrate,
 }) {
@@ -633,6 +641,14 @@ export default function AttendanceTab({
   const meta = attendanceMeta || {};
   const startDate = meta.startDate || "";
   const lecturesEnded = Boolean(meta.lecturesEnded);
+  const collegeHolidayMap = useMemo(() => {
+    const map = {};
+    (collegeHolidays || []).forEach((h) => {
+      if (h?.date) map[h.date] = h.title || "College Holiday";
+    });
+    return map;
+  }, [collegeHolidays]);
+
 
   // Active slot IDs in current Mon–Fri timetable (prevents deleted/ghost slots from affecting stats)
   const activeSlotIds = useMemo(() => {
@@ -758,7 +774,10 @@ export default function AttendanceTab({
   const isSelectedWeekend = isWeekendKey(dayKey);
   const todaysSlots = isSelectedWeekend ? [] : safeTimetable[dayKey] || [];
   const dayLog = logs[selectedDate] || {};
-  const isHoliday = Boolean(dayLog.__holiday);
+  const collegeHolidayTitle = collegeHolidayMap[selectedDate] || "";
+  const isCollegeHoliday = Boolean(collegeHolidayTitle);
+  const isHoliday = Boolean(dayLog.__holiday || isCollegeHoliday);
+
   const isBeforeStart = Boolean(startDate && selectedDate < startDate);
 
   const pendingSlots = todaysSlots.filter((slot) => !dayLog[slot.id]?.status);
@@ -767,7 +786,7 @@ export default function AttendanceTab({
     .sort((a, b) => a.time.localeCompare(b.time));
 
   const markSlot = async (slot, status) => {
-    if (lecturesEnded) return;
+    if (lecturesEnded || isCollegeHoliday) return;
     triggerPulse(`${slot.id}_${status}`);
     const prev = dayLog[slot.id]?.status;
     const nextDayLog = { ...dayLog };
@@ -805,7 +824,7 @@ export default function AttendanceTab({
     let cond = 0;
 
     Object.entries(logs).forEach(([dateKey, dLog]) => {
-      if (!dLog || dLog.__holiday) return;
+      if (!dLog || dLog.__holiday || collegeHolidayMap[dateKey]) return;
       if (startDate && dateKey < startDate) return;
 
       Object.entries(dLog).forEach(([key, entry]) => {
@@ -830,7 +849,7 @@ export default function AttendanceTab({
     });
 
     return { subjectStats: stats, totalAttended: att, totalConducted: cond };
-  }, [subjects, logs, startDate, activeSlotIds]);
+  }, [subjects, logs, startDate, activeSlotIds, collegeHolidayMap]);
 
   const loggedSubjectList = Object.values(subjectStats).filter((s) => s.conducted > 0);
   const safeSubjectList = loggedSubjectList.filter(
@@ -853,7 +872,11 @@ export default function AttendanceTab({
 
     for (let i = 0; i < 180 && cursor >= minStop; i += 1) {
       const dk = getDayKey(cursor);
-      const summary = summarizeDayLog(logs[cursor], activeSlotIds);
+      const summary = summarizeDayLog(
+        logs[cursor],
+        activeSlotIds,
+        Boolean(collegeHolidayMap[cursor])
+      );
 
       if (isWeekendKey(dk) || summary.holiday) {
         cursor = addDaysISO(cursor, -1);
@@ -883,7 +906,7 @@ export default function AttendanceTab({
     }
 
     return count;
-  }, [logs, safeTimetable, startDate, todayISO, activeSlotIds]);
+  }, [logs, safeTimetable, startDate, todayISO, activeSlotIds, collegeHolidayMap]);
 
   const overallPct =
     totalConducted > 0 ? ((totalAttended / totalConducted) * 100).toFixed(1) : null;
@@ -915,12 +938,12 @@ export default function AttendanceTab({
   const heroStatusText = lecturesEnded
     ? "Lectures over · Final attendance locked"
     : loggedSubjectList.length === 0
-    ? "No classes logged yet"
-    : riskSubjectList.length === 0
-    ? `All ${loggedSubjectList.length} logged subjects ≥ 75%`
-    : riskSubjectList.length === 1
-    ? `Below 75%: ${riskSubjectList[0].name}`
-    : `${riskSubjectList.length} subjects below 75% · View`;
+      ? "No classes logged yet"
+      : riskSubjectList.length === 0
+        ? `All ${loggedSubjectList.length} logged subjects ≥ 75%`
+        : riskSubjectList.length === 1
+          ? `Below 75%: ${riskSubjectList[0].name}`
+          : `${riskSubjectList.length} subjects below 75% · View`;
 
   const heroIsRisk = !lecturesEnded && riskSubjectList.length > 0;
 
@@ -931,23 +954,22 @@ export default function AttendanceTab({
     const cardTint =
       status === "present"
         ? {
-            background: "rgba(16, 185, 129, 0.1)",
-            borderColor: "rgba(16, 185, 129, 0.28)",
-          }
+          background: "rgba(16, 185, 129, 0.1)",
+          borderColor: "rgba(16, 185, 129, 0.28)",
+        }
         : status === "absent"
-        ? {
+          ? {
             background: "rgba(244, 63, 94, 0.1)",
             borderColor: "rgba(244, 63, 94, 0.28)",
           }
-        : undefined;
+          : undefined;
 
     return (
       <div
         key={`${selectedDate}-${slot.id}`}
         style={{ ...cardTint, "--k-i": Math.min(idx, 7) }}
-        className={`kinetic-list-item glass-card rounded-2xl p-4 flex items-center justify-between gap-3 transition-all duration-300 ${
-          status === "cancelled" ? "opacity-75" : ""
-        }`}
+        className={`kinetic-list-item glass-card rounded-2xl p-4 flex items-center justify-between gap-3 transition-all duration-300 ${status === "cancelled" ? "opacity-75" : ""
+          }`}
       >
         <div className="min-w-0 flex-1">
           <p className="text-sm font-semibold text-theme truncate">
@@ -959,19 +981,18 @@ export default function AttendanceTab({
             </span>
             {isMarked && (
               <span
-                className={`text-[9px] font-mono uppercase px-1.5 py-0.5 rounded-full ${
-                  status === "present"
+                className={`text-[9px] font-mono uppercase px-1.5 py-0.5 rounded-full ${status === "present"
                     ? "bg-emerald-500/20 text-emerald-500"
                     : status === "absent"
-                    ? "bg-rose-500/20 text-rose-500"
-                    : "glass-input text-theme-muted"
-                }`}
+                      ? "bg-rose-500/20 text-rose-500"
+                      : "glass-input text-theme-muted"
+                  }`}
               >
                 {status === "present"
                   ? "Attended"
                   : status === "absent"
-                  ? "Bunked"
-                  : "Cancelled"}
+                    ? "Bunked"
+                    : "Cancelled"}
               </span>
             )}
           </div>
@@ -981,13 +1002,11 @@ export default function AttendanceTab({
           <button
             type="button"
             onClick={() => markSlot(slot, "present")}
-            className={`pulse-confirm w-10 h-10 rounded-full flex items-center justify-center cursor-pointer active:scale-90 transition-all duration-200 ${
-              pulsingKey === `${slot.id}_present` ? "is-pulsing" : ""
-            } ${
-              status === "present"
+            className={`pulse-confirm w-10 h-10 rounded-full flex items-center justify-center cursor-pointer active:scale-90 transition-all duration-200 ${pulsingKey === `${slot.id}_present` ? "is-pulsing" : ""
+              } ${status === "present"
                 ? "bg-emerald-500 text-white shadow-[0_4px_14px_rgba(16,185,129,0.35)]"
                 : "glass-input text-theme-sub hover:text-emerald-500"
-            }`}
+              }`}
             title="Attended"
           >
             <Check size={15} />
@@ -995,13 +1014,11 @@ export default function AttendanceTab({
           <button
             type="button"
             onClick={() => markSlot(slot, "absent")}
-            className={`pulse-confirm w-10 h-10 rounded-full flex items-center justify-center cursor-pointer active:scale-90 transition-all duration-200 ${
-              pulsingKey === `${slot.id}_absent` ? "is-pulsing" : ""
-            } ${
-              status === "absent"
+            className={`pulse-confirm w-10 h-10 rounded-full flex items-center justify-center cursor-pointer active:scale-90 transition-all duration-200 ${pulsingKey === `${slot.id}_absent` ? "is-pulsing" : ""
+              } ${status === "absent"
                 ? "bg-rose-500 text-white shadow-[0_4px_14px_rgba(244,63,94,0.35)]"
                 : "glass-input text-theme-sub hover:text-rose-500"
-            }`}
+              }`}
             title="Bunked"
           >
             <X size={15} />
@@ -1009,13 +1026,11 @@ export default function AttendanceTab({
           <button
             type="button"
             onClick={() => markSlot(slot, "cancelled")}
-            className={`pulse-confirm w-10 h-10 rounded-full flex items-center justify-center cursor-pointer active:scale-90 transition-all duration-200 ${
-              pulsingKey === `${slot.id}_cancelled` ? "is-pulsing" : ""
-            } ${
-              status === "cancelled"
+            className={`pulse-confirm w-10 h-10 rounded-full flex items-center justify-center cursor-pointer active:scale-90 transition-all duration-200 ${pulsingKey === `${slot.id}_cancelled` ? "is-pulsing" : ""
+              } ${status === "cancelled"
                 ? "bg-zinc-500 text-white"
                 : "glass-input text-theme-muted"
-            }`}
+              }`}
             title="Cancelled"
           >
             <Ban size={13} />
@@ -1045,166 +1060,160 @@ export default function AttendanceTab({
         <div className="hero-att-pulse-1" aria-hidden="true" />
         <div className="hero-att-pulse-2" aria-hidden="true" />
         <div className="relative z-10 space-y-3">
-        <div className="flex items-start justify-between gap-3">
-          <div>
-            <div className="reveal-mask">
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <div className="reveal-mask">
+                <div
+                  key={`${viewingSem}-${safeSubjectList.length}-${loggedSubjectList.length}`}
+                  className="reveal-mask-inner items-baseline gap-1.5"
+                >
+                  {loggedSubjectList.length === 0 ? (
+                    <span className="font-display text-5xl font-bold tabular-nums tracking-tight text-theme">
+                      --
+                    </span>
+                  ) : (
+                    <>
+                      <span
+                        className={`font-display text-5xl font-bold tabular-nums tracking-tight ${riskSubjectList.length === 0 ? "text-theme" : "text-rose-500"
+                          }`}
+                      >
+                        {safeSubjectList.length}
+                      </span>
+                      <span className="font-display text-2xl font-bold text-theme-sub">
+                        /{loggedSubjectList.length}
+                      </span>
+                      <span className="text-xs font-mono text-theme-sub ml-0.5">
+                        safe
+                      </span>
+                    </>
+                  )}
+                </div>
+              </div>
+              <p className="text-[11px] font-mono text-theme-muted mt-1">
+                {overallPct === null
+                  ? "0 classes logged"
+                  : `Avg ${overallPct}% · ${totalAttended}/${totalConducted} classes`}
+                {startDate ? ` · since ${formatShortDate(startDate)}` : ""}
+              </p>
+            </div>
+
+            <div className="flex flex-col items-end gap-2">
               <div
-                key={`${viewingSem}-${safeSubjectList.length}-${loggedSubjectList.length}`}
-                className="reveal-mask-inner items-baseline gap-1.5"
-              >
-                {loggedSubjectList.length === 0 ? (
-                  <span className="font-display text-5xl font-bold tabular-nums tracking-tight text-theme">
-                    --
-                  </span>
-                ) : (
-                  <>
-                    <span
-                      className={`font-display text-5xl font-bold tabular-nums tracking-tight ${
-                        riskSubjectList.length === 0 ? "text-theme" : "text-rose-500"
-                      }`}
-                    >
-                      {safeSubjectList.length}
-                    </span>
-                    <span className="font-display text-2xl font-bold text-theme-sub">
-                      /{loggedSubjectList.length}
-                    </span>
-                    <span className="text-xs font-mono text-theme-sub ml-0.5">
-                      safe
-                    </span>
-                  </>
-                )}
-              </div>
-            </div>
-            <p className="text-[11px] font-mono text-theme-muted mt-1">
-              {overallPct === null
-                ? "0 classes logged"
-                : `Avg ${overallPct}% · ${totalAttended}/${totalConducted} classes`}
-              {startDate ? ` · since ${formatShortDate(startDate)}` : ""}
-            </p>
-          </div>
-
-          <div className="flex flex-col items-end gap-2">
-            <div
-              className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-mono font-semibold ${
-                streakDays > 0
-                  ? "bg-amber-500/15 text-amber-500 border border-amber-500/25"
-                  : "glass-input text-theme-muted"
-              }`}
-            >
-              <Flame size={12} className={streakDays > 0 ? "fill-current" : ""} />
-              <span>{streakDays}d streak</span>
-            </div>
-
-            <button
-              type="button"
-              onClick={() => {
-                onVibrate?.();
-                setTermOpen((o) => !o);
-              }}
-              className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-mono cursor-pointer transition ${
-                lecturesEnded
-                  ? "bg-emerald-500/15 text-emerald-500 border border-emerald-500/25"
-                  : termOpen
-                  ? "btn-primary"
-                  : "glass-input text-theme-sub hover:text-theme"
-              }`}
-            >
-              {lecturesEnded ? <Lock size={10} /> : <SlidersHorizontal size={10} />}
-              <span>{lecturesEnded ? "ESE Locked" : "Term"}</span>
-            </button>
-          </div>
-        </div>
-
-        <button
-          type="button"
-          onClick={() => {
-            if (loggedSubjectList.length > 0 && subTab !== "stats") {
-              onVibrate?.();
-              setSubTab("stats");
-            }
-          }}
-          className={`w-full pt-2.5 border-t border-theme flex items-center justify-between gap-2 text-xs text-left ${
-            loggedSubjectList.length > 0 && subTab !== "stats" ? "cursor-pointer" : ""
-          }`}
-        >
-          <span
-            className={`truncate font-medium ${
-              heroIsRisk ? "text-rose-500" : "text-emerald-500"
-            }`}
-          >
-            {heroStatusText}
-          </span>
-          <span className="font-mono text-theme-muted shrink-0">75% / sub</span>
-        </button>
-
-        {/* Inline Term Settings Accordion */}
-        <div className={`inline-expand-wrap ${termOpen ? "is-open" : ""}`}>
-          <div className="inline-expand-inner">
-            <div className="pt-3 mt-1 border-t border-theme space-y-3">
-              <div className="flex items-center justify-between gap-3">
-                <div className="min-w-0">
-                  <p className="text-xs font-semibold text-theme">Sem Start Date</p>
-                  <p className="text-[11px] text-theme-sub">
-                    Count lectures only from this date
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => {
-                    onVibrate?.();
-                    setCalendarMode("startDate");
-                  }}
-                  className="glass-input rounded-xl px-3 h-9 inline-flex items-center gap-1.5 text-[11px] font-mono text-theme shrink-0 cursor-pointer"
-                >
-                  <Calendar size={12} className="text-theme-sub" />
-                  <span>{startDate ? formatShortDate(startDate) : "Set date"}</span>
-                </button>
-              </div>
-
-              <div className="flex items-center justify-between gap-3 pt-2 border-t border-theme">
-                <div className="min-w-0">
-                  <p className="text-xs font-semibold text-theme">
-                    Lectures Over (ESE Mode)
-                  </p>
-                  <p className="text-[11px] text-theme-sub">
-                    Stop daily check-ins & lock final %
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  role="switch"
-                  aria-checked={lecturesEnded}
-                  onClick={() => updateMeta({ lecturesEnded: !lecturesEnded })}
-                  className={`peak-switch cursor-pointer ${lecturesEnded ? "is-on" : ""}`}
-                >
-                  <span className="peak-switch-thumb" />
-                </button>
-              </div>
-
-              <div className="flex items-center justify-between gap-3 pt-2 border-t border-theme">
-                <div className="min-w-0">
-                  <p className="text-xs font-semibold text-theme">Reset Logs</p>
-                  <p className="text-[11px] text-theme-sub">
-                    Clear all marked attendance for Sem {viewingSem}
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={handleResetLogs}
-                  className={`px-3 h-9 rounded-xl inline-flex items-center gap-1.5 text-[11px] font-semibold shrink-0 cursor-pointer transition ${
-                    confirmReset
-                      ? "bg-rose-500 text-white"
-                      : "bg-rose-500/12 border border-rose-500/25 text-rose-500"
+                className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-mono font-semibold ${streakDays > 0
+                    ? "bg-amber-500/15 text-amber-500 border border-amber-500/25"
+                    : "glass-input text-theme-muted"
                   }`}
-                >
-                  <RotateCcw size={12} />
-                  <span>{confirmReset ? "Confirm?" : "Reset"}</span>
-                </button>
+              >
+                <Flame size={12} className={streakDays > 0 ? "fill-current" : ""} />
+                <span>{streakDays}d streak</span>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => {
+                  onVibrate?.();
+                  setTermOpen((o) => !o);
+                }}
+                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-mono cursor-pointer transition ${lecturesEnded
+                    ? "bg-emerald-500/15 text-emerald-500 border border-emerald-500/25"
+                    : termOpen
+                      ? "btn-primary"
+                      : "glass-input text-theme-sub hover:text-theme"
+                  }`}
+              >
+                {lecturesEnded ? <Lock size={10} /> : <SlidersHorizontal size={10} />}
+                <span>{lecturesEnded ? "ESE Locked" : "Term"}</span>
+              </button>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => {
+              if (loggedSubjectList.length > 0 && subTab !== "stats") {
+                onVibrate?.();
+                setSubTab("stats");
+              }
+            }}
+            className={`w-full pt-2.5 border-t border-theme flex items-center justify-between gap-2 text-xs text-left ${loggedSubjectList.length > 0 && subTab !== "stats" ? "cursor-pointer" : ""
+              }`}
+          >
+            <span
+              className={`truncate font-medium ${heroIsRisk ? "text-rose-500" : "text-emerald-500"
+                }`}
+            >
+              {heroStatusText}
+            </span>
+            <span className="font-mono text-theme-muted shrink-0">75% / sub</span>
+          </button>
+
+          {/* Inline Term Settings Accordion */}
+          <div className={`inline-expand-wrap ${termOpen ? "is-open" : ""}`}>
+            <div className="inline-expand-inner">
+              <div className="pt-3 mt-1 border-t border-theme space-y-3">
+                <div className="flex items-center justify-between gap-3">
+                  <div className="min-w-0">
+                    <p className="text-xs font-semibold text-theme">Sem Start Date</p>
+                    <p className="text-[11px] text-theme-sub">
+                      Count lectures only from this date
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onVibrate?.();
+                      setCalendarMode("startDate");
+                    }}
+                    className="glass-input rounded-xl px-3 h-9 inline-flex items-center gap-1.5 text-[11px] font-mono text-theme shrink-0 cursor-pointer"
+                  >
+                    <Calendar size={12} className="text-theme-sub" />
+                    <span>{startDate ? formatShortDate(startDate) : "Set date"}</span>
+                  </button>
+                </div>
+
+                <div className="flex items-center justify-between gap-3 pt-2 border-t border-theme">
+                  <div className="min-w-0">
+                    <p className="text-xs font-semibold text-theme">
+                      Lectures Over (ESE Mode)
+                    </p>
+                    <p className="text-[11px] text-theme-sub">
+                      Stop daily check-ins & lock final %
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={lecturesEnded}
+                    onClick={() => updateMeta({ lecturesEnded: !lecturesEnded })}
+                    className={`peak-switch cursor-pointer ${lecturesEnded ? "is-on" : ""}`}
+                  >
+                    <span className="peak-switch-thumb" />
+                  </button>
+                </div>
+
+                <div className="flex items-center justify-between gap-3 pt-2 border-t border-theme">
+                  <div className="min-w-0">
+                    <p className="text-xs font-semibold text-theme">Reset Logs</p>
+                    <p className="text-[11px] text-theme-sub">
+                      Clear all marked attendance for Sem {viewingSem}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handleResetLogs}
+                    className={`px-3 h-9 rounded-xl inline-flex items-center gap-1.5 text-[11px] font-semibold shrink-0 cursor-pointer transition ${confirmReset
+                        ? "bg-rose-500 text-white"
+                        : "bg-rose-500/12 border border-rose-500/25 text-rose-500"
+                      }`}
+                  >
+                    <RotateCcw size={12} />
+                    <span>{confirmReset ? "Confirm?" : "Reset"}</span>
+                  </button>
+                </div>
               </div>
             </div>
           </div>
         </div>
-      </div>
       </div>
 
       {/* Tap Pill Glide Segmented Control */}
@@ -1327,22 +1336,27 @@ export default function AttendanceTab({
                           Today
                         </button>
                       )}
-                      {!isSelectedWeekend && (
-                        <button
-                          type="button"
-                          onClick={toggleHoliday}
-                          className={`pulse-confirm flex items-center gap-1 px-2.5 h-8 rounded-full text-[11px] font-medium shrink-0 cursor-pointer transition-all duration-200 ${
-                            pulsingKey === "holiday_toggle" ? "is-pulsing" : ""
-                          } ${
-                            isHoliday
-                              ? "bg-amber-500/20 text-amber-500 border border-amber-500/30"
-                              : "glass-input text-theme-sub hover:text-theme"
-                          }`}
-                        >
-                          <CalendarOff size={12} />
-                          <span>{isHoliday ? "Holiday" : "Off"}</span>
-                        </button>
-                      )}
+                      {!isSelectedWeekend &&
+                        (isCollegeHoliday ? (
+                          <span className="flex items-center gap-1 px-2.5 h-8 rounded-full text-[11px] font-medium shrink-0 bg-indigo-500/20 text-indigo-400 border border-indigo-500/30">
+                            <CalendarOff size={12} />
+                            <span>College Off</span>
+                          </span>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={toggleHoliday}
+                            className={`pulse-confirm flex items-center gap-1 px-2.5 h-8 rounded-full text-[11px] font-medium shrink-0 cursor-pointer transition-all duration-200 ${pulsingKey === "holiday_toggle" ? "is-pulsing" : ""
+                              } ${isHoliday
+                                ? "bg-amber-500/20 text-amber-500 border border-amber-500/30"
+                                : "glass-input text-theme-sub hover:text-theme"
+                              }`}
+                          >
+                            <CalendarOff size={12} />
+                            <span>{isHoliday ? "Holiday" : "Off"}</span>
+                          </button>
+                        ))}
+
                     </div>
                   </div>
 
@@ -1351,16 +1365,23 @@ export default function AttendanceTab({
                     {weekDays.map((w) => {
                       const isSelected = w.iso === selectedDate;
                       const isToday = w.iso === todayISO;
-                      const summary = summarizeDayLog(logs[w.iso], activeSlotIds);
-                      const dotColor = summary.holiday
-                        ? "bg-amber-400"
-                        : summary.present > 0
-                        ? "bg-emerald-500"
-                        : summary.absent > 0
-                        ? "bg-rose-500"
-                        : summary.cancelled > 0
-                        ? "bg-zinc-400"
-                        : "";
+                      const summary = summarizeDayLog(
+                        logs[w.iso],
+                        activeSlotIds,
+                        Boolean(collegeHolidayMap[w.iso])
+                      );
+                      const dotColor = summary.collegeHoliday
+                        ? "bg-indigo-400"
+                        : summary.holiday
+                          ? "bg-amber-400"
+                          : summary.present > 0
+                            ? "bg-emerald-500"
+                            : summary.absent > 0
+                              ? "bg-rose-500"
+                              : summary.cancelled > 0
+                                ? "bg-zinc-400"
+                                : "";
+
 
                       return (
                         <button
@@ -1370,20 +1391,18 @@ export default function AttendanceTab({
                             onVibrate?.();
                             setSelectedDate(w.iso);
                           }}
-                          className={`rounded-xl py-2 flex flex-col items-center justify-center gap-0.5 cursor-pointer active:scale-95 transition-all ${
-                            isSelected
+                          className={`rounded-xl py-2 flex flex-col items-center justify-center gap-0.5 cursor-pointer active:scale-95 transition-all ${isSelected
                               ? "btn-primary"
                               : isToday
-                              ? "glass-input text-theme border border-emerald-500/40"
-                              : "glass-input text-theme-sub"
-                          }`}
+                                ? "glass-input text-theme border border-emerald-500/40"
+                                : "glass-input text-theme-sub"
+                            }`}
                         >
                           <span className="text-[10px] font-mono opacity-80">{w.day}</span>
                           <span className="text-xs font-bold tabular-nums">{w.dateNum}</span>
                           <span
-                            className={`w-1.5 h-1.5 rounded-full ${
-                              dotColor || "opacity-0"
-                            }`}
+                            className={`w-1.5 h-1.5 rounded-full ${dotColor || "opacity-0"
+                              }`}
                           />
                         </button>
                       );
@@ -1407,9 +1426,19 @@ export default function AttendanceTab({
                     </p>
                   </div>
                 ) : isHoliday ? (
-                  <div className="glass-card rounded-2xl p-8 text-center text-xs text-theme-sub">
-                    Holiday marked — streak stays safe and no lectures counted.
+                  <div className="glass-card rounded-2xl p-8 text-center space-y-1.5">
+                    {isCollegeHoliday && (
+                      <p className="text-sm font-semibold text-indigo-400">
+                        {collegeHolidayTitle}
+                      </p>
+                    )}
+                    <p className="text-xs text-theme-sub">
+                      {isCollegeHoliday
+                        ? "Official college holiday — streak stays safe and no lectures counted."
+                        : "Holiday marked — streak stays safe and no lectures counted."}
+                    </p>
                   </div>
+
                 ) : todaysSlots.length === 0 ? (
                   <div className="glass-card rounded-2xl p-8 text-center space-y-3">
                     <p className="text-xs text-theme-sub">
@@ -1441,9 +1470,8 @@ export default function AttendanceTab({
                           <button
                             type="button"
                             onClick={markAllAttended}
-                            className={`pulse-confirm inline-flex items-center gap-1.5 px-3 h-8 rounded-full bg-emerald-500/15 border border-emerald-500/25 text-emerald-500 text-[11px] font-semibold cursor-pointer active:scale-95 transition ${
-                              pulsingKey === "all_present" ? "is-pulsing" : ""
-                            }`}
+                            className={`pulse-confirm inline-flex items-center gap-1.5 px-3 h-8 rounded-full bg-emerald-500/15 border border-emerald-500/25 text-emerald-500 text-[11px] font-semibold cursor-pointer active:scale-95 transition ${pulsingKey === "all_present" ? "is-pulsing" : ""
+                              }`}
                           >
                             <CheckCheck size={13} />
                             <span>All Attended</span>
@@ -1502,24 +1530,22 @@ export default function AttendanceTab({
 
                     <div className="text-right shrink-0 flex flex-col items-end gap-1">
                       <span
-                        className={`font-mono text-lg font-bold leading-none ${
-                          pctNum === null
+                        className={`font-mono text-lg font-bold leading-none ${pctNum === null
                             ? "text-theme-muted"
                             : pctNum >= 75
-                            ? "text-theme"
-                            : "text-rose-500"
-                        }`}
+                              ? "text-theme"
+                              : "text-rose-500"
+                          }`}
                       >
                         {pctNum === null ? "--" : `${pctNum}%`}
                       </span>
                       <span
-                        className={`text-[10px] font-mono font-semibold px-2 py-0.5 rounded-full ${
-                          pctNum === null
+                        className={`text-[10px] font-mono font-semibold px-2 py-0.5 rounded-full ${pctNum === null
                             ? "glass-input text-theme-muted"
                             : ins.safe
-                            ? "bg-emerald-500/15 text-emerald-500"
-                            : "bg-rose-500/15 text-rose-500"
-                        }`}
+                              ? "bg-emerald-500/15 text-emerald-500"
+                              : "bg-rose-500/15 text-rose-500"
+                          }`}
                       >
                         {ins.pill}
                       </span>
@@ -1531,13 +1557,12 @@ export default function AttendanceTab({
                     style={{ backgroundColor: "var(--divider)" }}
                   >
                     <div
-                      className={`h-full rounded-full transition-all duration-500 ${
-                        pctNum === null
+                      className={`h-full rounded-full transition-all duration-500 ${pctNum === null
                           ? "bg-transparent"
                           : pctNum >= 75
-                          ? "bg-emerald-500"
-                          : "bg-rose-500"
-                      }`}
+                            ? "bg-emerald-500"
+                            : "bg-rose-500"
+                        }`}
                       style={{ width: `${fillWidth}%` }}
                     />
                     <div
@@ -1566,9 +1591,8 @@ export default function AttendanceTab({
                     onVibrate?.();
                     setEditDay(d);
                   }}
-                  className={`h-9 rounded-full text-xs font-semibold cursor-pointer active:scale-95 transition-all duration-200 ${
-                    editDay === d ? "btn-primary" : "glass-card text-theme-sub"
-                  }`}
+                  className={`h-9 rounded-full text-xs font-semibold cursor-pointer active:scale-95 transition-all duration-200 ${editDay === d ? "btn-primary" : "glass-card text-theme-sub"
+                    }`}
                 >
                   {d}
                   {(safeTimetable[d] || []).length > 0
@@ -1615,11 +1639,10 @@ export default function AttendanceTab({
                         onVibrate?.();
                         setNewTime(slot.value);
                       }}
-                      className={`px-3 h-8 rounded-full text-[11px] font-mono font-semibold cursor-pointer transition ${
-                        newTime === slot.value
+                      className={`px-3 h-8 rounded-full text-[11px] font-mono font-semibold cursor-pointer transition ${newTime === slot.value
                           ? "btn-primary"
                           : "glass-input text-theme-sub"
-                      }`}
+                        }`}
                     >
                       {slot.label}
                     </button>
@@ -1645,9 +1668,8 @@ export default function AttendanceTab({
                   type="submit"
                   onMouseMove={(e) => attachMagnetic(e.currentTarget, e)}
                   onMouseLeave={(e) => resetMagnetic(e.currentTarget)}
-                  className={`magnetic-btn pulse-confirm flex-1 flex items-center justify-center gap-1.5 h-11 btn-primary rounded-full text-xs font-semibold cursor-pointer ${
-                    pulsingKey === "add_slot" ? "is-pulsing" : ""
-                  }`}
+                  className={`magnetic-btn pulse-confirm flex-1 flex items-center justify-center gap-1.5 h-11 btn-primary rounded-full text-xs font-semibold cursor-pointer ${pulsingKey === "add_slot" ? "is-pulsing" : ""
+                    }`}
                 >
                   <Plus size={14} /> Add to {editDay}
                 </button>
@@ -1714,6 +1736,7 @@ export default function AttendanceTab({
         todayISO={todayISO}
         logs={logs}
         activeSlotIds={activeSlotIds}
+        collegeHolidayMap={collegeHolidayMap}
         allowClear={calendarMode === "startDate"}
         onSelect={(iso) => {
           if (calendarMode === "startDate") updateMeta({ startDate: iso });

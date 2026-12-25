@@ -6,7 +6,7 @@ import {
   deleteUser,
   reauthenticateWithPopup,
 } from "firebase/auth";
-import { doc, getDoc, setDoc, deleteDoc, collection, addDoc, serverTimestamp, increment} from "firebase/firestore";
+import { doc, getDoc, setDoc, deleteDoc, collection, addDoc, serverTimestamp, increment } from "firebase/firestore";
 import gsap from "gsap";
 import { auth, googleProvider, db } from "./firebase";
 import {
@@ -483,7 +483,7 @@ export default function App() {
   const [prevSemPromptOpen, setPrevSemPromptOpen] = useState(false);
   const [prevSemValues, setPrevSemValues] = useState({});
   const [privacyOpen, setPrivacyOpen] = useState(false);
-    const [adminOpen, setAdminOpen] = useState(false);
+  const [adminOpen, setAdminOpen] = useState(false);
   const [globalConfig, setGlobalConfig] = useState({ notice: null, holidays: [] });
   const [dismissedNoticeId, setDismissedNoticeId] = useState("");
 
@@ -701,7 +701,7 @@ export default function App() {
     }
   }, [prefs.theme, prefs.reducedMotion]);
 
-    // Auth & Profile Listener
+  // Auth & Profile Listener
   useEffect(() => {
     const unsub = onAuthStateChanged(auth, async (u) => {
       setUser(u);
@@ -712,7 +712,7 @@ export default function App() {
           const normalized = normalizeProfile(snap.data());
           setProfile(normalized);
           setViewingSem(normalized.currentSem);
-                    getDoc(doc(db, "settings", "global"))
+          getDoc(doc(db, "settings", "global"))
             .then((gSnap) => {
               if (!gSnap.exists()) return;
               const g = gSnap.data() || {};
@@ -721,7 +721,7 @@ export default function App() {
                 holidays: Array.isArray(g.holidays) ? g.holidays : [],
               });
             })
-            .catch(() => {});
+            .catch(() => { });
 
           try {
             if (localStorage.getItem(PRIVACY_AFTER_SIGNIN_KEY) === "1") {
@@ -744,7 +744,7 @@ export default function App() {
         setSemMenuOpen(false);
         setPrevSemPromptOpen(false);
         setPrivacyOpen(false);
-                setAdminOpen(false);
+        setAdminOpen(false);
 
         pendingPrivacyAfterPrevSemRef.current = false;
         historyReadyRef.current = false;
@@ -778,7 +778,7 @@ export default function App() {
         doc(db, "users", user.uid),
         { usageSeconds: increment(sec) },
         { merge: true }
-      ).catch(() => {});
+      ).catch(() => { });
     };
 
     const onVisibility = () => {
@@ -830,7 +830,7 @@ export default function App() {
     privacyOpen ||
     activeSubject
   );
-    const isAdmin = profile?.role === "admin";
+  const isAdmin = profile?.role === "admin";
 
 
   // All 8 Semesters Summaries + Pure Average CGPA
@@ -954,7 +954,7 @@ export default function App() {
       setChangelogOpen(st.overlay === "changelog");
       setSignOutOpen(st.overlay === "signout");
       setBugOpen(st.overlay === "bug");
-            setAdminOpen(st.overlay === "admin");
+      setAdminOpen(st.overlay === "admin");
       setSemMenuOpen(st.overlay === "sems");
 
       if (st.overlay !== "account") {
@@ -1324,7 +1324,7 @@ export default function App() {
     }
   }, [prevSemPromptOpen]);
 
-    useEffect(() => {
+  useEffect(() => {
     if (privacyOpen) {
       animateSheetIn(privacyBackdropRef.current, privacySheetRef.current);
     }
@@ -1637,7 +1637,7 @@ export default function App() {
     setBugOpen(true);
   };
 
-    const closeBugReport = () => {
+  const closeBugReport = () => {
     closeAnimatedOverlay("bug", bugBackdropRef.current, bugSheetRef.current, () =>
       setBugOpen(false)
     );
@@ -1659,7 +1659,7 @@ export default function App() {
   };
 
 
-    const closePrevSemPrompt = () => {
+  const closePrevSemPrompt = () => {
     const finish = () => {
       setPrevSemPromptOpen(false);
       if (pendingPrivacyAfterPrevSemRef.current) {
@@ -1719,7 +1719,7 @@ export default function App() {
     closePrevSemPrompt();
   };
 
- const handleSubmitBugReport = async (e) => {
+  const handleSubmitBugReport = async (e) => {
     e.preventDefault();
     const trimmed = bugMessage.trim();
     if (trimmed.length < 3) {
@@ -1832,7 +1832,7 @@ export default function App() {
     }
   };
 
-    const handleConfirmSignOut = async () => {
+  const handleConfirmSignOut = async () => {
     vibrateTap();
     setSignOutOpen(false);
     try {
@@ -1929,7 +1929,7 @@ export default function App() {
     setProfile(newProfile);
     setViewingSem(chosenSem);
 
-        try {
+    try {
       localStorage.removeItem(PRIVACY_AFTER_SIGNIN_KEY);
     } catch {
       // ignore
@@ -2669,8 +2669,8 @@ export default function App() {
                             type="button"
                             onClick={() => updatePref("defaultTab", opt.id)}
                             className={`h-10 rounded-xl text-xs font-semibold cursor-pointer transition-all ${prefs.defaultTab === opt.id
-                                ? "btn-primary"
-                                : "glass-input text-theme-sub"
+                              ? "btn-primary"
+                              : "glass-input text-theme-sub"
                               }`}
                           >
                             {opt.label}
@@ -2741,11 +2741,10 @@ export default function App() {
                             Share PEAK
                           </span>
                           <span
-                            className={`text-[11px] ${
-                              shareToast
-                                ? "text-emerald-500 font-medium"
-                                : "text-theme-sub"
-                            }`}
+                            className={`text-[11px] ${shareToast
+                              ? "text-emerald-500 font-medium"
+                              : "text-theme-sub"
+                              }`}
                           >
                             {shareToast || "Send app link to your friends"}
                           </span>
@@ -2819,7 +2818,7 @@ export default function App() {
               </div>
             )}
 
-{/* =================================================
+            {/* =================================================
                 TAB 1: HOME (Live Lecture Monitor + T-Minus)
                 ================================================= */}
             {!settingsOpen &&
@@ -2842,24 +2841,24 @@ export default function App() {
                 const toneStyle =
                   tone === "warn"
                     ? {
-                        bar: "border-rose-500/30 bg-rose-500/10",
-                        dot: "bg-rose-500",
-                        tag: "text-rose-400",
-                        label: "ALERT",
-                      }
+                      bar: "border-rose-500/30 bg-rose-500/10",
+                      dot: "bg-rose-500",
+                      tag: "text-rose-400",
+                      label: "ALERT",
+                    }
                     : tone === "emerald"
                       ? {
-                          bar: "border-emerald-500/30 bg-emerald-500/10",
-                          dot: "bg-emerald-500",
-                          tag: "text-emerald-400",
-                          label: "UPDATE",
-                        }
+                        bar: "border-emerald-500/30 bg-emerald-500/10",
+                        dot: "bg-emerald-500",
+                        tag: "text-emerald-400",
+                        label: "UPDATE",
+                      }
                       : {
-                          bar: "border-indigo-500/30 bg-indigo-500/10",
-                          dot: "bg-indigo-400",
-                          tag: "text-indigo-400",
-                          label: "NOTICE",
-                        };
+                        bar: "border-indigo-500/30 bg-indigo-500/10",
+                        dot: "bg-indigo-400",
+                        tag: "text-indigo-400",
+                        label: "NOTICE",
+                      };
 
                 return (
                   <div
@@ -2928,6 +2927,7 @@ export default function App() {
                 attendanceLogs={activeSemBucket.attendanceLogs}
                 attendanceMeta={activeSemBucket.attendanceMeta}
                 deadlines={activeSemBucket.deadlines}
+                collegeHolidays={globalConfig?.holidays || []}
                 onNavigateTab={navigateToTab}
                 onSaveSemPatch={(patch) => saveSemPatch(viewingSem, patch)}
                 onVibrate={vibrateTap}
@@ -3034,8 +3034,8 @@ export default function App() {
                           {gradedTotal > 0
                             ? `${gradedTotal}/${subjects.length} final graded`
                             : internalsEntered > 0
-                            ? `${internalsEntered} ${internalsEntered === 1 ? "subject" : "subjects"} with internals`
-                            : "Tap any subject to log internals"}
+                              ? `${internalsEntered} ${internalsEntered === 1 ? "subject" : "subjects"} with internals`
+                              : "Tap any subject to log internals"}
                         </span>
                         <span className="text-theme-muted">VIT Scale</span>
                       </div>
@@ -3059,11 +3059,10 @@ export default function App() {
                         setSearchQuery("");
                       }}
                       aria-label="Clear search"
-                      className={`w-7 h-7 rounded-full glass-input flex items-center justify-center text-theme-sub shrink-0 cursor-pointer transition-all duration-200 ${
-                        searchQuery
-                          ? "opacity-100 scale-100 blur-0"
-                          : "opacity-0 scale-75 blur-[3px] pointer-events-none"
-                      }`}
+                      className={`w-7 h-7 rounded-full glass-input flex items-center justify-center text-theme-sub shrink-0 cursor-pointer transition-all duration-200 ${searchQuery
+                        ? "opacity-100 scale-100 blur-0"
+                        : "opacity-0 scale-75 blur-[3px] pointer-events-none"
+                        }`}
                     >
                       <X size={13} />
                     </button>
@@ -3122,40 +3121,40 @@ export default function App() {
                           st.grade !== "-"
                             ? Math.min(100, st.pct)
                             : hasInt && intMax > 0
-                            ? Math.min(100, Math.round((st.internalTotal / intMax) * 100))
-                            : 0;
+                              ? Math.min(100, Math.round((st.internalTotal / intMax) * 100))
+                              : 0;
 
                         const cardTint =
                           st.grade === "O"
                             ? {
-                                background: "rgba(16, 185, 129, 0.08)",
-                                borderColor: "rgba(16, 185, 129, 0.24)",
-                              }
+                              background: "rgba(16, 185, 129, 0.08)",
+                              borderColor: "rgba(16, 185, 129, 0.24)",
+                            }
                             : st.grade === "A"
-                            ? {
+                              ? {
                                 background: "rgba(56, 189, 248, 0.08)",
                                 borderColor: "rgba(56, 189, 248, 0.24)",
                               }
-                            : hasInt
-                            ? { borderColor: "rgba(56, 189, 248, 0.16)" }
-                            : undefined;
+                              : hasInt
+                                ? { borderColor: "rgba(56, 189, 248, 0.16)" }
+                                : undefined;
 
                         const barColor =
                           st.grade === "O"
                             ? "#10b981"
                             : st.grade === "A"
-                            ? "#38bdf8"
-                            : st.grade !== "-"
-                            ? "#f59e0b"
-                            : "#38bdf8";
+                              ? "#38bdf8"
+                              : st.grade !== "-"
+                                ? "#f59e0b"
+                                : "#38bdf8";
 
                         return (
                           <button
-                          key={`${filter}-${sub.code}`}
-                          onClick={() => openSubjectSheet(sub.code)}
-                          style={{ ...cardTint, "--k-i": Math.min(idx, 8) }}
-                          className="kinetic-list-item w-full text-left glass-card glass-card-interactive active:scale-[0.985] rounded-2xl p-4 space-y-2.5 cursor-pointer"
-                        >
+                            key={`${filter}-${sub.code}`}
+                            onClick={() => openSubjectSheet(sub.code)}
+                            style={{ ...cardTint, "--k-i": Math.min(idx, 8) }}
+                            className="kinetic-list-item w-full text-left glass-card glass-card-interactive active:scale-[0.985] rounded-2xl p-4 space-y-2.5 cursor-pointer"
+                          >
                             <div className="flex items-center justify-between gap-3">
                               <div className="min-w-0">
                                 <p className="text-sm font-semibold text-theme truncate">
@@ -3185,13 +3184,12 @@ export default function App() {
                               <div className="shrink-0">
                                 {st.grade !== "-" ? (
                                   <span
-                                    className={`text-xs font-semibold tabular-nums px-3 py-1.5 rounded-full ${
-                                      st.grade === "O"
-                                        ? "bg-emerald-500/15 text-emerald-500"
-                                        : st.grade === "A"
+                                    className={`text-xs font-semibold tabular-nums px-3 py-1.5 rounded-full ${st.grade === "O"
+                                      ? "bg-emerald-500/15 text-emerald-500"
+                                      : st.grade === "A"
                                         ? "bg-sky-500/15 text-sky-400"
                                         : "bg-amber-500/15 text-amber-500"
-                                    }`}
+                                      }`}
                                   >
                                     {st.grade} · {st.pct}%
                                   </span>
@@ -3240,6 +3238,7 @@ export default function App() {
                   timetable={activeSemBucket.timetable}
                   attendanceLogs={activeSemBucket.attendanceLogs}
                   attendanceMeta={activeSemBucket.attendanceMeta}
+                  collegeHolidays={globalConfig?.holidays || []}
                   viewingSem={viewingSem}
                   onSaveSemPatch={(patch) => saveSemPatch(viewingSem, patch)}
                   onVibrate={vibrateTap}
@@ -3442,7 +3441,7 @@ export default function App() {
                   </div>
                 </div>
 
-               {/* Settings & Account Section */}
+                {/* Settings & Account Section */}
                 <div className="soothe-enter space-y-2 pt-1">
                   <p className="text-xs text-theme-sub px-1">Settings & Account</p>
 
@@ -3520,11 +3519,10 @@ export default function App() {
                           Share PEAK
                         </span>
                         <span
-                          className={`text-[11px] ${
-                            shareToast
-                              ? "text-emerald-500 font-medium"
-                              : "text-theme-sub"
-                          }`}
+                          className={`text-[11px] ${shareToast
+                            ? "text-emerald-500 font-medium"
+                            : "text-theme-sub"
+                            }`}
                         >
                           {shareToast || "Send app link to your friends"}
                         </span>
@@ -3601,8 +3599,8 @@ export default function App() {
                         onClick={toggleCreatorHeart}
                         aria-label="Send love to creator"
                         className={`liquid-heart-btn w-11 h-11 rounded-full flex items-center justify-center shrink-0 cursor-pointer ${creatorLiked
-                            ? "is-liked bg-rose-500/20 border border-rose-500/35 text-rose-500"
-                            : "glass-input text-theme-sub hover:text-rose-400"
+                          ? "is-liked bg-rose-500/20 border border-rose-500/35 text-rose-500"
+                          : "glass-input text-theme-sub hover:text-rose-400"
                           }`}
                       >
                         {heartBurstKey > 0 && creatorLiked && (
@@ -3866,8 +3864,8 @@ export default function App() {
                           setBugCategory(cat);
                         }}
                         className={`px-3.5 h-9 rounded-full text-xs font-semibold cursor-pointer transition-all ${bugCategory === cat
-                            ? "btn-primary"
-                            : "glass-input text-theme-sub"
+                          ? "btn-primary"
+                          : "glass-input text-theme-sub"
                           }`}
                       >
                         {cat}
@@ -4047,8 +4045,8 @@ export default function App() {
                         setEditForm({ ...editForm, branch: b });
                       }}
                       className={`h-11 rounded-xl text-xs font-mono font-semibold cursor-pointer transition-all ${editForm.branch === b
-                          ? "btn-primary"
-                          : "glass-input text-theme-sub"
+                        ? "btn-primary"
+                        : "glass-input text-theme-sub"
                         }`}
                     >
                       {b}
@@ -4069,8 +4067,8 @@ export default function App() {
                         setEditForm({ ...editForm, currentSem: s });
                       }}
                       className={`h-11 rounded-xl text-xs font-mono font-semibold cursor-pointer transition-all ${editForm.currentSem === s
-                          ? "btn-primary"
-                          : "glass-input text-theme-sub"
+                        ? "btn-primary"
+                        : "glass-input text-theme-sub"
                         }`}
                     >
                       {s}

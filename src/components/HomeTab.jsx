@@ -550,6 +550,7 @@ export default function HomeTab({
   attendanceLogs,
   attendanceMeta,
   deadlines,
+  collegeHolidays = [],
   onNavigateTab,
   onSaveSemPatch,
   onVibrate,
@@ -577,6 +578,14 @@ export default function HomeTab({
   const startDate = meta.startDate || "";
   const lecturesEnded = Boolean(meta.lecturesEnded);
   const reminderList = Array.isArray(deadlines) ? deadlines : [];
+  const collegeHolidayMap = useMemo(() => {
+    const map = {};
+    (collegeHolidays || []).forEach((h) => {
+      if (h?.date) map[h.date] = h.title || "College Holiday";
+    });
+    return map;
+  }, [collegeHolidays]);
+
 
   const courseMap = useMemo(
     () => Object.fromEntries(subjects.map((s) => [s.code, s])),
@@ -600,7 +609,7 @@ export default function HomeTab({
     });
 
     Object.entries(logs).forEach(([dateKey, dLog]) => {
-      if (!dLog || dLog.__holiday) return;
+      if (!dLog || dLog.__holiday || collegeHolidayMap[dateKey]) return;
       if (startDate && dateKey < startDate) return;
       Object.entries(dLog).forEach(([key, entry]) => {
         if (key === "__holiday" || !entry?.status) return;
@@ -616,7 +625,7 @@ export default function HomeTab({
     });
 
     return stats;
-  }, [subjects, logs, startDate, activeSlotIds]);
+  }, [subjects, logs, startDate, activeSlotIds, collegeHolidayMap]);
 
   const streakDays = useMemo(() => {
     const validDates = Object.keys(logs)
@@ -631,7 +640,7 @@ export default function HomeTab({
     for (let i = 0; i < 180 && cursor >= minStop; i += 1) {
       const dk = getDayKey(cursor);
       const summary = summarizeDayLog(logs[cursor], activeSlotIds);
-      if (isWeekendKey(dk) || summary.holiday) {
+      if (isWeekendKey(dk) || summary.holiday || collegeHolidayMap[cursor]) {
         cursor = addDaysISO(cursor, -1);
         continue;
       }
@@ -654,11 +663,12 @@ export default function HomeTab({
     }
 
     return count;
-  }, [logs, safeTimetable, startDate, todayISO, activeSlotIds]);
+  }, [logs, safeTimetable, startDate, todayISO, activeSlotIds, collegeHolidayMap]);
 
   const monitor = useMemo(() => {
     const todayLog = logs[todayISO] || {};
-    const isTodayHoliday = Boolean(todayLog.__holiday);
+    const collegeHolidayTitle = collegeHolidayMap[todayISO] || "";
+    const isTodayHoliday = Boolean(todayLog.__holiday || collegeHolidayTitle);
     const todaySlots =
       isTodayWeekend || isTodayHoliday
         ? []
@@ -669,7 +679,7 @@ export default function HomeTab({
         const nextIso = addDaysISO(todayISO, offset);
         const dk = getDayKey(nextIso);
         if (isWeekendKey(dk)) continue;
-        if (logs[nextIso]?.__holiday) continue;
+        if (logs[nextIso]?.__holiday || collegeHolidayMap[nextIso]) continue;
         const slots = enrichDaySlots(safeTimetable[dk] || [], courseMap);
         if (slots.length > 0) {
           return {
@@ -736,7 +746,8 @@ export default function HomeTab({
     const nextDay = findNextClassDay();
     return {
       state: isTodayWeekend ? "weekend" : isTodayHoliday ? "holiday" : "done_today",
-      mood: "neutral",
+      mood: collegeHolidayTitle ? "warn" : "neutral",
+      holidayTitle: collegeHolidayTitle,
       nextDay,
       verdict: nextDay ? getBunkVerdict(subjectStats[nextDay.slots[0].courseCode]) : null,
       timelineSlots: nextDay?.slots || [],
@@ -753,7 +764,9 @@ export default function HomeTab({
     lecturesEnded,
     hasAnyTimetable,
     subjectStats,
+    collegeHolidayMap,
   ]);
+
 
   const aura = getAuraStyles(monitor.mood);
 
@@ -851,6 +864,11 @@ export default function HomeTab({
                 </span>
               ) : monitor.state === "no_timetable" ? (
                 <span className="font-medium text-theme-sub">Today's Radar</span>
+              ) : monitor.state === "holiday" ? (
+                <span className="inline-flex items-center gap-1.5 font-medium text-indigo-400">
+                  <Calendar size={12} />
+                  <span>{monitor.holidayTitle ? "College Holiday" : "Holiday Off"}</span>
+                </span>
               ) : (
                 <span className="font-medium text-theme-sub">
                   {monitor.nextDay
@@ -944,7 +962,21 @@ export default function HomeTab({
             monitor.state === "weekend" ||
             monitor.state === "holiday") && (
               <div className="space-y-1">
-                {monitor.nextDay ? (
+                {monitor.state === "holiday" && monitor.holidayTitle ? (
+                  <>
+                    <h2 className="font-display text-2xl font-semibold text-theme leading-tight">
+                      <KineticText
+                        text={monitor.holidayTitle}
+                        triggerKey={`holiday-${todayISO}-${monitor.holidayTitle}`}
+                      />
+                    </h2>
+                    <p className="text-xs text-theme-sub truncate">
+                      {monitor.nextDay
+                        ? `No classes today · Next: ${monitor.nextDay.slots[0].meta?.name || "Class"} (${monitor.nextDay.label}, ${formatTime12h(monitor.nextDay.slots[0].time)})`
+                        : "Official college holiday — streak stays safe."}
+                    </p>
+                  </>
+                ) : monitor.nextDay ? (
                   <>
                     <h2 className="font-display text-2xl font-semibold text-theme leading-tight">
                       <KineticText
@@ -969,6 +1001,7 @@ export default function HomeTab({
                 )}
               </div>
             )}
+
 
           {/* Row 3: Minimal Inline Footer (Verdict + Expand Schedule) */}
           {(monitor.verdict || monitor.timelineSlots.length > 0) && (
