@@ -6,8 +6,9 @@ Only the latest live release of **PEAK** is actively maintained with security up
 
 | Version | Supported |
 | :--- | :---: |
-| `v2.5.x` | Yes |
-| `< v2.5.0` | No |
+| `v2.9.x` | Yes |
+| `< v2.9.0` | No |
+
 
 ## Data & Privacy Model
 
