@@ -1,3 +1,4 @@
+import PeakBuddy from "./PeakBuddy";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import gsap from "gsap";
@@ -879,9 +880,9 @@ export default function HomeTab({
             <div className="space-y-1">
               <h2 className="font-display text-[26px] font-semibold tracking-tight text-theme leading-tight">
                 <KineticText
-  text={monitor.slot.meta?.name || "Lecture"}
-  triggerKey={`${monitor.state}-${monitor.slot.id}`}
-/>
+                  text={monitor.slot.meta?.name || "Lecture"}
+                  triggerKey={`${monitor.state}-${monitor.slot.id}`}
+                />
               </h2>
               <p className="text-xs text-theme-sub truncate">
                 {monitor.slot.meta?.mode || "Lecture"} · Ends{" "}
@@ -897,9 +898,9 @@ export default function HomeTab({
             <div className="space-y-1">
               <h2 className="font-display text-[26px] font-semibold tracking-tight text-theme leading-tight">
                 <KineticText
-  text={monitor.slot.meta?.name || "Lecture"}
-  triggerKey={`${monitor.state}-${monitor.slot.id}`}
-/>
+                  text={monitor.slot.meta?.name || "Lecture"}
+                  triggerKey={`${monitor.state}-${monitor.slot.id}`}
+                />
               </h2>
               <p className="text-xs text-theme-sub">
                 {monitor.slot.meta?.mode || "Lecture"} · Starts at{" "}
@@ -947,9 +948,9 @@ export default function HomeTab({
                   <>
                     <h2 className="font-display text-2xl font-semibold text-theme leading-tight">
                       <KineticText
-  text={monitor.nextDay.slots[0].meta?.name || "Lecture"}
-  triggerKey={`next-${monitor.nextDay.iso}-${monitor.nextDay.slots[0].id}`}
-/>
+                        text={monitor.nextDay.slots[0].meta?.name || "Lecture"}
+                        triggerKey={`next-${monitor.nextDay.iso}-${monitor.nextDay.slots[0].id}`}
+                      />
                     </h2>
                     <p className="text-xs text-theme-sub">
                       First class at {formatTime12h(monitor.nextDay.slots[0].time)} ·{" "}
@@ -1169,13 +1170,12 @@ export default function HomeTab({
                     </p>
                     <p className="mt-0.5 flex w-full min-w-0 items-center gap-1.5 text-[11px] text-theme-sub">
                       <span
-                        className={`w-1.5 h-1.5 rounded-full shrink-0 ${
-                          item.category === "Exam"
-                            ? "bg-indigo-400"
-                            : item.category === "Viva"
-                              ? "bg-emerald-500"
-                              : "bg-sky-400"
-                        }`}
+                        className={`w-1.5 h-1.5 rounded-full shrink-0 ${item.category === "Exam"
+                          ? "bg-indigo-400"
+                          : item.category === "Viva"
+                            ? "bg-emerald-500"
+                            : "bg-sky-400"
+                          }`}
                       />
                       <span className="min-w-0 truncate">
                         {item.category || "Task"}
@@ -1188,10 +1188,10 @@ export default function HomeTab({
                   <div className="flex items-center gap-2.5 shrink-0">
                     <span
                       className={`text-xs font-semibold tabular-nums inline-flex items-center gap-1.5 ${cd.urgent
-                          ? "text-rose-500"
-                          : cd.label === "Tomorrow"
-                            ? "text-indigo-400"
-                            : "text-sky-400"
+                        ? "text-rose-500"
+                        : cd.label === "Tomorrow"
+                          ? "text-indigo-400"
+                          : "text-sky-400"
                         }`}
                     >
                       {cd.urgent && (
@@ -1306,6 +1306,9 @@ export default function HomeTab({
           </div>
         )}
       </div>
+
+      {/* Interactive 2.5D Hoodie Cat Room */}
+      <PeakBuddy onVibrate={onVibrate} />
 
       {/* Add / Edit Reminder Sheet */}
       <ReminderModal
