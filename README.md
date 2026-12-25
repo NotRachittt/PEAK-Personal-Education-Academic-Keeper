@@ -4,7 +4,7 @@
 
 <a href="https://notrachittt.github.io/PEAK-Personal-Education-Academic-Keeper/">
   <img src="./assets/banner.svg" width="100%" alt="PEAK — Personal Education & Academic Keeper" />
-</a>  
+</a>
 
 ### **Personal Education & Academic Keeper**
 
@@ -17,7 +17,7 @@
     <img src="https://img.shields.io/badge/LAUNCH_APP-OPEN_PEAK-10b981?style=for-the-badge&logo=googlechrome&logoColor=white" alt="Launch PEAK" />
   </a>
   <a href="https://github.com/NotRachittt/PEAK-Personal-Education-Academic-Keeper/releases">
-    <img src="https://img.shields.io/badge/RELEASE-v2.5.4-18181b?style=for-the-badge" alt="Version v2.5.4" />
+    <img src="https://img.shields.io/badge/RELEASE-v2.9.0-18181b?style=for-the-badge" alt="Version v2.9.0" />
   </a>
   <a href="https://github.com/NotRachittt/PEAK-Personal-Education-Academic-Keeper/stargazers">
     <img src="https://img.shields.io/github/stars/NotRachittt/PEAK-Personal-Education-Academic-Keeper?style=for-the-badge&color=18181b&labelColor=09090b" alt="GitHub Stars" />
@@ -38,12 +38,12 @@
 <br />
 
 <p>
-  <a href="#interface-preview">Preview</a>  · 
-  <a href="#core-capabilities">Features</a>  · 
-  <a href="#under-the-hood-the-math">Math Engine</a>  · 
-  <a href="#system-architecture">Architecture</a>  · 
-  <a href="#security--performance">Security</a>  · 
-  <a href="#run-locally">Setup</a>  · 
+  <a href="#interface-preview">Preview</a> ·
+  <a href="#core-capabilities">Features</a> ·
+  <a href="#under-the-hood-the-math">Math Engine</a> ·
+  <a href="#system-architecture">Architecture</a> ·
+  <a href="#security--performance">Security</a> ·
+  <a href="#run-locally">Setup</a> ·
   <a href="./ROADMAP.md">Roadmap</a>
 </p>
 
@@ -64,19 +64,16 @@ Every engineering semester turns into the same three spreadsheets and half-baked
 
 ## Interface Preview
 
-<!-- Drop 4 mobile screenshots inside assets/ and uncomment this showcase grid -->
-<!--
 <div align="center">
   <table>
     <tr>
-      <td align="center"><img src="assets/home.png" width="210" alt="Home Dashboard" /><br /><sub><b>Dashboard</b></sub></td>
-      <td align="center"><img src="assets/marks.png" width="210" alt="Marks & Radar" /><br /><sub><b>Marks & ESE Radar</b></sub></td>
-      <td align="center"><img src="assets/attendance.png" width="210" alt="Attendance Check-In" /><br /><sub><b>Attendance Engine</b></sub></td>
-      <td align="center"><img src="assets/stats.png" width="210" alt="Stats & Student ID" /><br /><sub><b>Stats & 3D ID Pass</b></sub></td>
+      <td align="center"><img src="./assets/home.png" width="210" alt="Home Dashboard" /><br /><sub><b>Dashboard & PeakBuddy</b></sub></td>
+      <td align="center"><img src="./assets/marks.png" width="210" alt="Marks & Radar" /><br /><sub><b>Marks & ESE Radar</b></sub></td>
+      <td align="center"><img src="./assets/attendance.png" width="210" alt="Attendance Check-In" /><br /><sub><b>Attendance Engine</b></sub></td>
+      <td align="center"><img src="./assets/stats.png" width="210" alt="Stats & Student ID" /><br /><sub><b>Stats & 3D ID Pass</b></sub></td>
     </tr>
   </table>
 </div>
--->
 
 > **Live Build:** Experience the full mobile-first interface directly at [**notrachittt.github.io/PEAK**](https://notrachittt.github.io/PEAK-Personal-Education-Academic-Keeper/) *(best experienced on mobile or a `360×800` viewport)*.
 
@@ -87,19 +84,19 @@ Every engineering semester turns into the same three spreadsheets and half-baked
 <table>
   <tr>
     <td width="50%" valign="top">
-      <h3>9+ Pointer & SGPI Engine</h3>
+      <h3>9+ Pointer, SGPI & Assignments</h3>
       <p>Credit-weighted SGPI and multi-semester CGPA engine built around VIT's exact ISA, MSE (auto-averaged), ESE, Lab, and Project weightages.</p>
       <ul>
+        <li>1-tap <b>11-Assignment (Best 10)</b> tracker with automatic ISA sync</li>
         <li>Live <b>ESE Target Radar</b> — exact End-Sem marks needed for <b>A (9 Pt)</b> & <b>O (10 Pt)</b></li>
         <li>Pre-mapped curriculum for <b>5 branches × 8 semesters</b></li>
-        <li>Isolated per-semester cloud buckets with manual SGPI fallback</li>
       </ul>
     </td>
     <td width="50%" valign="top">
       <h3>75% Smart Attendance Radar</h3>
       <p>Zero-friction daily attendance tracking built around real college timetables and sudden cancellations.</p>
       <ul>
-        <li>Mon–Fri 12-hour timetable builder with custom frosted pickers</li>
+        <li>Mon–Fri 12-hour timetable builder with custom frosted pickers & calendar</li>
         <li>1-tap <b>All Attended</b>, Holiday toggles & <b>ESE Lock</b> mode</li>
         <li>Per-subject 75% compliance bars, live streak & auto log cleanup on slot deletion</li>
       </ul>
@@ -107,21 +104,21 @@ Every engineering semester turns into the same three spreadsheets and half-baked
   </tr>
   <tr>
     <td width="50%" valign="top">
-      <h3>Native-Grade Motion & Craft</h3>
-      <p>Engineered to feel like a native mobile app in the browser — zero default browser dropdowns, zero jarring jumps.</p>
+      <h3>Living Home & PeakBuddy</h3>
+      <p>A zero-duplicate daily command center with native-grade motion and an interactive 2.5D study companion.</p>
       <ul>
-        <li>Dark & Light frosted glass theme with 6-band progressive top/bottom blur</li>
-        <li>GSAP swipeable tabs, elastic overscroll, haptics & reduced-motion support</li>
-        <li>Interactive <b>3D 180° flip Student ID card</b> with animated barcode pass</li>
+        <li>Real-time <b>Live Lecture Monitor</b> & <b>T-Minus Reminders</b></li>
+        <li>Interactive <b>PeakBuddy</b> room with prop/jump physics & tap reactions</li>
+        <li>4 GPU-composited live tab backgrounds, kinetic GSAP transitions & <b>3D flip Student ID</b></li>
       </ul>
     </td>
     <td width="50%" valign="top">
-      <h3>Privacy, Backups & Ownership</h3>
-      <p>Your academic record stays strictly yours — portable, verifiable, and protected at the database layer.</p>
+      <h3>Admin Console & Privacy</h3>
+      <p>Role-gated management tools for admins while keeping every student's academic data strictly isolated.</p>
       <ul>
-        <li>Strict per-UID Firestore rules — zero cross-user visibility</li>
-        <li>One-tap <b>JSON data export</b> for local semester backups</li>
-        <li>Permanent account deletion (wipes Firestore + Firebase Auth)</li>
+        <li>Role-gated <b>Admin Console</b>: S1–S8 inspector, usage telemetry, Bug Inbox & Broadcasts</li>
+        <li>Strict per-UID Firestore rules & <b>Firebase App Check</b> protection</li>
+        <li>One-tap <b>JSON data export</b> & permanent account deletion</li>
       </ul>
     </td>
   </tr>
@@ -183,7 +180,7 @@ If Attendance <  75%:   Classes_Needed = ceil(3 × Conducted − 4 × Attended)
 
 ```mermaid
 flowchart LR
-    U[Student Device\nMobile / Desktop] -->|Google OAuth| A[Firebase Auth\nAuthorized Domains Lock]
+    U[Student Device\nMobile / Desktop] -->|Google OAuth + App Check| A[Firebase Auth\nAuthorized Domains Lock]
     U -->|Instant UI State| R[React + Vite + GSAP\nClient Engine]
     R -->|Marks Input| D[600ms Debounce Buffer\nFlush on Sheet Close]
     R -->|Attendance / Profile| F[(Cloud Firestore\nusers/uid)]
@@ -195,12 +192,13 @@ flowchart LR
 Every student owns a single isolated document with semester-scoped buckets — keeping read counts minimal (`1 read` on session boot):
 ```text
 users/{uid}
- ├── profile          (name, rollNo, branch, currentSem, targetPointer, role)
+ ├── profile          (name, rollNo, branch, currentSem, targetPointer, role, usageSeconds)
  └── semesters
       └── "{1..8}"
-           ├── subjects[]        (ISA, MSE 1/2, ESE, max limits, credits)
+           ├── subjects[]        (ISA, 11-assignments, MSE 1/2, ESE, max limits, credits)
            ├── timetable         (Mon–Fri 12-hr slot mappings)
            ├── attendanceLogs    (YYYY-MM-DD → slot status | __holiday)
+           ├── reminders[]       (T-Minus deadlines, exams & vivas)
            └── manualSgpi        (optional override for prior semesters)
 ```
 
@@ -213,9 +211,9 @@ Designed to comfortably serve an entire college cohort (`500+` active students) 
 | Safeguard | Implementation |
 | :--- | :--- |
 | **Strict Per-UID Isolation** | `request.auth.uid == userId` enforced at the Firestore rule layer; collection listing (`allow list`) blocked for non-admins. |
-| **Privilege Escalation Lock** | Students cannot self-modify `role`, `uid`, or `email` via DevTools; admin privileges are pinned to a verified admin email token. |
-| **Schema & Size Validation** | Rules reject unauthorized keys, oversized strings, out-of-range semesters (`1–8`), and invalid pointer values (`0–10`). |
-| **600ms Debounced Sync** | Rapid marks typing updates local state instantaneously while coalescing Firestore writes (cuts result-day writes by ~75–80%) with guaranteed flush on drawer close. |
+| **Firebase App Check** | Enforced with Google Cloud Fraud Defense (reCAPTCHA Enterprise) to block unauthorized API abuse. |
+| **Privilege Escalation Lock** | Students cannot self-modify `role`, `uid`, or `email` via DevTools; admin privileges are pinned to a verified admin account. |
+| **600ms Debounced Sync** | Rapid marks typing updates local state instantaneously while coalescing Firestore writes with guaranteed flush on drawer close. |
 | **Domain Locking** | Firebase Auth OAuth redirects restricted strictly to authorized production and local dev origins. |
 
 ---
@@ -224,21 +222,27 @@ Designed to comfortably serve an entire college cohort (`500+` active students) 
 
 ```text
 PEAK-Personal-Education-Academic-Keeper/
+├── assets/                     # Repo banner & showcase screenshots
 ├── public/                     # Static icons & manifest assets
 ├── src/
 │   ├── components/
+│   │   ├── HomeTab.jsx         # Live Lecture Monitor, T-Minus Reminders & Marquee Notice
+│   │   ├── PeakBuddy.jsx       # Interactive 2.5D Hoodie Cat Canvas companion
 │   │   ├── AttendanceTab.jsx   # Timetable, 1-tap check-in, custom calendar & compliance bars
 │   │   ├── StatsTab.jsx        # Multi-semester analytics & CGPA breakdown
-│   │   └── SubjectDrawer.jsx   # Marks editor & live 9+/10 ESE Target Radar
+│   │   ├── SubjectDrawer.jsx   # Marks editor, Best-10/11 assignments & ESE Target Radar
+│   │   └── AdminConsole.jsx    # Role-gated student inspector, usage telemetry, bugs & broadcasts
 │   ├── data/
 │   │   └── vitTemplates.js     # 5-branch × 8-semester curriculum & SGPI math engine
 │   ├── App.jsx                 # Shell, GSAP transitions, history stack & cloud sync
-│   ├── firebase.js             # Firebase Auth + Firestore client initialization
-│   ├── index.css               # Design tokens, frosted glass surfaces & progressive blur
+│   ├── firebase.js             # Firebase Auth, App Check & Firestore client initialization
+│   ├── index.css               # Design tokens, frosted glass surfaces & live motion backgrounds
 │   └── version.js              # Version metadata & structured changelog
+├── CHANGELOG.md
 ├── CONTRIBUTING.md
 ├── LICENSE
 ├── ROADMAP.md
+├── SECURITY.md
 └── vite.config.js
 ```
 
@@ -249,9 +253,9 @@ PEAK-Personal-Education-Academic-Keeper/
 | Layer | Technology |
 | :--- | :--- |
 | **Core UI** | React, Vite, Tailwind CSS |
-| **Motion & Icons** | GSAP (force3D, elastic physics), Lucide React |
-| **Typography** | `Outfit` (Display), `Inter` (UI), `JetBrains Mono` (Data & Timings) |
-| **Backend & Auth** | Firebase Authentication (Google), Cloud Firestore |
+| **Motion & Icons** | GSAP (force3D, elastic physics), Canvas 2D, Lucide React |
+| **Typography** | `Sora` (Headers), `Plus Jakarta Sans` (UI & Tabular Numerals) |
+| **Backend & Security** | Firebase Auth (Google), Cloud Firestore, Firebase App Check |
 | **Deployment** | GitHub Pages (`gh-pages`) |
 
 ---
@@ -289,12 +293,13 @@ npm run deploy
 ## Roadmap Snapshot
 
 - [x] Credit-weighted VIT SGPI & CGPA engine (`5` branches × `8` semesters)
+- [x] Living Home Dashboard, 1-tap Best-10/11 Assignments & PeakBuddy
 - [x] Full Attendance module with custom calendar/pickers, streaks & ESE Lock
-- [x] Hardened per-UID Firestore security rules & 600ms debounced sync
-- [ ] **Home Command Center** — unified SGPA + CGPA + Attendance glance card & 1-tap Today's Classes
-- [ ] **Marks Tab Polish** — live SGPA strip, elective rename & Best-10-of-11 ISA helper
-- [ ] **Admin Console** — college-wide holiday broadcasts & template management
-- [ ] **PWA & Android APK** — installable build with pre-lecture reminders
+- [x] Role-gated Admin Console, usage telemetry, Bug Inbox & Broadcasts
+- [x] Hardened per-UID Firestore rules, App Check & 600ms debounced sync
+- [ ] **College Holidays Auto-Apply** — auto-exclude Broadcast holidays in student Attendance & Home
+- [ ] **Marks Extras** — elective renaming & custom subject addition
+- [ ] **Android APK & Notifications** — Capacitor `.apk` build with pre-lecture reminders
 
 > See full details in [`ROADMAP.md`](./ROADMAP.md).
 
