@@ -1,22 +1,15 @@
 import { useEffect, useRef } from "react";
 
-const W = 360;
-const H = 225;
-const FLOOR_Y = 166;
-const DESK_STOP_X = 98;
-const DESK_SIT_X = 76;
-const RUG_CENTER_X = 182;
-const WINDOW_X = 174;
-const STAND_X = 248;
-const BEANBAG_X = 302;
+const W = 800;
+const H = 500;
 
 const ACTIVITIES = [
+  "desk",
   "coffee",
-  "grind",
-  "moonwalk",
-  "music",
   "nap",
+  "music",
   "plane",
+  "moonwalk",
   "pushups",
   "window",
 ];
@@ -60,6 +53,11 @@ function randomDuration() {
   return 12 + Math.random() * 5;
 }
 
+// Perspective depth scale: smaller near back wall (y ~ 325), larger near front (y ~ 445)
+function depthScale(y) {
+  return lerp(0.76, 1.04, clamp((y - 320) / 125, 0, 1));
+}
+
 export default function PeakBuddy({ onVibrate }) {
   const canvasRef = useRef(null);
   const stateRef = useRef(null);
@@ -71,68 +69,85 @@ export default function PeakBuddy({ onVibrate }) {
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
 
-    const hour = new Date().getHours();
-    const isNight = hour >= 19 || hour < 6;
-
     const bag = shuffledBag();
     const firstAct = bag.shift();
 
-    // Persistent animated world state (zero React re-renders per frame)
     const S = {
       time: 0,
-      isNight,
       bag,
       activity: firstAct,
       nextActivity: null,
       phase: "walk_spot",
       phaseTime: 0,
-      doDuration: randomDuration(),
+      duration: randomDuration(),
 
-      // Cat kinematics
-      x: RUG_CENTER_X,
-      y: 186,
-      targetX: RUG_CENTER_X,
-      targetY: 186,
+      // Cat position & jump altitude (z >= 0)
+      x: 445,
+      y: 410,
+      z: 0,
+      fromX: 445,
+      fromY: 410,
+      targetX: 445,
+      targetY: 410,
+      jumpDur: 0.48,
+      jumpHeight: 42,
       facing: 1,
       walkCycle: 0,
-      walkSpeed: 64,
+      walkSpeed: 128,
+      hurry: 1,
 
-      // Smooth pose blends (0..1)
-      sitBlend: 0,
+      // Spring squash & stretch (1 = neutral)
+      squashX: 1,
+      squashY: 1,
+      chairTilt: 0,
+
+      // Smooth pose blends
+      sitDeskBlend: 0,
       napBlend: 0,
       pushupBlend: 0,
       windowBlend: 0,
       faintBlend: 0,
       sipLift: 0,
-      laptopOpen: 0,
       hatScale: 0,
       reachAmt: 0,
-      hurry: 1,
 
-      // World props
+      // World prop ownership (zero teleporting!)
       mugOnDesk: true,
       heldMug: false,
       headphonesOnStand: true,
       wearingHeadphones: false,
+      planeOnStand: true,
+      heldPlane: false,
 
-      // Paper plane state
-      plane: { active: false, t: 0, cooldown: 0.6 },
+      // Aerodynamic paper plane
+      plane: {
+        active: false,
+        x: 0,
+        y: 0,
+        vx: 0,
+        vy: 0,
+        t: 0,
+        cooldown: 0.9,
+      },
 
-      // Natural micro-animations
-      blinkTimer: 2.2,
+      // Living micro-animations
+      blinkTimer: 2.1,
       blinkProg: 0,
-      earTwitchTimer: 3.5,
+      earTwitchTimer: 3.4,
       earTwitch: 0,
-      steamParticles: [],
-      zzzParticles: [],
-      noteParticles: [],
-      dustMotes: Array.from({ length: 14 }, () => ({
-        x: 60 + Math.random() * 240,
-        y: 30 + Math.random() * 145,
-        r: 0.7 + Math.random() * 1.1,
-        vx: 2 + Math.random() * 4,
-        vy: -1.5 + Math.random() * 3,
-        a: 0.12 + Math.random() * 0.25,
+      shootingStar: { active: false, t: 0, timer: 5.5 },
+
+      // Particles
+      steam: [],
+      zzz: [],
+      notes: [],
+      dust: Array.from({ length: 16 }, () => ({
+        x: 240 + Math.random() * 340,
+        y: 90 + Math.random() * 290,
+        r: 1.0 + Math.random() * 1.4,
+        vx: 4 + Math.random() * 7,
+        vy: -2 + Math.random() * 5,
+        a: 0.08 + Math.random() * 0.16,
       })),
     };
 
@@ -141,46 +156,68 @@ export default function PeakBuddy({ onVibrate }) {
       return S.bag.shift();
     };
 
-    const getSpotFor = (act) => {
+    const triggerSquash = (sx, sy) => {
+      S.squashX = sx;
+      S.squashY = sy;
+    };
+
+    const startJump = (tx, ty, height, dur, nextPhase) => {
+      S.fromX = S.x;
+      S.fromY = S.y;
+      S.targetX = tx;
+      S.targetY = ty;
+      S.jumpHeight = height;
+      S.jumpDur = dur;
+      S.phase = nextPhase;
+      S.phaseTime = 0;
+      if (Math.abs(tx - S.x) > 2) S.facing = tx > S.x ? 1 : -1;
+      triggerSquash(0.86, 1.16);
+    };
+
+    const getApproachSpot = (act) => {
       switch (act) {
+        case "desk":
+          return { x: 288, y: 392 };
         case "coffee":
-          return { x: 158, y: 188 };
-        case "grind":
-          return { x: DESK_SIT_X, y: 183 };
+          return { x: 405, y: 412 };
         case "nap":
-          return { x: BEANBAG_X, y: 182 };
-        case "moonwalk":
-          return { x: 224, y: 190 };
+          return { x: 562, y: 392 };
         case "music":
-          return { x: 196, y: 188 };
+          return { x: 458, y: 410 };
         case "plane":
-          return { x: 132, y: 189 };
+          return { x: 355, y: 406 };
+        case "moonwalk":
+          return { x: 525, y: 414 };
         case "pushups":
-          return { x: RUG_CENTER_X, y: 191 };
+          return { x: 448, y: 418 };
         case "window":
-          return { x: WINDOW_X, y: 169 };
+          return { x: 396, y: 332 };
         default:
-          return { x: RUG_CENTER_X, y: 188 };
+          return { x: 448, y: 410 };
       }
     };
 
     const routeToActivity = (act) => {
       S.activity = act;
       S.nextActivity = null;
-      S.doDuration = randomDuration();
+      S.duration = randomDuration();
       S.plane.active = false;
-      S.plane.cooldown = 0.5;
+      S.plane.cooldown = 0.8;
 
       if (act === "coffee" && S.mugOnDesk && !S.heldMug) {
         S.phase = "walk_pickup";
-        S.targetX = DESK_STOP_X;
-        S.targetY = 183;
+        S.targetX = 278;
+        S.targetY = 380;
       } else if (act === "music" && S.headphonesOnStand && !S.wearingHeadphones) {
         S.phase = "walk_pickup";
-        S.targetX = STAND_X;
-        S.targetY = 184;
+        S.targetX = 485;
+        S.targetY = 346;
+      } else if (act === "plane" && S.planeOnStand && !S.heldPlane) {
+        S.phase = "walk_pickup";
+        S.targetX = 485;
+        S.targetY = 346;
       } else {
-        const spot = getSpotFor(act);
+        const spot = getApproachSpot(act);
         S.phase = "walk_spot";
         S.targetX = spot.x;
         S.targetY = spot.y;
@@ -192,32 +229,42 @@ export default function PeakBuddy({ onVibrate }) {
       S.nextActivity = pickNext();
       S.phaseTime = 0;
 
+      // Hop off furniture first if currently seated/napping
+      if (S.activity === "desk" && S.sitDeskBlend > 0.4) {
+        startJump(295, 396, 32, 0.42, "jump_off");
+        return;
+      }
+      if (S.activity === "nap" && S.napBlend > 0.4) {
+        startJump(556, 398, 38, 0.46, "jump_off");
+        return;
+      }
+
+      // Return held props to their logical spots
       if (S.heldMug) {
         S.phase = "walk_putdown";
-        S.targetX = DESK_STOP_X;
-        S.targetY = 183;
+        S.targetX = 278;
+        S.targetY = 380;
         return;
       }
-      if (S.wearingHeadphones) {
+      if (S.wearingHeadphones || S.heldPlane) {
         S.phase = "walk_putdown";
-        S.targetX = STAND_X;
-        S.targetY = 184;
+        S.targetX = 485;
+        S.targetY = 346;
         return;
       }
+
       if (
-        S.activity === "nap" ||
         S.activity === "pushups" ||
-        S.activity === "grind" ||
         S.activity === "window" ||
         S.activity === "moonwalk"
       ) {
         S.phase = "exit_pose";
         return;
       }
+
       routeToActivity(S.nextActivity);
     };
 
-    // Start smoothly into initial activity
     routeToActivity(firstAct);
 
     stateRef.current = {
@@ -230,19 +277,18 @@ export default function PeakBuddy({ onVibrate }) {
           return;
         }
         if (S.phase === "doing") {
-          S.hurry = 1.25;
+          S.hurry = 1.28;
           beginCleanupToNext();
         } else {
-          // Already walking/putting down: cute little speed boost
-          S.hurry = 1.55;
+          S.hurry = 1.6;
         }
       },
       triggerFaint: () => {
         if (S.phase === "fainted") {
-          S.phaseTime = Math.min(S.phaseTime, 0.8);
+          S.phaseTime = Math.min(S.phaseTime, 0.9);
           return;
         }
-        // Safely return any held prop to its furniture home so nothing disappears
+        // Safely return any held prop so room stays consistent
         if (S.heldMug) {
           S.heldMug = false;
           S.mugOnDesk = true;
@@ -251,7 +297,14 @@ export default function PeakBuddy({ onVibrate }) {
           S.wearingHeadphones = false;
           S.headphonesOnStand = true;
         }
+        if (S.heldPlane) {
+          S.heldPlane = false;
+          S.planeOnStand = true;
+        }
         S.plane.active = false;
+        S.z = 0;
+        S.x = clamp(S.x, 305, 550);
+        S.y = clamp(S.y, 385, 422);
         S.phase = "faint_wobble";
         S.phaseTime = 0;
         S.hurry = 1;
@@ -271,23 +324,23 @@ export default function PeakBuddy({ onVibrate }) {
     ro.observe(canvas);
 
     // =========================================================
-    // UPDATE SIMULATION (Continuous State Machine)
+    // SIMULATION UPDATE
     // =========================================================
-    const moveTowardTarget = (dt) => {
+    const moveToward = (dt) => {
       const dx = S.targetX - S.x;
       const dy = S.targetY - S.y;
       const dist = Math.hypot(dx, dy);
       const speed = S.walkSpeed * S.hurry;
-      if (Math.abs(dx) > 1.5) S.facing = dx > 0 ? 1 : -1;
+      if (Math.abs(dx) > 2) S.facing = dx > 0 ? 1 : -1;
 
-      if (dist <= speed * dt + 0.8) {
+      if (dist <= speed * dt + 1.5) {
         S.x = S.targetX;
         S.y = S.targetY;
         return true;
       }
       S.x += (dx / dist) * speed * dt;
       S.y += (dy / dist) * speed * dt;
-      S.walkCycle += dt * 9.5 * S.hurry;
+      S.walkCycle += dt * 10.5 * S.hurry;
       return false;
     };
 
@@ -295,51 +348,66 @@ export default function PeakBuddy({ onVibrate }) {
       S.time += dt;
       S.phaseTime += dt;
 
-      // Natural blinking
+      // Spring-return squash & chair tilt
+      S.squashX = lerp(S.squashX, 1, dt * 10);
+      S.squashY = lerp(S.squashY, 1, dt * 10);
+      S.chairTilt = lerp(S.chairTilt, 0, dt * 7);
+
+      // Blink & ear twitch
       S.blinkTimer -= dt;
       if (S.blinkTimer <= 0) {
-        S.blinkProg += dt * 11;
+        S.blinkProg += dt * 12;
         if (S.blinkProg >= 2) {
           S.blinkProg = 0;
-          S.blinkTimer = 2.4 + Math.random() * 3.4;
+          S.blinkTimer = 2.3 + Math.random() * 3.5;
         }
       }
-
-      // Independent ear twitch
       S.earTwitchTimer -= dt;
       if (S.earTwitchTimer <= 0) {
-        S.earTwitch = Math.sin(-S.earTwitchTimer * 28) * Math.exp(S.earTwitchTimer * 5);
+        S.earTwitch =
+          Math.sin(-S.earTwitchTimer * 28) * Math.exp(S.earTwitchTimer * 5);
         if (S.earTwitchTimer < -0.35) {
           S.earTwitch = 0;
           S.earTwitchTimer = 2.8 + Math.random() * 4.5;
         }
       }
 
-      // Dust motes drifting in light beam
-      S.dustMotes.forEach((m) => {
+      // Occasional shooting star outside the window
+      if (!S.shootingStar.active) {
+        S.shootingStar.timer -= dt;
+        if (S.shootingStar.timer <= 0) {
+          S.shootingStar.active = true;
+          S.shootingStar.t = 0;
+        }
+      } else {
+        S.shootingStar.t += dt;
+        if (S.shootingStar.t > 1.1) {
+          S.shootingStar.active = false;
+          S.shootingStar.timer = 7 + Math.random() * 8;
+        }
+      }
+
+      // Dust motes in moonlight
+      S.dust.forEach((m) => {
         m.x += m.vx * dt;
         m.y += m.vy * dt;
-        if (m.x > 330) m.x = 40;
-        if (m.y < 20) m.y = 165;
-        if (m.y > 170) m.y = 25;
+        if (m.x > 610) m.x = 240;
+        if (m.y < 85) m.y = 370;
+        if (m.y > 380) m.y = 95;
       });
 
-      // Target blend defaults
-      let wantSit = 0;
+      let wantSitDesk = 0;
       let wantNap = 0;
       let wantPushup = 0;
       let wantWindow = 0;
       let wantFaint = 0;
-      let wantLaptop = 0;
       let wantHat = 0;
       let wantSip = 0;
       let wantReach = 0;
 
-      // State Machine
       switch (S.phase) {
         case "walk_pickup": {
-          const arrived = moveTowardTarget(dt);
-          if (arrived) {
+          if (moveToward(dt)) {
             S.facing = S.activity === "coffee" ? -1 : 1;
             S.phase = "pickup";
             S.phaseTime = 0;
@@ -348,8 +416,8 @@ export default function PeakBuddy({ onVibrate }) {
         }
 
         case "pickup": {
-          wantReach = Math.sin(Math.min(1, S.phaseTime / 0.55) * Math.PI);
-          if (S.phaseTime >= 0.28) {
+          wantReach = Math.sin(Math.min(1, S.phaseTime / 0.5) * Math.PI);
+          if (S.phaseTime >= 0.25) {
             if (S.activity === "coffee" && S.mugOnDesk) {
               S.mugOnDesk = false;
               S.heldMug = true;
@@ -358,9 +426,13 @@ export default function PeakBuddy({ onVibrate }) {
               S.headphonesOnStand = false;
               S.wearingHeadphones = true;
             }
+            if (S.activity === "plane" && S.planeOnStand) {
+              S.planeOnStand = false;
+              S.heldPlane = true;
+            }
           }
-          if (S.phaseTime >= 0.58) {
-            const spot = getSpotFor(S.activity);
+          if (S.phaseTime >= 0.52) {
+            const spot = getApproachSpot(S.activity);
             S.phase = "walk_spot";
             S.targetX = spot.x;
             S.targetY = spot.y;
@@ -370,33 +442,61 @@ export default function PeakBuddy({ onVibrate }) {
         }
 
         case "walk_spot": {
-          const arrived = moveTowardTarget(dt);
-          if (arrived) {
+          if (moveToward(dt)) {
             S.hurry = 1;
-            S.phase = "enter_pose";
+            if (S.activity === "desk") {
+              startJump(232, 366, 36, 0.44, "jump_on");
+            } else if (S.activity === "nap") {
+              startJump(666, 344, 48, 0.48, "jump_on");
+            } else {
+              S.phase = "enter_pose";
+              S.phaseTime = 0;
+              if (S.activity === "plane") S.facing = 1;
+              else if (S.activity === "moonwalk") S.facing = 1;
+              else if (S.activity === "pushups") S.facing = -1;
+            }
+          }
+          break;
+        }
+
+        case "jump_on": {
+          const p = Math.min(1, S.phaseTime / S.jumpDur);
+          S.x = lerp(S.fromX, S.targetX, p);
+          S.y = lerp(S.fromY, S.targetY, p);
+          S.z = Math.sin(p * Math.PI) * S.jumpHeight;
+          if (p >= 1) {
+            S.z = 0;
+            triggerSquash(1.18, 0.84);
+            if (S.activity === "desk") {
+              S.chairTilt = -0.09;
+              S.facing = -1;
+            } else if (S.activity === "nap") {
+              S.facing = -1;
+            }
+            S.phase = "doing";
             S.phaseTime = 0;
-            if (S.activity === "grind") S.facing = -1;
-            else if (S.activity === "plane") S.facing = 1;
-            else if (S.activity === "moonwalk") S.facing = 1;
-            else if (S.activity === "nap") S.facing = -1;
+          }
+          break;
+        }
+
+        case "jump_off": {
+          const p = Math.min(1, S.phaseTime / S.jumpDur);
+          S.x = lerp(S.fromX, S.targetX, p);
+          S.y = lerp(S.fromY, S.targetY, p);
+          S.z = Math.sin(p * Math.PI) * S.jumpHeight;
+          if (p >= 1) {
+            S.z = 0;
+            triggerSquash(1.15, 0.86);
+            routeToActivity(S.nextActivity || pickNext());
           }
           break;
         }
 
         case "enter_pose": {
-          if (S.activity === "grind") {
-            wantSit = 1;
-            wantLaptop = 1;
-          } else if (S.activity === "nap") {
-            wantNap = 1;
-          } else if (S.activity === "pushups") {
-            wantPushup = 1;
-          } else if (S.activity === "window") {
-            wantWindow = 1;
-          } else if (S.activity === "moonwalk") {
-            wantHat = 1;
-          }
-          if (S.phaseTime >= 0.55) {
+          if (S.activity === "pushups") wantPushup = 1;
+          else if (S.activity === "window") wantWindow = 1;
+          else if (S.activity === "moonwalk") wantHat = 1;
+          if (S.phaseTime >= 0.48) {
             S.phase = "doing";
             S.phaseTime = 0;
           }
@@ -404,23 +504,22 @@ export default function PeakBuddy({ onVibrate }) {
         }
 
         case "doing": {
-          if (S.activity === "coffee") {
-            const cycle = S.phaseTime % 4.4;
-            wantSip = cycle > 1.2 && cycle < 2.8 ? 1 : 0;
-            S.facing = 1;
-          } else if (S.activity === "grind") {
-            wantSit = 1;
-            wantLaptop = 1;
+          if (S.activity === "desk") {
+            wantSitDesk = 1;
             S.facing = -1;
+          } else if (S.activity === "coffee") {
+            const cyc = S.phaseTime % 4.2;
+            wantSip = cyc > 1.1 && cyc < 2.7 ? 1 : 0;
+            S.facing = 1;
           } else if (S.activity === "nap") {
             wantNap = 1;
             S.facing = -1;
-            if (Math.random() < dt * 0.75) {
-              S.zzzParticles.push({
-                x: S.x - 10 + Math.random() * 6,
-                y: S.y - 24,
+            if (Math.random() < dt * 0.85) {
+              S.zzz.push({
+                x: S.x - 18 + Math.random() * 10,
+                y: S.y - 46,
                 t: 0,
-                size: 8 + Math.random() * 4,
+                size: 11 + Math.random() * 5,
               });
             }
           } else if (S.activity === "pushups") {
@@ -430,40 +529,34 @@ export default function PeakBuddy({ onVibrate }) {
             wantWindow = 1;
           } else if (S.activity === "moonwalk") {
             wantHat = 1;
-            // Smooth figure-8 / back-and-forth authentic moonwalk glide
-            const seg = S.phaseTime % 6.0;
-            if (seg < 2.8) {
-              // Facing RIGHT, sliding smoothly LEFT
+            const seg = S.phaseTime % 5.8;
+            if (seg < 2.6) {
               S.facing = 1;
-              const p = seg / 2.8;
-              S.x = lerp(224, 134, p);
-              S.walkCycle += dt * 7.2;
-            } else if (seg < 3.2) {
-              // Pose pause
+              S.x = lerp(525, 365, seg / 2.6);
+              S.walkCycle += dt * 7.8;
+            } else if (seg < 2.95) {
               S.facing = -1;
-            } else if (seg < 5.7) {
-              // Facing LEFT, sliding smoothly RIGHT
+            } else if (seg < 5.45) {
               S.facing = -1;
-              const p = (seg - 3.2) / 2.5;
-              S.x = lerp(134, 224, p);
-              S.walkCycle += dt * 7.2;
+              S.x = lerp(365, 525, (seg - 2.95) / 2.5);
+              S.walkCycle += dt * 7.8;
             } else {
               S.facing = 1;
             }
-            if (Math.random() < dt * 1.1) {
-              S.noteParticles.push({
-                x: S.x + (Math.random() - 0.5) * 32,
-                y: S.y - 46,
+            if (Math.random() < dt * 1.2) {
+              S.notes.push({
+                x: S.x + (Math.random() - 0.5) * 48,
+                y: S.y - 102,
                 t: 0,
                 ch: Math.random() > 0.5 ? "♪" : "♫",
               });
             }
           } else if (S.activity === "music") {
-            S.facing = Math.sin(S.phaseTime * 0.6) > -0.2 ? 1 : -1;
-            if (Math.random() < dt * 1.3) {
-              S.noteParticles.push({
-                x: S.x + (Math.random() - 0.5) * 36,
-                y: S.y - 48,
+            S.facing = Math.sin(S.phaseTime * 0.7) > -0.2 ? 1 : -1;
+            if (Math.random() < dt * 1.45) {
+              S.notes.push({
+                x: S.x + (Math.random() - 0.5) * 52,
+                y: S.y - 106,
                 t: 0,
                 ch: Math.random() > 0.5 ? "♪" : "♫",
               });
@@ -475,25 +568,23 @@ export default function PeakBuddy({ onVibrate }) {
               if (S.plane.cooldown <= 0) {
                 S.plane.active = true;
                 S.plane.t = 0;
-              }
-            } else {
-              S.plane.t += dt;
-              if (S.plane.t >= 3.2) {
-                S.plane.active = false;
-                S.plane.cooldown = 1.6;
+                S.plane.x = S.x + 28;
+                S.plane.y = S.y - 72;
+                S.plane.vx = 235;
+                S.plane.vy = -125;
+                triggerSquash(1.1, 0.92);
               }
             }
           }
 
-          if (S.phaseTime >= S.doDuration) {
+          if (S.phaseTime >= S.duration) {
             beginCleanupToNext();
           }
           break;
         }
 
         case "walk_putdown": {
-          const arrived = moveTowardTarget(dt);
-          if (arrived) {
+          if (moveToward(dt)) {
             S.facing = S.heldMug ? -1 : 1;
             S.phase = "putdown";
             S.phaseTime = 0;
@@ -502,8 +593,8 @@ export default function PeakBuddy({ onVibrate }) {
         }
 
         case "putdown": {
-          wantReach = Math.sin(Math.min(1, S.phaseTime / 0.5) * Math.PI);
-          if (S.phaseTime >= 0.25) {
+          wantReach = Math.sin(Math.min(1, S.phaseTime / 0.48) * Math.PI);
+          if (S.phaseTime >= 0.24) {
             if (S.heldMug) {
               S.heldMug = false;
               S.mugOnDesk = true;
@@ -512,42 +603,45 @@ export default function PeakBuddy({ onVibrate }) {
               S.wearingHeadphones = false;
               S.headphonesOnStand = true;
             }
+            if (S.heldPlane) {
+              S.heldPlane = false;
+              S.planeOnStand = true;
+            }
           }
-          if (S.phaseTime >= 0.52) {
+          if (S.phaseTime >= 0.5) {
             routeToActivity(S.nextActivity || pickNext());
           }
           break;
         }
 
         case "exit_pose": {
-          if (S.phaseTime >= 0.55) {
+          if (S.phaseTime >= 0.45) {
             routeToActivity(S.nextActivity || pickNext());
           }
           break;
         }
 
         case "faint_wobble": {
-          if (S.phaseTime >= 0.8) {
+          if (S.phaseTime >= 0.72) {
             S.phase = "fainted";
             S.phaseTime = 0;
+            triggerSquash(1.24, 0.76);
           }
           break;
         }
 
         case "fainted": {
           wantFaint = 1;
-          // Gently pull toward center floor if fainted on edge
-          S.y = lerp(S.y, 190, dt * 3);
-          S.x = clamp(S.x, 108, 268);
-          if (S.phaseTime >= 3.8) {
+          if (S.phaseTime >= 3.9) {
             S.phase = "recover";
             S.phaseTime = 0;
+            triggerSquash(0.9, 1.12);
           }
           break;
         }
 
         case "recover": {
-          if (S.phaseTime >= 1.05) {
+          if (S.phaseTime >= 0.95) {
             routeToActivity(pickNext());
           }
           break;
@@ -557,532 +651,999 @@ export default function PeakBuddy({ onVibrate }) {
           break;
       }
 
-      // Smooth blend interpolation (creates fluid continuous motion)
-      const k = dt * 7.5;
-      S.sitBlend = lerp(S.sitBlend, wantSit, k);
-      S.napBlend = lerp(S.napBlend, wantNap, dt * 5.2);
-      S.pushupBlend = lerp(S.pushupBlend, wantPushup, dt * 6.5);
-      S.windowBlend = lerp(S.windowBlend, wantWindow, dt * 6.5);
-      S.faintBlend = lerp(S.faintBlend, wantFaint, dt * 8.5);
-      S.laptopOpen = lerp(S.laptopOpen, wantLaptop, dt * 6);
+      // Smooth pose blends
+      const k = dt * 8;
+      S.sitDeskBlend = lerp(S.sitDeskBlend, wantSitDesk, k);
+      S.napBlend = lerp(S.napBlend, wantNap, dt * 6);
+      S.pushupBlend = lerp(S.pushupBlend, wantPushup, dt * 7);
+      S.windowBlend = lerp(S.windowBlend, wantWindow, dt * 7);
+      S.faintBlend = lerp(S.faintBlend, wantFaint, dt * 9);
       S.hatScale = lerp(S.hatScale, wantHat, dt * 9);
-      S.sipLift = lerp(S.sipLift, wantSip, dt * 6);
+      S.sipLift = lerp(S.sipLift, wantSip, dt * 6.5);
       S.reachAmt = lerp(S.reachAmt, wantReach, dt * 12);
 
-      // Mug steam particles (either on desk or held in paw)
-      if (Math.random() < dt * 2.2) {
-        const mx = S.heldMug ? S.x + S.facing * 15 : 88;
-        const my = S.heldMug ? S.y - 29 - S.sipLift * 8 : 126;
-        S.steamParticles.push({
-          x: mx + (Math.random() - 0.5) * 4,
+      // Aerodynamic paper plane physics (lift + gravity + gentle sine glide)
+      if (S.plane.active) {
+        S.plane.t += dt;
+        S.plane.vy += (115 - S.plane.vx * 0.22) * dt;
+        S.plane.vx *= 1 - dt * 0.16;
+        S.plane.x += S.plane.vx * dt;
+        S.plane.y += S.plane.vy * dt + Math.sin(S.plane.t * 6) * 28 * dt;
+        if (S.plane.x > W + 30 || S.plane.y > H - 60 || S.plane.t > 3.0) {
+          S.plane.active = false;
+          S.plane.cooldown = 1.6;
+        }
+      }
+
+      // Coffee steam (on desk OR in paw)
+      if (Math.random() < dt * 2.6) {
+        const sc = depthScale(S.y);
+        const mx = S.heldMug ? S.x + S.facing * 26 * sc : 178;
+        const my = S.heldMug ? S.y - (52 + S.sipLift * 18) * sc : 272;
+        S.steam.push({
+          x: mx + (Math.random() - 0.5) * 6,
           y: my,
           t: 0,
+          vx: (Math.random() - 0.5) * 8,
         });
       }
 
-      // Update floating particles
-      S.steamParticles = S.steamParticles.filter((p) => {
+      S.steam = S.steam.filter((p) => {
         p.t += dt;
-        p.y -= dt * 12;
-        p.x += Math.sin(p.t * 4) * dt * 4;
-        return p.t < 1.5;
+        p.y -= dt * 24;
+        p.x += (p.vx + Math.sin(p.t * 5) * 6) * dt;
+        return p.t < 1.45;
       });
-      S.zzzParticles = S.zzzParticles.filter((p) => {
+      S.zzz = S.zzz.filter((p) => {
         p.t += dt;
-        p.y -= dt * 14;
-        p.x += dt * 6;
+        p.y -= dt * 22;
+        p.x += dt * 10;
         return p.t < 2.2;
       });
-      S.noteParticles = S.noteParticles.filter((p) => {
+      S.notes = S.notes.filter((p) => {
         p.t += dt;
-        p.y -= dt * 18;
-        p.x += Math.sin(p.t * 5) * dt * 8;
-        return p.t < 1.8;
+        p.y -= dt * 28;
+        p.x += Math.sin(p.t * 5) * dt * 12;
+        return p.t < 1.7;
       });
     };
 
     // =========================================================
-    // RENDER COZY 2.5D LO-FI ROOM & CAT
+    // RENDER: 1-POINT PERSPECTIVE COZY ROOM (MATCHING REFERENCE)
     // =========================================================
-    const drawRoom = () => {
-      // 1. Deep Atmospheric Wall
-      const wallGrad = ctx.createLinearGradient(0, 0, 0, FLOOR_Y);
-      if (S.isNight) {
-        wallGrad.addColorStop(0, "#0b0e18");
-        wallGrad.addColorStop(1, "#141928");
-      } else {
-        wallGrad.addColorStop(0, "#121826");
-        wallGrad.addColorStop(1, "#1b2234");
-      }
-      ctx.fillStyle = wallGrad;
-      ctx.fillRect(0, 0, W, FLOOR_Y);
+    const drawRoomBack = () => {
+      // 1. Ceiling
+      ctx.fillStyle = "#141d2e";
+      ctx.fillRect(0, 0, W, 55);
 
-      // Subtle vertical wallpaper/panel texture
-      ctx.strokeStyle = "rgba(255,255,255,0.02)";
-      ctx.lineWidth = 1;
-      for (let x = 24; x < W; x += 28) {
+      // 2. Back Wall (x: 158..642, y: 42..326)
+      const backGrad = ctx.createLinearGradient(0, 42, 0, 326);
+      backGrad.addColorStop(0, "#1d293e");
+      backGrad.addColorStop(1, "#26344b");
+      ctx.fillStyle = backGrad;
+      ctx.fillRect(158, 42, 484, 284);
+
+      // 3. Left Wall (angled perspective)
+      const leftGrad = ctx.createLinearGradient(0, 0, 160, 0);
+      leftGrad.addColorStop(0, "#161f30");
+      leftGrad.addColorStop(1, "#243146");
+      ctx.fillStyle = leftGrad;
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.lineTo(158, 42);
+      ctx.lineTo(158, 326);
+      ctx.lineTo(0, 430);
+      ctx.closePath();
+      ctx.fill();
+
+      // 4. Right Wall (angled perspective)
+      const rightGrad = ctx.createLinearGradient(642, 0, W, 0);
+      rightGrad.addColorStop(0, "#1e2a3f");
+      rightGrad.addColorStop(1, "#131b2b");
+      ctx.fillStyle = rightGrad;
+      ctx.beginPath();
+      ctx.moveTo(642, 42);
+      ctx.lineTo(W, 0);
+      ctx.lineTo(W, 430);
+      ctx.lineTo(642, 326);
+      ctx.closePath();
+      ctx.fill();
+
+      // Wall corner ink seams
+      ctx.strokeStyle = "#101521";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(158, 42);
+      ctx.lineTo(158, 326);
+      ctx.moveTo(642, 42);
+      ctx.lineTo(642, 326);
+      ctx.moveTo(158, 42);
+      ctx.lineTo(642, 42);
+      ctx.moveTo(0, 0);
+      ctx.lineTo(158, 42);
+      ctx.moveTo(W, 0);
+      ctx.lineTo(642, 42);
+      ctx.stroke();
+
+      // 5. Warm Wooden Plank Floor (converging perspective)
+      const floorGrad = ctx.createLinearGradient(0, 326, 0, H);
+      floorGrad.addColorStop(0, "#3a2b26");
+      floorGrad.addColorStop(0.5, "#4e392f");
+      floorGrad.addColorStop(1, "#2d201c");
+      ctx.fillStyle = floorGrad;
+      ctx.beginPath();
+      ctx.moveTo(0, 430);
+      ctx.lineTo(158, 326);
+      ctx.lineTo(642, 326);
+      ctx.lineTo(W, 430);
+      ctx.lineTo(W, H);
+      ctx.lineTo(0, H);
+      ctx.closePath();
+      ctx.fill();
+
+      // Perspective wooden plank lines
+      ctx.strokeStyle = "rgba(18, 12, 10, 0.36)";
+      ctx.lineWidth = 1.4;
+      for (let i = -3; i <= 11; i += 1) {
+        const bx = 158 + (i / 8) * 484;
+        const fx = 400 + (bx - 400) * 2.1;
         ctx.beginPath();
-        ctx.moveTo(x, 0);
-        ctx.lineTo(x, FLOOR_Y);
+        ctx.moveTo(bx, 326);
+        ctx.lineTo(fx, H);
         ctx.stroke();
       }
-
-      // 2. Floor with warm-dark wood perspective
-      const floorGrad = ctx.createLinearGradient(0, FLOOR_Y, 0, H);
-      floorGrad.addColorStop(0, "#171a24");
-      floorGrad.addColorStop(1, "#0b0d13");
-      ctx.fillStyle = floorGrad;
-      ctx.fillRect(0, FLOOR_Y, W, H - FLOOR_Y);
-
       // Baseboard trim
-      ctx.fillStyle = "#1f2433";
-      ctx.fillRect(0, FLOOR_Y - 5, W, 6);
-      ctx.fillStyle = "rgba(255,255,255,0.06)";
-      ctx.fillRect(0, FLOOR_Y - 5, W, 1);
+      ctx.fillStyle = "#262026";
+      ctx.fillRect(158, 318, 484, 9);
+      ctx.strokeStyle = "#12151f";
+      ctx.lineWidth = 1.8;
+      ctx.strokeRect(158, 318, 484, 9);
 
-      // 3. Large Recessed Window (Center)
-      const wx = 118;
-      const wy = 24;
-      const ww = 112;
-      const wh = 94;
+      // 6. Center-Back 6-Pane Starry Window + Curtains
+      const wx = 316;
+      const wy = 78;
+      const ww = 168;
+      const wh = 152;
 
-      // Sky inside window
       ctx.save();
-      rrect(ctx, wx, wy, ww, wh, 8);
+      ctx.beginPath();
+      ctx.rect(wx, wy, ww, wh);
       ctx.clip();
 
       const skyGrad = ctx.createLinearGradient(wx, wy, wx, wy + wh);
-      if (S.isNight) {
-        skyGrad.addColorStop(0, "#070b1a");
-        skyGrad.addColorStop(0.65, "#171e3f");
-        skyGrad.addColorStop(1, "#2a274d");
-      } else {
-        skyGrad.addColorStop(0, "#1e4b7a");
-        skyGrad.addColorStop(0.6, "#4d8ec2");
-        skyGrad.addColorStop(1, "#f0b98d");
-      }
+      skyGrad.addColorStop(0, "#101b36");
+      skyGrad.addColorStop(0.65, "#233c66");
+      skyGrad.addColorStop(1, "#375580");
       ctx.fillStyle = skyGrad;
       ctx.fillRect(wx, wy, ww, wh);
 
-      if (S.isNight) {
-        // Twinkling stars
-        const stars = [
-          [134, 40, 1.1],
-          [156, 34, 0.9],
-          [178, 48, 1.2],
-          [142, 62, 0.8],
-          [214, 58, 1.0],
-          [194, 34, 0.8],
-        ];
-        stars.forEach(([sx, sy, sr], idx) => {
-          const tw = 0.45 + 0.55 * Math.sin(S.time * 2.2 + idx * 1.7);
-          ctx.fillStyle = `rgba(255,255,255,${tw.toFixed(2)})`;
-          ctx.beginPath();
-          ctx.arc(sx, sy, sr, 0, Math.PI * 2);
-          ctx.fill();
-        });
-        // Soft Glowing Crescent Moon
-        const moonGlow = ctx.createRadialGradient(204, 44, 2, 204, 44, 22);
-        moonGlow.addColorStop(0, "rgba(254, 243, 199, 0.35)");
-        moonGlow.addColorStop(1, "rgba(254, 243, 199, 0)");
-        ctx.fillStyle = moonGlow;
-        ctx.beginPath();
-        ctx.arc(204, 44, 22, 0, Math.PI * 2);
-        ctx.fill();
-
-        ctx.fillStyle = "#fef3c7";
-        ctx.beginPath();
-        ctx.arc(204, 44, 8, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.fillStyle = "#101733";
-        ctx.beginPath();
-        ctx.arc(207.5, 41.5, 7, 0, Math.PI * 2);
-        ctx.fill();
-      } else {
-        // Soft drifting clouds
-        const cx1 = wx + ((S.time * 4.5) % (ww + 50)) - 25;
-        const cx2 = wx + ((S.time * 3.1 + 58) % (ww + 50)) - 25;
-        ctx.fillStyle = "rgba(255,255,255,0.28)";
-        ctx.beginPath();
-        ctx.ellipse(cx1, wy + 34, 18, 6, 0, 0, Math.PI * 2);
-        ctx.ellipse(cx1 + 10, wy + 31, 12, 5.5, 0, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.beginPath();
-        ctx.ellipse(cx2, wy + 52, 15, 5, 0, 0, Math.PI * 2);
-        ctx.fill();
-      }
-
-      // Distant soft city skyline silhouette
-      ctx.fillStyle = S.isNight ? "#0d1226" : "rgba(20, 30, 50, 0.55)";
-      const bldgs = [
-        [120, 92, 16, 28],
-        [138, 84, 14, 36],
-        [154, 96, 18, 24],
-        [176, 86, 16, 34],
-        [194, 90, 20, 30],
-        [216, 80, 16, 40],
+      // Twinkling night stars
+      const stars = [
+        [338, 98, 1.4],
+        [362, 114, 1.1],
+        [388, 94, 1.5],
+        [418, 108, 1.2],
+        [462, 134, 1.3],
+        [350, 148, 1.0],
+        [412, 152, 1.2],
       ];
-      bldgs.forEach(([bx, by, bw, bh]) => ctx.fillRect(bx, by, bw, bh));
+      stars.forEach(([sx, sy, sr], idx) => {
+        const tw = 0.45 + 0.55 * Math.sin(S.time * 2.3 + idx * 1.9);
+        ctx.fillStyle = `rgba(254, 249, 195, ${tw.toFixed(2)})`;
+        ctx.beginPath();
+        ctx.arc(sx, sy, sr, 0, Math.PI * 2);
+        ctx.fill();
+      });
 
-      // Tiny warm distant apartment lights at night
-      if (S.isNight) {
-        ctx.fillStyle = "rgba(251, 191, 36, 0.5)";
-        ctx.fillRect(142, 92, 2.5, 2.5);
-        ctx.fillRect(146, 98, 2.5, 2.5);
-        ctx.fillRect(182, 94, 2.5, 2.5);
-        ctx.fillRect(202, 97, 2.5, 2.5);
-        ctx.fillRect(220, 88, 2.5, 2.5);
-      }
-      ctx.restore();
-
-      // Window Mullions & Frame
-      ctx.strokeStyle = "#262d42";
-      ctx.lineWidth = 4;
-      rrect(ctx, wx, wy, ww, wh, 8);
-      ctx.stroke();
-      ctx.lineWidth = 2;
+      // Crescent Moon
+      ctx.fillStyle = "#fef3c7";
       ctx.beginPath();
-      ctx.moveTo(wx + ww / 2, wy);
-      ctx.lineTo(wx + ww / 2, wy + wh);
-      ctx.moveTo(wx, wy + wh * 0.58);
-      ctx.lineTo(wx + ww, wy + wh * 0.58);
-      ctx.stroke();
-
-      // Window Sill
-      ctx.fillStyle = "#2e364f";
-      rrect(ctx, wx - 6, wy + wh - 2, ww + 12, 7, 3);
+      ctx.arc(452, 106, 12, 0, Math.PI * 2);
       ctx.fill();
-      ctx.fillStyle = "rgba(255,255,255,0.08)";
-      ctx.fillRect(wx - 4, wy + wh - 2, ww + 8, 1.5);
-
-      // Volumetric Window Light Shaft onto Floor
-      ctx.save();
-      const beamGrad = ctx.createLinearGradient(wx + 20, wy + wh, wx + 65, H);
-      if (S.isNight) {
-        beamGrad.addColorStop(0, "rgba(129, 140, 248, 0.10)");
-        beamGrad.addColorStop(1, "rgba(129, 140, 248, 0)");
-      } else {
-        beamGrad.addColorStop(0, "rgba(253, 224, 171, 0.13)");
-        beamGrad.addColorStop(1, "rgba(253, 224, 171, 0)");
-      }
-      ctx.fillStyle = beamGrad;
+      ctx.fillStyle = "#18294c";
       ctx.beginPath();
-      ctx.moveTo(wx + 4, wy + wh + 5);
-      ctx.lineTo(wx + ww - 4, wy + wh + 5);
-      ctx.lineTo(wx + ww + 44, H);
-      ctx.lineTo(wx - 18, H);
+      ctx.arc(447, 103, 11, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Occasional Shooting Star
+      if (S.shootingStar.active) {
+        const p = S.shootingStar.t / 1.1;
+        const sx = lerp(330, 465, p);
+        const sy = lerp(92, 165, p);
+        ctx.strokeStyle = `rgba(255,255,255,${(1 - p) * 0.85})`;
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.moveTo(sx, sy);
+        ctx.lineTo(sx - 22, sy - 11);
+        ctx.stroke();
+      }
+
+      // Soft night treeline silhouette
+      ctx.fillStyle = "#1a2b44";
+      ctx.beginPath();
+      ctx.moveTo(wx, wy + wh);
+      ctx.lineTo(wx, wy + wh - 28);
+      ctx.quadraticCurveTo(wx + 32, wy + wh - 46, wx + 66, wy + wh - 24);
+      ctx.quadraticCurveTo(wx + 106, wy + wh - 44, wx + 138, wy + wh - 22);
+      ctx.quadraticCurveTo(wx + 156, wy + wh - 34, wx + ww, wy + wh - 24);
+      ctx.lineTo(wx + ww, wy + wh);
       ctx.closePath();
       ctx.fill();
       ctx.restore();
 
-      // 4. Right Wall Floating Shelf + Books + Hanging Plant
-      ctx.fillStyle = "#252c40";
-      rrect(ctx, 250, 58, 86, 6, 3);
+      // Window panes & wood frame
+      ctx.strokeStyle = "#141824";
+      ctx.lineWidth = 2.4;
+      ctx.strokeRect(wx, wy, ww, wh);
+      ctx.fillStyle = "#3e465c";
+      ctx.fillRect(wx + ww / 2 - 4, wy, 8, wh);
+      ctx.fillRect(wx, wy + wh / 3 - 2, ww, 5);
+      ctx.fillRect(wx, wy + (wh * 2) / 3 - 2, ww, 5);
+      ctx.fillRect(wx + ww / 4 - 2, wy, 4, wh);
+      ctx.fillRect(wx + (ww * 3) / 4 - 2, wy, 4, wh);
+      // Sill
+      ctx.fillStyle = "#52586e";
+      rrect(ctx, wx - 10, wy + wh - 2, ww + 20, 10, 3);
       ctx.fill();
-      // Books
-      const books = [
-        [258, 41, 7, 17, "#6366f1"],
-        [266, 44, 6, 14, "#38bdf8"],
-        [273, 39, 7, 19, "#f43f5e"],
-        [282, 46, 8, 12, "#10b981"],
-      ];
-      books.forEach(([bx, by, bw, bh, col]) => {
-        ctx.fillStyle = col;
-        rrect(ctx, bx, by, bw, bh, 1.5);
+      ctx.strokeStyle = "#141824";
+      ctx.lineWidth = 2;
+      ctx.stroke();
+
+      // Curtain rod & draped curtains
+      ctx.fillStyle = "#4b3832";
+      rrect(ctx, wx - 36, wy - 12, ww + 72, 6, 3);
+      ctx.fill();
+      ctx.stroke();
+
+      const drawCurtain = (side) => {
+        const cx = side < 0 ? wx - 28 : wx + ww - 8;
+        ctx.fillStyle = "#50526a";
+        ctx.strokeStyle = "#161824";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(cx, wy - 8);
+        ctx.lineTo(cx + 38, wy - 8);
+        ctx.quadraticCurveTo(cx + (side < 0 ? 30 : 38), wy + 95, cx + (side < 0 ? 22 : 34), wy + 115);
+        ctx.quadraticCurveTo(cx + 34, wy + 150, cx + 34, wy + 178);
+        ctx.lineTo(cx + 2, wy + 178);
+        ctx.quadraticCurveTo(cx + 8, wy + 115, cx, wy - 8);
+        ctx.closePath();
         ctx.fill();
-      });
-      // Cozy Potted Plant with drooping vine
-      ctx.fillStyle = "#b45309";
-      rrect(ctx, 306, 46, 16, 12, 3);
-      ctx.fill();
-      ctx.fillStyle = "#22c55e";
+        ctx.stroke();
+      };
+      drawCurtain(-1);
+      drawCurtain(1);
+
+      // Soft Moonlight Shafts across floor
+      ctx.save();
+      const moonBeam = ctx.createLinearGradient(390, 230, 420, 435);
+      moonBeam.addColorStop(0, "rgba(147, 197, 253, 0.13)");
+      moonBeam.addColorStop(1, "rgba(147, 197, 253, 0)");
+      ctx.fillStyle = moonBeam;
       ctx.beginPath();
-      ctx.ellipse(310, 42, 6, 4, -0.4, 0, Math.PI * 2);
-      ctx.ellipse(318, 41, 6, 4, 0.4, 0, Math.PI * 2);
+      ctx.moveTo(336, 238);
+      ctx.lineTo(466, 238);
+      ctx.lineTo(525, 435);
+      ctx.lineTo(310, 435);
+      ctx.closePath();
       ctx.fill();
-      ctx.strokeStyle = "#16a34a";
+      ctx.restore();
+
+      // 7. Left-Back Wall Shelf, Hanging Plant & Warm Fairy Lights
+      // Shelf
+      ctx.fillStyle = "#6b4c3b";
+      ctx.strokeStyle = "#161824";
+      ctx.lineWidth = 2;
+      rrect(ctx, 186, 152, 92, 9, 2);
+      ctx.fill();
+      ctx.stroke();
+      // Books & mini clock on shelf
+      const shelfBooks = [
+        [204, 130, 9, 22, "#4b6584"],
+        [214, 134, 8, 18, "#885454"],
+        [223, 128, 9, 24, "#3b6e6c"],
+      ];
+      shelfBooks.forEach(([bx, by, bw, bh, c]) => {
+        ctx.fillStyle = c;
+        ctx.fillRect(bx, by, bw, bh);
+        ctx.strokeRect(bx, by, bw, bh);
+      });
+      // Clock
+      ctx.fillStyle = "#7c8ea6";
+      ctx.beginPath();
+      ctx.arc(246, 141, 9, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = "#e2e8f0";
+      ctx.beginPath();
+      ctx.arc(246, 141, 6, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Left Wall Art & Corkboard
+      ctx.fillStyle = "#22304a";
+      ctx.strokeStyle = "#5c4234";
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.moveTo(22, 62);
+      ctx.lineTo(74, 78);
+      ctx.lineTo(74, 164);
+      ctx.lineTo(22, 154);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      // Star inside frame
+      ctx.fillStyle = "#fde68a";
+      ctx.beginPath();
+      ctx.arc(48, 112, 3, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Corkboard
+      ctx.fillStyle = "#7d5c46";
+      ctx.strokeStyle = "#161824";
       ctx.lineWidth = 2;
       ctx.beginPath();
-      ctx.moveTo(320, 50);
-      ctx.quadraticCurveTo(330, 62, 326, 76);
-      ctx.stroke();
-
-      // 5. Cozy Woven Floor Rug
-      const rugGrad = ctx.createRadialGradient(182, 192, 10, 182, 192, 92);
-      rugGrad.addColorStop(0, "rgba(79, 70, 229, 0.28)");
-      rugGrad.addColorStop(0.75, "rgba(49, 46, 129, 0.22)");
-      rugGrad.addColorStop(1, "rgba(30, 27, 75, 0.08)");
-      ctx.fillStyle = rugGrad;
-      ctx.beginPath();
-      ctx.ellipse(182, 193, 90, 19, 0, 0, Math.PI * 2);
+      ctx.moveTo(86, 128);
+      ctx.lineTo(138, 138);
+      ctx.lineTo(138, 212);
+      ctx.lineTo(86, 204);
+      ctx.closePath();
       ctx.fill();
-      ctx.strokeStyle = "rgba(165, 180, 252, 0.16)";
-      ctx.lineWidth = 1.2;
+      ctx.stroke();
+      ctx.fillStyle = "#d9cbb8";
+      ctx.fillRect(96, 146, 15, 16);
+      ctx.fillRect(116, 154, 14, 18);
+
+      // Fairy Lights Draping Upper-Left
+      ctx.strokeStyle = "#1a1f2e";
+      ctx.lineWidth = 1.6;
       ctx.beginPath();
-      ctx.ellipse(182, 193, 82, 16, 0, 0, Math.PI * 2);
+      ctx.moveTo(82, 92);
+      ctx.quadraticCurveTo(135, 118, 178, 52);
+      ctx.quadraticCurveTo(235, 86, 302, 58);
+      ctx.quadraticCurveTo(318, 122, 308, 188);
       ctx.stroke();
 
-      // 6. Left Study Desk + Warm Lamp + Laptop + Coffee Mug
-      // Desk warm lamp glow pool
-      const lampGlow = ctx.createRadialGradient(30, 114, 4, 42, 126, 74);
-      lampGlow.addColorStop(0, "rgba(251, 191, 36, 0.26)");
-      lampGlow.addColorStop(0.55, "rgba(251, 191, 36, 0.07)");
+      const bulbs = [
+        [98, 96],
+        [128, 102],
+        [156, 84],
+        [178, 54],
+        [208, 68],
+        [242, 74],
+        [274, 68],
+        [302, 60],
+        [312, 105],
+        [312, 150],
+      ];
+      bulbs.forEach(([bx, by], i) => {
+        const tw = 0.65 + 0.35 * Math.sin(S.time * 2.6 + i * 1.3);
+        const bg = ctx.createRadialGradient(bx, by, 1, bx, by, 14);
+        bg.addColorStop(0, `rgba(253, 224, 71, ${(0.55 * tw).toFixed(2)})`);
+        bg.addColorStop(1, "rgba(253, 224, 71, 0)");
+        ctx.fillStyle = bg;
+        ctx.beginPath();
+        ctx.arc(bx, by, 14, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = "#fef08a";
+        ctx.beginPath();
+        ctx.arc(bx, by, 2.7, 0, Math.PI * 2);
+        ctx.fill();
+      });
+
+      // Hanging Potted Plant (top left)
+      ctx.strokeStyle = "#47372e";
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(192, 42);
+      ctx.lineTo(192, 96);
+      ctx.stroke();
+      ctx.fillStyle = "#8a5a44";
+      ctx.strokeStyle = "#161824";
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.arc(192, 108, 14, 0, Math.PI);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      // Trailing leaves
+      ctx.fillStyle = "#3b6e4c";
+      [
+        [182, 104, 8, 5],
+        [192, 98, 9, 6],
+        [202, 105, 8, 5],
+        [178, 118, 6, 4],
+        [174, 132, 6, 4],
+        [182, 145, 5, 4],
+      ].forEach(([lx, ly, rx, ry]) => {
+        ctx.beginPath();
+        ctx.ellipse(lx, ly, rx, ry, -0.3, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      });
+
+      // 8. Center-Right Wooden Nightstand (Headphones + Paper Plane)
+      // Tiny trash bin left of nightstand
+      ctx.fillStyle = "#4b4b58";
+      ctx.strokeStyle = "#161824";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(400, 304);
+      ctx.lineTo(426, 304);
+      ctx.lineTo(422, 342);
+      ctx.lineTo(404, 342);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // Nightstand body
+      ctx.fillStyle = "#6e4e3a";
+      rrect(ctx, 438, 266, 94, 82, 3);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = "#453025";
+      ctx.fillRect(444, 274, 82, 30);
+      ctx.fillRect(444, 310, 82, 30);
+      ctx.strokeRect(444, 274, 82, 30);
+      ctx.strokeRect(444, 310, 82, 30);
+      // Storage boxes on bottom shelf
+      ctx.fillStyle = "#3f5b69";
+      ctx.fillRect(450, 318, 28, 22);
+      ctx.strokeRect(450, 318, 28, 22);
+      ctx.fillStyle = "#6b5040";
+      ctx.fillRect(484, 318, 34, 22);
+      ctx.strokeRect(484, 318, 34, 22);
+      // Small plant on nightstand top-right
+      ctx.fillStyle = "#915d44";
+      rrect(ctx, 496, 248, 22, 18, 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = "#467d54";
+      ctx.beginPath();
+      ctx.ellipse(502, 238, 5, 11, -0.35, 0, Math.PI * 2);
+      ctx.ellipse(512, 238, 5, 11, 0.35, 0, Math.PI * 2);
+      ctx.ellipse(507, 233, 5, 10, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      // Headphone wooden stand
+      ctx.fillStyle = "#7a5842";
+      ctx.fillRect(455, 262, 22, 4);
+      ctx.fillRect(464, 232, 4, 30);
+      if (S.headphonesOnStand) {
+        ctx.strokeStyle = "#2b4d63";
+        ctx.lineWidth = 4.5;
+        ctx.beginPath();
+        ctx.arc(466, 244, 13, Math.PI, 0);
+        ctx.stroke();
+        ctx.fillStyle = "#3d6a85";
+        ctx.strokeStyle = "#161824";
+        ctx.lineWidth = 1.8;
+        rrect(ctx, 450, 242, 7, 15, 3);
+        ctx.fill();
+        ctx.stroke();
+        rrect(ctx, 475, 242, 7, 15, 3);
+        ctx.fill();
+        ctx.stroke();
+      }
+
+      // Paper plane resting on nightstand middle shelf
+      if (S.planeOnStand) {
+        ctx.fillStyle = "#dce3ec";
+        ctx.strokeStyle = "#161824";
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.moveTo(516, 294);
+        ctx.lineTo(486, 286);
+        ctx.lineTo(494, 296);
+        ctx.lineTo(482, 301);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+      }
+
+      // 9. Right Wall Art & Tall Corner Plant
+      ctx.fillStyle = "#25344f";
+      ctx.strokeStyle = "#5c4234";
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.moveTo(702, 110);
+      ctx.lineTo(762, 92);
+      ctx.lineTo(762, 186);
+      ctx.lineTo(702, 194);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // Tall leafy plant behind sofa
+      ctx.fillStyle = "#356143";
+      ctx.strokeStyle = "#161824";
+      ctx.lineWidth = 2;
+      [
+        [606, 226, 12, 34, -0.5],
+        [626, 212, 13, 38, -0.15],
+        [648, 224, 12, 34, 0.35],
+      ].forEach(([px, py, rx, ry, rot]) => {
+        ctx.beginPath();
+        ctx.ellipse(px, py, rx, ry, rot, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      });
+
+      // 10. Right Plush Sofa (Warm Taupe/Mauve)
+      // Sofa floor shadow
+      ctx.fillStyle = "rgba(8, 10, 18, 0.45)";
+      ctx.beginPath();
+      ctx.ellipse(675, 424, 125, 36, 0.14, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Backrest cushions
+      const sofaGrad = ctx.createLinearGradient(560, 240, 795, 420);
+      sofaGrad.addColorStop(0, "#8f6d5c");
+      sofaGrad.addColorStop(0.55, "#6e514a");
+      sofaGrad.addColorStop(1, "#4c383a");
+      ctx.fillStyle = sofaGrad;
+      ctx.strokeStyle = "#161824";
+      ctx.lineWidth = 2.4;
+
+      // Back sofa frame
+      ctx.beginPath();
+      ctx.moveTo(618, 260);
+      ctx.quadraticCurveTo(680, 238, 725, 272);
+      ctx.quadraticCurveTo(778, 265, 800, 305);
+      ctx.lineTo(800, 428);
+      ctx.lineTo(665, 462);
+      ctx.lineTo(548, 378);
+      ctx.lineTo(552, 296);
+      ctx.quadraticCurveTo(568, 264, 618, 260);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // Sofa seat cushion plane
+      ctx.fillStyle = "#7c5d51";
+      ctx.beginPath();
+      ctx.moveTo(570, 336);
+      ctx.lineTo(695, 308);
+      ctx.lineTo(786, 368);
+      ctx.lineTo(676, 408);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // Throw pillow (left side of sofa)
+      ctx.fillStyle = "#a68065";
+      ctx.beginPath();
+      ctx.moveTo(598, 286);
+      ctx.lineTo(656, 280);
+      ctx.lineTo(654, 334);
+      ctx.lineTo(596, 338);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // Draped cozy blanket over front-right sofa seat
+      ctx.fillStyle = "#b58f70";
+      ctx.beginPath();
+      ctx.moveTo(626, 360);
+      ctx.quadraticCurveTo(678, 342, 732, 368);
+      ctx.lineTo(705, 442);
+      ctx.quadraticCurveTo(666, 446, 636, 424);
+      ctx.lineTo(620, 396);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // 11. Center Circular Woven Rug (Terracotta / Ochre Rings)
+      ctx.save();
+      ctx.translate(455, 412);
+      ctx.fillStyle = "#8a5a42";
+      ctx.strokeStyle = "#161824";
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.ellipse(0, 0, 124, 46, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      const rings = [
+        [108, 40, "#b8825a"],
+        [88, 32, "#7d4e38"],
+        [66, 24, "#c9966b"],
+        [40, 14, "#966144"],
+      ];
+      rings.forEach(([rx, ry, col]) => {
+        ctx.fillStyle = col;
+        ctx.beginPath();
+        ctx.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = "rgba(22, 24, 36, 0.35)";
+        ctx.lineWidth = 1.2;
+        ctx.stroke();
+      });
+      ctx.restore();
+
+      // Cozy slippers near rug-right
+      ctx.fillStyle = "#a88f79";
+      ctx.strokeStyle = "#161824";
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.ellipse(575, 462, 16, 8, 0.25, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.ellipse(602, 448, 16, 8, 0.32, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      // 12. Left Study Desk + Warm Lamp + Laptop + Coffee Mug
+      // Warm amber lamp glow pool across left room
+      const lampPulse = 0.26 + Math.sin(S.time * 2.2) * 0.02;
+      const lampGlow = ctx.createRadialGradient(84, 218, 8, 128, 255, 195);
+      lampGlow.addColorStop(0, `rgba(251, 191, 36, ${lampPulse.toFixed(3)})`);
+      lampGlow.addColorStop(0.55, "rgba(251, 191, 36, 0.08)");
       lampGlow.addColorStop(1, "rgba(251, 191, 36, 0)");
       ctx.fillStyle = lampGlow;
       ctx.beginPath();
-      ctx.arc(42, 126, 74, 0, Math.PI * 2);
+      ctx.arc(128, 255, 195, 0, Math.PI * 2);
       ctx.fill();
 
-      // Desk legs
-      ctx.fillStyle = "#1c2030";
-      ctx.fillRect(18, 140, 5, 42);
-      ctx.fillRect(94, 140, 5, 42);
-      // Desk surface
-      ctx.fillStyle = "#2b3145";
-      rrect(ctx, 12, 134, 92, 8, 3);
-      ctx.fill();
-      ctx.fillStyle = "rgba(255,255,255,0.09)";
-      ctx.fillRect(14, 134, 88, 1.5);
+      // Desk wooden legs
+      ctx.fillStyle = "#4d3529";
+      ctx.strokeStyle = "#161824";
+      ctx.lineWidth = 2.2;
+      ctx.fillRect(160, 355, 12, 145);
+      ctx.strokeRect(160, 355, 12, 145);
+      ctx.fillRect(245, 295, 10, 120);
+      ctx.strokeRect(245, 295, 10, 120);
 
-      // Architect Lamp on Desk
-      ctx.strokeStyle = "#64748b";
-      ctx.lineWidth = 2.4;
+      // Angled Wooden Desktop
+      const deskGrad = ctx.createLinearGradient(0, 260, 265, 360);
+      deskGrad.addColorStop(0, "#75503b");
+      deskGrad.addColorStop(0.5, "#9c6d4e");
+      deskGrad.addColorStop(1, "#694735");
+      ctx.fillStyle = deskGrad;
       ctx.beginPath();
-      ctx.moveTo(24, 134);
-      ctx.lineTo(20, 115);
-      ctx.lineTo(31, 106);
-      ctx.stroke();
-      ctx.fillStyle = "#475569";
-      rrect(ctx, 18, 131, 12, 3.5, 1.5);
-      ctx.fill();
-      ctx.fillStyle = "#f59e0b";
-      ctx.beginPath();
-      ctx.moveTo(26, 108);
-      ctx.lineTo(37, 104);
-      ctx.lineTo(40, 114);
-      ctx.lineTo(28, 115);
+      ctx.moveTo(0, 298);
+      ctx.lineTo(138, 262);
+      ctx.lineTo(270, 262);
+      ctx.lineTo(175, 360);
+      ctx.lineTo(0, 360);
       ctx.closePath();
       ctx.fill();
-
-      // Laptop on Desk (physically opens/closes!)
-      ctx.fillStyle = "#64748b";
-      rrect(ctx, 45, 131, 28, 3.5, 1.5);
-      ctx.fill();
-      if (S.laptopOpen > 0.04) {
-        const lidAngle = lerp(0.05, 1.85, S.laptopOpen);
-        const lx = 48;
-        const ly = 131;
-        const lidLen = 19;
-        const ex = lx - Math.cos(lidAngle) * lidLen;
-        const ey = ly - Math.sin(lidAngle) * lidLen;
-
-        // Laptop screen glow cone onto cat
-        const lg = ctx.createRadialGradient(lx + 12, ly - 10, 2, lx + 18, ly - 10, 42);
-        lg.addColorStop(0, `rgba(56, 189, 248, ${(0.28 * S.laptopOpen).toFixed(2)})`);
-        lg.addColorStop(1, "rgba(56, 189, 248, 0)");
-        ctx.fillStyle = lg;
-        ctx.beginPath();
-        ctx.arc(lx + 18, ly - 10, 42, 0, Math.PI * 2);
-        ctx.fill();
-
-        ctx.strokeStyle = "#94a3b8";
-        ctx.lineWidth = 3;
-        ctx.lineCap = "round";
-        ctx.beginPath();
-        ctx.moveTo(lx, ly);
-        ctx.lineTo(ex, ey);
-        ctx.stroke();
-
-        ctx.strokeStyle = "#38bdf8";
-        ctx.lineWidth = 1.6;
-        ctx.beginPath();
-        ctx.moveTo(lx + 1, ly - 1);
-        ctx.lineTo(ex + 1, ey + 1);
-        ctx.stroke();
-      }
-
-      // Ceramic Coffee Mug on Desk (when not held by cat)
-      if (S.mugOnDesk) {
-        drawMug(88, 129, 1);
-      }
-
-      // 7. Right Side Stand (Holds Headphones when not worn)
-      ctx.fillStyle = "#1c2030";
-      ctx.fillRect(241, 152, 4, 30);
-      ctx.fillRect(263, 152, 4, 30);
-      ctx.fillStyle = "#2b3145";
-      rrect(ctx, 236, 148, 36, 6, 2.5);
-      ctx.fill();
-
-      if (S.headphonesOnStand) {
-        ctx.strokeStyle = "#38bdf8";
-        ctx.lineWidth = 2.6;
-        ctx.beginPath();
-        ctx.arc(254, 145, 7, Math.PI, 0);
-        ctx.stroke();
-        ctx.fillStyle = "#0284c7";
-        rrect(ctx, 245, 142, 4, 6, 2);
-        ctx.fill();
-        rrect(ctx, 259, 142, 4, 6, 2);
-        ctx.fill();
-      }
-
-      // 8. Plush Beanbag Cushion (Right Corner)
-      ctx.fillStyle = "rgba(0,0,0,0.42)";
-      ctx.beginPath();
-      ctx.ellipse(BEANBAG_X, 193, 35, 10, 0, 0, Math.PI * 2);
-      ctx.fill();
-
-      const bagGrad = ctx.createRadialGradient(
-        BEANBAG_X - 8,
-        172,
-        4,
-        BEANBAG_X,
-        180,
-        36
-      );
-      bagGrad.addColorStop(0, "#4c3b6e");
-      bagGrad.addColorStop(0.7, "#31244d");
-      bagGrad.addColorStop(1, "#1e1633");
-      ctx.fillStyle = bagGrad;
-      ctx.beginPath();
-      ctx.ellipse(BEANBAG_X, 181, 33, 16, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.strokeStyle = "rgba(196, 181, 253, 0.14)";
-      ctx.lineWidth = 1;
       ctx.stroke();
+
+      // Desk front thickness edge
+      ctx.fillStyle = "#52382b";
+      ctx.beginPath();
+      ctx.moveTo(0, 360);
+      ctx.lineTo(175, 360);
+      ctx.lineTo(270, 262);
+      ctx.lineTo(270, 276);
+      ctx.lineTo(175, 375);
+      ctx.lineTo(0, 375);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // Architect Desk Lamp
+      ctx.fillStyle = "#7a5743";
+      ctx.beginPath();
+      ctx.ellipse(48, 326, 20, 7, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.strokeStyle = "#6e4e3a";
+      ctx.lineWidth = 5;
+      ctx.lineCap = "round";
+      ctx.beginPath();
+      ctx.moveTo(46, 324);
+      ctx.lineTo(22, 248);
+      ctx.lineTo(68, 206);
+      ctx.stroke();
+      ctx.strokeStyle = "#161824";
+      ctx.lineWidth = 2;
+      ctx.fillStyle = "#8c6148";
+      ctx.beginPath();
+      ctx.moveTo(64, 202);
+      ctx.lineTo(86, 198);
+      ctx.lineTo(106, 224);
+      ctx.lineTo(74, 236);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      // Glowing bulb
+      ctx.fillStyle = "#fef08a";
+      ctx.beginPath();
+      ctx.ellipse(90, 228, 12, 6, -0.35, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Notebook on desk
+      ctx.fillStyle = "#78493d";
+      ctx.beginPath();
+      ctx.moveTo(68, 336);
+      ctx.lineTo(116, 318);
+      ctx.lineTo(138, 332);
+      ctx.lineTo(90, 352);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // Glowing Silver Laptop on Desk
+      const laptopGlow = ctx.createRadialGradient(168, 295, 5, 185, 295, 76);
+      laptopGlow.addColorStop(
+        0,
+        S.sitDeskBlend > 0.3
+          ? "rgba(56, 189, 248, 0.34)"
+          : "rgba(147, 197, 253, 0.16)"
+      );
+      laptopGlow.addColorStop(1, "rgba(56, 189, 248, 0)");
+      ctx.fillStyle = laptopGlow;
+      ctx.beginPath();
+      ctx.arc(185, 295, 76, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Laptop base
+      ctx.fillStyle = "#94a3b8";
+      ctx.beginPath();
+      ctx.moveTo(138, 312);
+      ctx.lineTo(176, 298);
+      ctx.lineTo(222, 314);
+      ctx.lineTo(182, 332);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      // Laptop lid
+      ctx.fillStyle = "#7c8da3";
+      ctx.beginPath();
+      ctx.moveTo(138, 312);
+      ctx.lineTo(106, 260);
+      ctx.lineTo(148, 250);
+      ctx.lineTo(176, 298);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      // Mini glowing logo on lid
+      ctx.fillStyle = "#e0f2fe";
+      ctx.beginPath();
+      ctx.arc(138, 282, 4.2, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Steaming Coffee Mug on Desk (only when not held!)
+      if (S.mugOnDesk) {
+        drawMug(178, 282, 1, 1);
+      }
     };
 
-    const drawMug = (x, y, dir) => {
+    // Swivel Office Chair (drawn behind cat so cat sits *inside* it!)
+    const drawOfficeChair = () => {
       ctx.save();
-      ctx.translate(x, y);
-      ctx.fillStyle = "#f1f5f9";
-      rrect(ctx, -5, -4, 10, 9, 2.2);
-      ctx.fill();
-      ctx.strokeStyle = "#cbd5e1";
-      ctx.lineWidth = 1.6;
+      ctx.translate(262, 376);
+      ctx.rotate(S.chairTilt);
+
+      // Floor shadow
+      ctx.fillStyle = "rgba(8, 10, 18, 0.45)";
       ctx.beginPath();
-      ctx.arc(dir * 5, 0.5, 2.8, -Math.PI / 2, Math.PI / 2, dir < 0);
+      ctx.ellipse(-6, 56, 48, 13, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.strokeStyle = "#161824";
+      ctx.lineWidth = 2.2;
+
+      // Pedestal & rolling wheels
+      ctx.fillStyle = "#2b2f3d";
+      ctx.fillRect(-5, 12, 10, 34);
+      ctx.strokeRect(-5, 12, 10, 34);
+      [
+        [-38, 52],
+        [-14, 58],
+        [18, 56],
+        [36, 48],
+      ].forEach(([wx, wy]) => {
+        ctx.strokeStyle = "#2b2f3d";
+        ctx.lineWidth = 5;
+        ctx.beginPath();
+        ctx.moveTo(0, 42);
+        ctx.lineTo(wx, wy);
+        ctx.stroke();
+        ctx.fillStyle = "#1e222e";
+        ctx.strokeStyle = "#12151f";
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.arc(wx, wy + 3, 5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      });
+
+      // Seat cushion
+      ctx.fillStyle = "#48444e";
+      ctx.strokeStyle = "#161824";
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.ellipse(-6, 8, 42, 14, -0.08, 0, Math.PI * 2);
+      ctx.fill();
       ctx.stroke();
-      ctx.fillStyle = "#92400e";
-      ctx.fillRect(-3.5, -2.5, 7, 2);
+
+      // Backrest & Headrest
+      ctx.fillStyle = "#5b555f";
+      ctx.beginPath();
+      ctx.moveTo(8, 6);
+      ctx.quadraticCurveTo(22, -45, 24, -104);
+      ctx.quadraticCurveTo(46, -106, 56, -94);
+      ctx.quadraticCurveTo(54, -36, 36, 8);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // Headrest pillow
+      ctx.fillStyle = "#524d57";
+      rrect(ctx, 26, -138, 38, 22, 7);
+      ctx.fill();
+      ctx.stroke();
+
       ctx.restore();
     };
 
+    const drawMug = (x, y, dir, sc) => {
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.scale(sc, sc);
+      ctx.fillStyle = "#efe6d5";
+      ctx.strokeStyle = "#161824";
+      ctx.lineWidth = 1.8;
+      rrect(ctx, -10, -8, 20, 18, 4);
+      ctx.fill();
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(dir * 10, 1, 5.5, -Math.PI / 2, Math.PI / 2, dir < 0);
+      ctx.stroke();
+      ctx.fillStyle = "#7c4a2d";
+      ctx.fillRect(-7, -5, 14, 4);
+      ctx.restore();
+    };
+
+    // =========================================================
+    // RENDER: 2.5D CEL-SHADED TEAL-HOODIE CAT
+    // =========================================================
     const drawCat = () => {
+      const sc = depthScale(S.y);
       const isWalking =
         S.phase === "walk_pickup" ||
         S.phase === "walk_spot" ||
         S.phase === "walk_putdown";
+      const isJumping = S.phase === "jump_on" || S.phase === "jump_off";
       const isMoonwalking = S.phase === "doing" && S.activity === "moonwalk";
       const isVibing = S.phase === "doing" && S.activity === "music";
-      const isGrinding = S.phase === "doing" && S.activity === "grind";
-      const isPushing = S.pushupBlend > 0.35;
-      const isNapping = S.napBlend > 0.35;
+      const isGrinding = S.sitDeskBlend > 0.45;
+      const isNapping = S.napBlend > 0.45;
+      const isPushing = S.pushupBlend > 0.45;
       const isFainted = S.faintBlend > 0.45;
       const isWobbling = S.phase === "faint_wobble";
       const isRecovering = S.phase === "recover";
 
-      // Dynamic Ground Shadow
-      ctx.fillStyle = "rgba(2, 6, 18, 0.52)";
-      const shadowRx = isFainted
-        ? 30
-        : isPushing
-          ? 28
-          : isNapping
-            ? 24
-            : 18;
+      // Dynamic contact shadow (shrinks & fades when jumping!)
+      const shadowScale = Math.max(0.45, 1 - S.z / 95);
+      ctx.fillStyle = `rgba(10, 12, 20, ${(0.44 * shadowScale).toFixed(2)})`;
       ctx.beginPath();
-      ctx.ellipse(S.x, S.y + 3, shadowRx, 5.2, 0, 0, Math.PI * 2);
+      const sRx =
+        (isFainted ? 56 : isPushing ? 52 : isNapping ? 44 : 34) *
+        sc *
+        shadowScale;
+      const sRy = (isFainted ? 13 : 9.5) * sc * shadowScale;
+      ctx.ellipse(S.x, S.y + 4 * sc, sRx, sRy, 0, 0, Math.PI * 2);
       ctx.fill();
 
+      // Dynamic Room-Aware Rim Light Color
+      const rimColor =
+        S.x < 300
+          ? "rgba(251, 191, 36, 0.35)"
+          : S.x < 520
+            ? "rgba(147, 197, 253, 0.28)"
+            : "rgba(253, 211, 173, 0.22)";
+
       ctx.save();
-      ctx.translate(S.x, S.y);
+      ctx.translate(S.x, S.y - S.z);
+      ctx.scale(sc * S.squashX, sc * S.squashY);
 
       // ---------------------------------------------------------
-      // SPECIAL POSE 1: CURLED NAPPING ON BEANBAG
+      // POSE 1: CURLED NAPPING ON SOFA
       // ---------------------------------------------------------
       if (isNapping) {
-        const breathe = Math.sin(S.time * 2.1) * 1.3;
-        ctx.translate(0, -10);
-        ctx.scale(1, 1 + breathe * 0.02);
+        const breathe = 1 + Math.sin(S.time * 2.1) * 0.028;
+        ctx.translate(0, -18);
+        ctx.scale(1, breathe);
 
-        // Curled Hoodie Body
-        const bodyGrad = ctx.createRadialGradient(-4, -8, 4, 2, -2, 26);
-        bodyGrad.addColorStop(0, "#6366f1");
-        bodyGrad.addColorStop(0.7, "#4338ca");
-        bodyGrad.addColorStop(1, "#27216b");
-        ctx.fillStyle = bodyGrad;
+        // Curled teal hoodie body
+        ctx.fillStyle = "#3b6270";
+        ctx.strokeStyle = "#161824";
+        ctx.lineWidth = 2.4;
         ctx.beginPath();
-        ctx.ellipse(4, 0, 21, 11.5, 0, 0, Math.PI * 2);
+        ctx.ellipse(8, 0, 42, 22, -0.06, 0, Math.PI * 2);
         ctx.fill();
-
-        // Cozy wrapped tail
-        ctx.strokeStyle = "#d9a973";
-        ctx.lineWidth = 4.5;
-        ctx.lineCap = "round";
-        ctx.beginPath();
-        ctx.moveTo(22, 3);
-        ctx.quadraticCurveTo(30, -5, 18, -7);
         ctx.stroke();
 
-        // Sleeping Head
-        drawHead(-11, -3, -1, "sleep", 0, 0);
+        // Cel shadow on lower belly
+        ctx.fillStyle = "rgba(20, 35, 46, 0.42)";
+        ctx.beginPath();
+        ctx.ellipse(10, 8, 36, 12, -0.06, 0, Math.PI);
+        ctx.fill();
+
+        // Fluffy wrapped tail
+        ctx.strokeStyle = "#161824";
+        ctx.lineWidth = 13;
+        ctx.lineCap = "round";
+        ctx.beginPath();
+        ctx.moveTo(42, 4);
+        ctx.quadraticCurveTo(58, -10, 34, -14);
+        ctx.stroke();
+        ctx.strokeStyle = "#c8b59f";
+        ctx.lineWidth = 9;
+        ctx.stroke();
+
+        drawHead(-22, -6, -1, "sleep", 0, 0, rimColor);
         ctx.restore();
         return;
       }
 
       // ---------------------------------------------------------
-      // SPECIAL POSE 2: PUSHUPS ON RUG
+      // POSE 2: PUSHUPS ON RUG
       // ---------------------------------------------------------
       if (isPushing) {
         const dip =
-          S.phase === "doing" ? (Math.sin(S.time * 5.2) * 0.5 + 0.5) * 6.5 : 0;
-        // Grounded paws & sneakers
-        ctx.fillStyle = "#f7e7ce";
-        ctx.beginPath();
-        ctx.ellipse(-18, 0, 4.5, 2.8, 0, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.fillStyle = "#e2e8f0";
-        ctx.beginPath();
-        ctx.ellipse(22, 0, 5.5, 3, 0, 0, Math.PI * 2);
-        ctx.fill();
+          S.phase === "doing" ? (Math.sin(S.time * 5.2) * 0.5 + 0.5) * 14 : 0;
 
-        // Arm connecting floor to shoulder
-        ctx.strokeStyle = "#4f46e5";
-        ctx.lineWidth = 4.5;
+        // Grounded paws & sneakers
+        ctx.fillStyle = "#e8dfd1";
+        ctx.strokeStyle = "#161824";
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        ctx.ellipse(-34, 0, 9, 5.5, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = "#3b6270";
+        ctx.beginPath();
+        ctx.ellipse(42, 0, 11, 6, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        // Arm
+        ctx.strokeStyle = "#161824";
+        ctx.lineWidth = 13;
         ctx.lineCap = "round";
         ctx.beginPath();
-        ctx.moveTo(-17, -1);
-        ctx.lineTo(-14, -13 + dip);
+        ctx.moveTo(-32, -2);
+        ctx.lineTo(-26, -26 + dip);
+        ctx.stroke();
+        ctx.strokeStyle = "#3b6270";
+        ctx.lineWidth = 8.5;
         ctx.stroke();
 
-        // Horizontal hoodie torso
         ctx.save();
-        ctx.translate(0, -14 + dip);
-        const hGrad = ctx.createLinearGradient(0, -8, 0, 8);
-        hGrad.addColorStop(0, "#6366f1");
-        hGrad.addColorStop(1, "#312e81");
-        ctx.fillStyle = hGrad;
-        rrect(ctx, -16, -6, 35, 13, 6.5);
+        ctx.translate(0, -28 + dip);
+        ctx.fillStyle = "#3b6270";
+        ctx.strokeStyle = "#161824";
+        ctx.lineWidth = 2.4;
+        rrect(ctx, -32, -12, 68, 26, 13);
         ctx.fill();
+        ctx.stroke();
 
         // Tail
-        ctx.strokeStyle = "#d9a973";
-        ctx.lineWidth = 4;
+        ctx.strokeStyle = "#161824";
+        ctx.lineWidth = 11;
         ctx.beginPath();
-        ctx.moveTo(19, 0);
-        ctx.quadraticCurveTo(27, -6, 25, -12);
+        ctx.moveTo(36, 0);
+        ctx.quadraticCurveTo(52, -12, 48, -24);
+        ctx.stroke();
+        ctx.strokeStyle = "#c8b59f";
+        ctx.lineWidth = 7.5;
         ctx.stroke();
 
-        drawHead(-22, -4, -1, "effort", 0, 0);
+        drawHead(-44, -8, -1, "effort", 0, 0, rimColor);
 
-        // Effort sweat drop
+        // Sweat drop
         ctx.fillStyle = "#38bdf8";
         ctx.beginPath();
-        ctx.moveTo(-8, -16);
-        ctx.quadraticCurveTo(-5, -12, -8, -10);
-        ctx.quadraticCurveTo(-11, -12, -8, -16);
+        ctx.moveTo(-18, -32);
+        ctx.quadraticCurveTo(-12, -24, -18, -19);
+        ctx.quadraticCurveTo(-24, -24, -18, -32);
         ctx.fill();
         ctx.restore();
         ctx.restore();
@@ -1090,44 +1651,48 @@ export default function PeakBuddy({ onVibrate }) {
       }
 
       // ---------------------------------------------------------
-      // SPECIAL POSE 3: FAINTED (BEHOSH FLAT ON FLOOR)
+      // POSE 3: FAINTED (BEHOSH ON FLOOR)
       // ---------------------------------------------------------
       if (isFainted) {
         ctx.save();
-        ctx.translate(0, -6);
+        ctx.translate(0, -10);
+        ctx.strokeStyle = "#161824";
+        ctx.lineWidth = 2.2;
 
         // Sprawled sneakers
-        ctx.fillStyle = "#e2e8f0";
+        ctx.fillStyle = "#3b6270";
         ctx.beginPath();
-        ctx.ellipse(24, 2, 5.5, 3.2, 0.25, 0, Math.PI * 2);
-        ctx.ellipse(21, 6, 5.5, 3.2, 0.1, 0, Math.PI * 2);
+        ctx.ellipse(48, 3, 11, 6, 0.22, 0, Math.PI * 2);
         ctx.fill();
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.ellipse(42, 11, 11, 6, 0.1, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
 
-        // Flat Hoodie Torso
-        const hGrad = ctx.createLinearGradient(-14, -8, 18, 8);
-        hGrad.addColorStop(0, "#6366f1");
-        hGrad.addColorStop(1, "#312e81");
-        ctx.fillStyle = hGrad;
-        rrect(ctx, -12, -6, 32, 14, 7);
+        // Flat teal hoodie
+        ctx.fillStyle = "#3b6270";
+        rrect(ctx, -22, -12, 64, 28, 14);
         ctx.fill();
+        ctx.stroke();
 
         // Limp paw
-        ctx.fillStyle = "#f7e7ce";
+        ctx.fillStyle = "#e8dfd1";
         ctx.beginPath();
-        ctx.ellipse(-2, 8, 4.5, 3, 0.3, 0, Math.PI * 2);
+        ctx.ellipse(-4, 15, 9, 6, 0.3, 0, Math.PI * 2);
         ctx.fill();
+        ctx.stroke();
 
-        // Knocked-out head resting on floor
-        drawHead(-18, -2, -1, "fainted", 0, 0);
+        drawHead(-36, -4, -1, "fainted", 0, 0, rimColor);
 
-        // Orbiting Dizzy Stars above head
+        // Orbiting Dizzy Stars
         for (let i = 0; i < 3; i += 1) {
-          const ang = S.time * 4.2 + (i * Math.PI * 2) / 3;
-          const sx = -18 + Math.cos(ang) * 14;
-          const sy = -22 + Math.sin(ang) * 4.5;
+          const ang = S.time * 4.5 + (i * Math.PI * 2) / 3;
+          const sx = -36 + Math.cos(ang) * 28;
+          const sy = -42 + Math.sin(ang) * 9;
           ctx.fillStyle = i === 1 ? "#38bdf8" : "#fde047";
-          ctx.font = "bold 9px sans-serif";
-          ctx.fillText("✦", sx - 4, sy + 3);
+          ctx.font = "bold 16px sans-serif";
+          ctx.fillText("✦", sx - 6, sy + 5);
         }
         ctx.restore();
         ctx.restore();
@@ -1135,210 +1700,262 @@ export default function PeakBuddy({ onVibrate }) {
       }
 
       // ---------------------------------------------------------
-      // UPRIGHT / WALKING / DESK / COFFEE / MOONWALK / MUSIC / WINDOW
+      // POSE 4: UPRIGHT / WALKING / DESK / COFFEE / MUSIC / MOONWALK / WINDOW
       // ---------------------------------------------------------
       const stepSin = isWalking || isMoonwalking ? Math.sin(S.walkCycle) : 0;
       const stepCos = isWalking || isMoonwalking ? Math.cos(S.walkCycle) : 0;
-      const bounceY = isWalking
-        ? -Math.abs(stepSin) * 3.2
+      const bobY = isWalking
+        ? -Math.abs(stepSin) * 6
         : isVibing
-          ? -Math.abs(Math.sin(S.time * 6.4)) * 3.5
+          ? -Math.abs(Math.sin(S.time * 6.4)) * 6.5
           : isMoonwalking
-            ? -Math.abs(stepSin) * 1.4
-            : Math.sin(S.time * 2.4) * 0.9;
+            ? -Math.abs(stepSin) * 2.5
+            : Math.sin(S.time * 2.3) * 1.6;
 
-      const wobbleRot = isWobbling
-        ? Math.sin(S.time * 24) * 0.24
+      const rot = isWobbling
+        ? Math.sin(S.time * 26) * 0.24
         : isRecovering
           ? Math.sin(S.time * 16) * 0.1 * (1 - S.phaseTime)
           : isVibing
             ? Math.sin(S.time * 3.2) * 0.06
             : isMoonwalking
-              ? S.facing * 0.07
+              ? S.facing * 0.08
               : 0;
 
-      ctx.rotate(wobbleRot);
-      ctx.translate(0, bounceY);
+      ctx.rotate(rot);
+      ctx.translate(0, bobY);
 
       const dir = S.facing;
-      const lookingAtBack = S.windowBlend > 0.5;
+      const backView = S.windowBlend > 0.5;
 
-      // 1. Wagging Multi-Point Tail
-      const tailSpeed = isVibing || isMoonwalking ? 5.2 : 2.1;
-      const tailWag = Math.sin(S.time * tailSpeed) * 7;
-      ctx.strokeStyle = "#d9a973";
-      ctx.lineWidth = 4.6;
+      // 1. Fluffy Tabby Tail with velocity lag
+      const tailWag = Math.sin(S.time * (isVibing || isMoonwalking ? 5.2 : 2.3)) * 12;
       ctx.lineCap = "round";
+      ctx.strokeStyle = "#161824";
+      ctx.lineWidth = 14;
       ctx.beginPath();
-      ctx.moveTo(-dir * 10, -10);
+      ctx.moveTo(-dir * 18, -22);
       ctx.bezierCurveTo(
-        -dir * 22,
-        -12 + tailWag * 0.4,
-        -dir * 27,
-        -26 + tailWag,
-        -dir * 20,
-        -32 + tailWag * 0.8
+        -dir * 42,
+        -24 + tailWag * 0.4,
+        -dir * 52,
+        -48 + tailWag,
+        -dir * 40,
+        -62 + tailWag * 0.7
       );
       ctx.stroke();
+      ctx.strokeStyle = "#c8b59f";
+      ctx.lineWidth = 9.5;
+      ctx.stroke();
 
-      // 2. Articulated Sneakers
-      const lFootX = isWalking || isMoonwalking ? stepSin * 7.5 : -6;
-      const rFootX = isWalking || isMoonwalking ? -stepSin * 7.5 : 6;
-      const lFootY = isWalking ? Math.min(0, stepCos * 3.5) : 0;
-      const rFootY = isWalking ? Math.min(0, -stepCos * 3.5) : 0;
+      // 2. Legs & Teal Sneakers with White Soles
+      const lFootX = isWalking || isMoonwalking ? stepSin * 14 : -12;
+      const rFootX = isWalking || isMoonwalking ? -stepSin * 14 : 12;
+      const lFootY = isWalking ? Math.min(0, stepCos * 6) : 0;
+      const rFootY = isWalking ? Math.min(0, -stepCos * 6) : 0;
 
-      // Back leg/sneaker
-      ctx.fillStyle = "#cbd5e1";
-      ctx.beginPath();
-      ctx.ellipse(lFootX, lFootY - 2, 6, 3.3, 0, 0, Math.PI * 2);
-      ctx.fill();
-      // Front leg/sneaker
-      ctx.fillStyle = "#f8fafc";
-      ctx.beginPath();
-      ctx.ellipse(rFootX, rFootY - 2, 6.2, 3.4, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = "#6366f1";
-      ctx.fillRect(rFootX - 3, rFootY - 2.4, 6, 1.4);
+      const drawSneaker = (fx, fy, shade) => {
+        ctx.save();
+        ctx.translate(fx, fy);
+        ctx.fillStyle = shade ? "#2b4752" : "#3b6270";
+        ctx.strokeStyle = "#161824";
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        ctx.ellipse(0, -5, 13, 7, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        // Crisp white sole
+        ctx.fillStyle = "#e2e8f0";
+        ctx.fillRect(-10, -2, 20, 3.2);
+        ctx.restore();
+      };
+      drawSneaker(lFootX, lFootY, true);
+      drawSneaker(rFootX, rFootY, false);
 
-      // 3. Oversized 2.5D Streetwear Hoodie Torso
-      const torsoY = -28 + S.sitBlend * 3;
-      const hGrad = ctx.createLinearGradient(-12, torsoY, 14, -4);
-      hGrad.addColorStop(0, "#7c83f9");
-      hGrad.addColorStop(0.55, "#4f46e5");
-      hGrad.addColorStop(1, "#2a236b");
-      ctx.fillStyle = hGrad;
+      // 3. Oversized Slate-Teal Hoodie Torso (2-Tone Cel Shaded)
+      const torsoTop = -62;
+      ctx.fillStyle = "#3b6270";
+      ctx.strokeStyle = "#161824";
+      ctx.lineWidth = 2.4;
       ctx.beginPath();
-      ctx.moveTo(-14, torsoY + 12);
-      ctx.quadraticCurveTo(-15, torsoY, 0, torsoY);
-      ctx.quadraticCurveTo(15, torsoY, 14, torsoY + 12);
-      ctx.quadraticCurveTo(15, -4, 0, -4);
-      ctx.quadraticCurveTo(-15, -4, -14, torsoY + 12);
+      ctx.moveTo(-28, torsoTop + 24);
+      ctx.quadraticCurveTo(-30, torsoTop, 0, torsoTop);
+      ctx.quadraticCurveTo(30, torsoTop, 28, torsoTop + 24);
+      ctx.quadraticCurveTo(31, -8, 0, -8);
+      ctx.quadraticCurveTo(-31, -8, -28, torsoTop + 24);
       ctx.closePath();
       ctx.fill();
 
-      // Subtle rim highlight on hoodie shoulder
-      ctx.strokeStyle = "rgba(255,255,255,0.22)";
-      ctx.lineWidth = 1.4;
+      // Cel-shaded shadow on side opposite to light
+      ctx.fillStyle = "rgba(20, 35, 46, 0.36)";
       ctx.beginPath();
-      ctx.arc(0, torsoY + 6, 11, Math.PI * 1.15, Math.PI * 1.85);
+      ctx.moveTo(4, torsoTop + 2);
+      ctx.quadraticCurveTo(28, torsoTop + 4, 28, torsoTop + 26);
+      ctx.quadraticCurveTo(29, -8, 2, -8);
+      ctx.closePath();
+      ctx.fill();
+
+      // Re-stroke crisp dark ink outline
+      ctx.beginPath();
+      ctx.moveTo(-28, torsoTop + 24);
+      ctx.quadraticCurveTo(-30, torsoTop, 0, torsoTop);
+      ctx.quadraticCurveTo(30, torsoTop, 28, torsoTop + 24);
+      ctx.quadraticCurveTo(31, -8, 0, -8);
+      ctx.quadraticCurveTo(-31, -8, -28, torsoTop + 24);
+      ctx.closePath();
       ctx.stroke();
 
-      if (!lookingAtBack) {
-        // Hoodie pocket & strings
-        ctx.fillStyle = "rgba(15, 23, 42, 0.24)";
-        rrect(ctx, -7, -14, 14, 7, 2.5);
+      // Subtle rim highlight
+      ctx.strokeStyle = rimColor;
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.arc(-4, torsoTop + 14, 20, Math.PI * 1.15, Math.PI * 1.65);
+      ctx.stroke();
+
+      // Hoodie collar & pocket/drawstrings
+      ctx.strokeStyle = "#161824";
+      ctx.lineWidth = 2;
+      if (!backView) {
+        ctx.fillStyle = "#2b4954";
+        rrect(ctx, -14, -29, 28, 14, 5);
         ctx.fill();
-        ctx.strokeStyle = "rgba(241, 245, 249, 0.78)";
-        ctx.lineWidth = 1.3;
+        ctx.stroke();
+        // Drawstrings
+        ctx.strokeStyle = "#cbd5e1";
+        ctx.lineWidth = 2.2;
         ctx.beginPath();
-        ctx.moveTo(-3.5, torsoY + 4);
-        ctx.lineTo(-3.5, torsoY + 11);
-        ctx.moveTo(3.5, torsoY + 4);
-        ctx.lineTo(3.5, torsoY + 11);
+        ctx.moveTo(-7, torsoTop + 8);
+        ctx.lineTo(-7, torsoTop + 24);
+        ctx.moveTo(7, torsoTop + 8);
+        ctx.lineTo(7, torsoTop + 24);
         ctx.stroke();
       } else {
-        // Back of hood folded cleanly
-        ctx.fillStyle = "#3b349e";
-        rrect(ctx, -10, torsoY + 1, 20, 9, 4.5);
+        // Folded hood on back
+        ctx.fillStyle = "#2c4b57";
+        rrect(ctx, -20, torsoTop + 3, 40, 18, 8);
         ctx.fill();
+        ctx.stroke();
       }
 
-      // 4. Articulated Paws & Held Props
-      const swing = isWalking ? stepSin * 5 : 0;
-      const reach = S.reachAmt * 9;
+      // 4. Paws & Held Props
+      const swing = isWalking ? stepSin * 9 : 0;
+      const reach = S.reachAmt * 18;
+      ctx.strokeStyle = "#161824";
+      ctx.lineWidth = 2.2;
 
-      if (lookingAtBack) {
-        // Both paws resting up toward the window sill
-        ctx.fillStyle = "#f7e7ce";
+      if (backView) {
+        ctx.fillStyle = "#e8dfd1";
         ctx.beginPath();
-        ctx.arc(-13, -44, 4.2, 0, Math.PI * 2);
-        ctx.arc(13, -44, 4.2, 0, Math.PI * 2);
+        ctx.arc(-26, -86, 8.5, 0, Math.PI * 2);
         ctx.fill();
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.arc(26, -86, 8.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
       } else if (isGrinding) {
-        // Fast alternating typing paws toward laptop
-        const t1 = Math.sin(S.time * 24) * 2.2;
-        const t2 = Math.sin(S.time * 24 + Math.PI) * 2.2;
-        ctx.fillStyle = "#f7e7ce";
+        const t1 = Math.sin(S.time * 24) * 4;
+        const t2 = Math.sin(S.time * 24 + Math.PI) * 4;
+        ctx.fillStyle = "#e8dfd1";
         ctx.beginPath();
-        ctx.arc(-15, -26 + t1, 4, 0, Math.PI * 2);
-        ctx.arc(-10, -24 + t2, 4, 0, Math.PI * 2);
+        ctx.arc(-34, -46 + t1, 8, 0, Math.PI * 2);
         ctx.fill();
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.arc(-22, -42 + t2, 8, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
       } else {
         // Back paw
-        ctx.fillStyle = "#e8cba0";
+        ctx.fillStyle = "#d4c3ad";
         ctx.beginPath();
-        ctx.arc(-dir * (12 - swing * 0.4), -16, 4.2, 0, Math.PI * 2);
+        ctx.arc(-dir * (24 - swing * 0.4), -34, 8.2, 0, Math.PI * 2);
         ctx.fill();
+        ctx.stroke();
 
-        // Front paw (raises mug, throws paper plane, or reaches)
-        let pawX = dir * (12 + swing * 0.4 + reach);
-        let pawY = -16 - S.sipLift * 10;
+        // Front paw
+        let pawX = dir * (24 + swing * 0.4 + reach);
+        let pawY = -34 - S.sipLift * 20;
 
         if (S.phase === "doing" && S.activity === "plane" && !S.plane.active) {
-          // Wind-up throw pose
-          pawX = dir * 8;
-          pawY = -26;
+          pawX = dir * 16;
+          pawY = -54;
         }
 
         if (S.heldMug) {
-          drawMug(pawX + dir * 4, pawY - 2, dir);
+          drawMug(pawX + dir * 10, pawY - 4, dir, 0.9);
+        }
+        if (S.heldPlane && !S.plane.active) {
+          ctx.save();
+          ctx.translate(pawX + dir * 8, pawY - 6);
+          ctx.fillStyle = "#e2e8f0";
+          ctx.beginPath();
+          ctx.moveTo(18, -4);
+          ctx.lineTo(-10, -10);
+          ctx.lineTo(-4, -2);
+          ctx.lineTo(-10, 6);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+          ctx.restore();
         }
 
-        ctx.fillStyle = "#f7e7ce";
+        ctx.fillStyle = "#e8dfd1";
         ctx.beginPath();
-        ctx.arc(pawX, pawY, 4.3, 0, Math.PI * 2);
+        ctx.arc(pawX, pawY, 8.5, 0, Math.PI * 2);
         ctx.fill();
+        ctx.stroke();
       }
 
-      // 5. Head (Tracks flying paper plane or cozy focus)
-      let lookX = dir * 2.2;
+      // 5. Head with Eye Tracking
+      let lookX = dir * 3.5;
       let lookY = 0;
       if (S.plane.active) {
-        const px = 148 + S.plane.t * 68;
-        lookX = clamp((px - S.x) * 0.035, -3.5, 4);
-        lookY = -2.2;
+        lookX = clamp((S.plane.x - S.x) * 0.025, -5, 6);
+        lookY = clamp((S.plane.y - (S.y - 80)) * 0.02, -4, 2);
       } else if (isGrinding) {
-        lookX = -2.8;
-        lookY = 1.5;
+        lookX = -5;
+        lookY = 2.5;
       }
 
       let expr = "normal";
       if (isWobbling || isRecovering) expr = "dizzy";
       else if (S.sipLift > 0.5 || isVibing) expr = "happy";
       else if (isMoonwalking || S.hatScale > 0.4) expr = "cool";
-      else if (lookingAtBack) expr = "back";
+      else if (backView) expr = "back";
+      else if (isJumping) expr = "happy";
 
-      drawHead(0, torsoY - 12, dir, expr, lookX, lookY);
+      drawHead(0, torsoTop - 24, dir, expr, lookX, lookY, rimColor);
 
       ctx.restore();
     };
 
-    const drawHead = (hx, hy, dir, expr, lookX, lookY) => {
+    const drawHead = (hx, hy, dir, expr, lookX, lookY, rimColor) => {
       ctx.save();
       ctx.translate(hx, hy);
+      ctx.strokeStyle = "#161824";
+      ctx.lineWidth = 2.4;
 
-      // Ears with independent cute twitch
+      // Ears with independent twitch
       const drawEar = (side) => {
         ctx.save();
-        ctx.translate(side * 12, -9);
-        ctx.rotate(side === 1 ? S.earTwitch * 0.25 : 0);
-        const earGrad = ctx.createLinearGradient(0, -11, 0, 4);
-        earGrad.addColorStop(0, "#e2b887");
-        earGrad.addColorStop(1, "#f7e7ce");
-        ctx.fillStyle = earGrad;
+        ctx.translate(side * 22, -18);
+        ctx.rotate(side === 1 ? S.earTwitch * 0.24 : 0);
+        ctx.fillStyle = "#c8b59f";
         ctx.beginPath();
-        ctx.moveTo(-side * 5, 2);
-        ctx.quadraticCurveTo(side * 2, -13, side * 5, -10);
-        ctx.quadraticCurveTo(side * 8, -2, side * 4, 5);
+        ctx.moveTo(-side * 10, 4);
+        ctx.quadraticCurveTo(side * 4, -24, side * 10, -18);
+        ctx.quadraticCurveTo(side * 15, -4, side * 8, 10);
         ctx.closePath();
         ctx.fill();
+        ctx.stroke();
 
         if (expr !== "back") {
-          ctx.fillStyle = "rgba(251, 146, 160, 0.55)";
+          ctx.fillStyle = "#d99ea5";
           ctx.beginPath();
-          ctx.moveTo(-side * 2, 1);
-          ctx.lineTo(side * 3.2, -6.5);
-          ctx.lineTo(side * 3.5, 2.5);
+          ctx.moveTo(-side * 4, 2);
+          ctx.lineTo(side * 6, -12);
+          ctx.lineTo(side * 7, 5);
           ctx.closePath();
           ctx.fill();
         }
@@ -1347,285 +1964,302 @@ export default function PeakBuddy({ onVibrate }) {
       drawEar(-1);
       drawEar(1);
 
-      // Soft 2.5D Fluffy Cat Head (with cheek tufts)
-      const furGrad = ctx.createRadialGradient(-5, -6, 3, 0, 0, 22);
-      furGrad.addColorStop(0, "#fff5e4");
-      furGrad.addColorStop(0.65, "#f0cfa2");
-      furGrad.addColorStop(1, "#c99a63");
-      ctx.fillStyle = furGrad;
-
+      // Chubby Round Cat Head (matching Nano Banana tabby proportions)
+      ctx.fillStyle = "#c8b59f";
       ctx.beginPath();
-      ctx.ellipse(0, 0, 18, 14.8, 0, 0, Math.PI * 2);
-      ctx.fill();
-      // Subtle cheek fluff tufts
-      ctx.beginPath();
-      ctx.moveTo(-17, 1);
-      ctx.lineTo(-20.5, 3);
-      ctx.lineTo(-16.5, 5.5);
-      ctx.moveTo(17, 1);
-      ctx.lineTo(20.5, 3);
-      ctx.lineTo(16.5, 5.5);
+      ctx.ellipse(0, 0, 35, 29, 0, 0, Math.PI * 2);
       ctx.fill();
 
-      // Forehead cinnamon tabby stripes
-      ctx.strokeStyle = "rgba(180, 118, 60, 0.55)";
-      ctx.lineWidth = 1.6;
-      ctx.lineCap = "round";
+      // Cream lower muzzle/cheeks
+      if (expr !== "back") {
+        ctx.fillStyle = "#ebe2d4";
+        ctx.beginPath();
+        ctx.ellipse(0, 9, 24, 15, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // Cel-shaded head outline
       ctx.beginPath();
-      ctx.moveTo(-3.5, -13.5);
-      ctx.lineTo(-2.8, -9.5);
-      ctx.moveTo(0, -14.2);
-      ctx.lineTo(0, -9);
-      ctx.moveTo(3.5, -13.5);
-      ctx.lineTo(2.8, -9.5);
+      ctx.ellipse(0, 0, 35, 29, 0, 0, Math.PI * 2);
       ctx.stroke();
 
-      // Back of head (when looking out window)
+      // Subtle rim highlight
+      ctx.strokeStyle = rimColor;
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.arc(-4, -2, 31, Math.PI * 1.05, Math.PI * 1.5);
+      ctx.stroke();
+
+      // Forehead tabby stripes
+      ctx.strokeStyle = "#8a735c";
+      ctx.lineWidth = 2.8;
+      ctx.lineCap = "round";
+      ctx.beginPath();
+      ctx.moveTo(-7, -26);
+      ctx.lineTo(-5.5, -18);
+      ctx.moveTo(0, -27.5);
+      ctx.lineTo(0, -17);
+      ctx.moveTo(7, -26);
+      ctx.lineTo(5.5, -18);
+      ctx.stroke();
+
       if (expr === "back") {
         ctx.restore();
         return;
       }
 
       // Rosy cheeks
-      ctx.fillStyle = "rgba(251, 113, 133, 0.34)";
+      ctx.fillStyle = "rgba(235, 134, 146, 0.36)";
       ctx.beginPath();
-      ctx.ellipse(-10.5, 4.2, 3.3, 1.8, 0, 0, Math.PI * 2);
-      ctx.ellipse(10.5, 4.2, 3.3, 1.8, 0, 0, Math.PI * 2);
+      ctx.ellipse(-20, 8, 6.2, 3.4, 0, 0, Math.PI * 2);
+      ctx.ellipse(20, 8, 6.2, 3.4, 0, 0, Math.PI * 2);
       ctx.fill();
 
       // Eyes
       const blinking = S.blinkProg > 0.25 && S.blinkProg < 1.75;
+      ctx.strokeStyle = "#161824";
       if (expr === "fainted") {
-        ctx.strokeStyle = "#1e1b2e";
-        ctx.lineWidth = 1.8;
-        [-6.5, 6.5].forEach((ex) => {
+        ctx.lineWidth = 2.8;
+        [-13, 13].forEach((ex) => {
           ctx.beginPath();
-          ctx.moveTo(ex - 2.6, -2.6);
-          ctx.lineTo(ex + 2.6, 2.6);
-          ctx.moveTo(ex + 2.6, -2.6);
-          ctx.lineTo(ex - 2.6, 2.6);
+          ctx.moveTo(ex - 5, -5);
+          ctx.lineTo(ex + 5, 5);
+          ctx.moveTo(ex + 5, -5);
+          ctx.lineTo(ex - 5, 5);
           ctx.stroke();
         });
       } else if (expr === "dizzy") {
-        ctx.strokeStyle = "#1e1b2e";
-        ctx.lineWidth = 1.6;
-        [-6.5, 6.5].forEach((ex) => {
+        ctx.lineWidth = 2.6;
+        [-13, 13].forEach((ex) => {
           ctx.save();
           ctx.translate(ex, 0);
-          ctx.rotate(S.time * 10);
+          ctx.rotate(S.time * 11);
           ctx.beginPath();
-          ctx.arc(0, 0, 3.3, 0, Math.PI * 1.5);
+          ctx.arc(0, 0, 6.5, 0, Math.PI * 1.5);
           ctx.stroke();
           ctx.restore();
         });
       } else if (expr === "sleep") {
-        ctx.strokeStyle = "#2b213a";
-        ctx.lineWidth = 1.8;
+        ctx.lineWidth = 2.8;
         ctx.beginPath();
-        ctx.arc(-6, 0, 3, 0.15 * Math.PI, 0.85 * Math.PI);
+        ctx.arc(-13, 1, 6, 0.15 * Math.PI, 0.85 * Math.PI);
         ctx.stroke();
         ctx.beginPath();
-        ctx.arc(6, 0, 3, 0.15 * Math.PI, 0.85 * Math.PI);
+        ctx.arc(13, 1, 6, 0.15 * Math.PI, 0.85 * Math.PI);
         ctx.stroke();
-
-        // Tiny Shinchan sleep bubble
-        const br = 2.2 + (Math.sin(S.time * 2.1) * 0.5 + 0.5) * 2.4;
+        // Tiny sleep bubble
+        const br = 4 + (Math.sin(S.time * 2.1) * 0.5 + 0.5) * 4.5;
         ctx.fillStyle = "rgba(186, 230, 253, 0.65)";
         ctx.beginPath();
-        ctx.arc(2.5, 4.5, br, 0, Math.PI * 2);
+        ctx.arc(5, 9, br, 0, Math.PI * 2);
         ctx.fill();
       } else if (expr === "effort") {
-        ctx.strokeStyle = "#2b213a";
-        ctx.lineWidth = 1.8;
+        ctx.lineWidth = 2.8;
         ctx.beginPath();
-        ctx.moveTo(-8.5, -2.2);
-        ctx.lineTo(-4.5, 0);
-        ctx.lineTo(-8.5, 2.2);
-        ctx.moveTo(8.5, -2.2);
-        ctx.lineTo(4.5, 0);
-        ctx.lineTo(8.5, 2.2);
+        ctx.moveTo(-17, -4);
+        ctx.lineTo(-9, 0);
+        ctx.lineTo(-17, 4);
+        ctx.moveTo(17, -4);
+        ctx.lineTo(9, 0);
+        ctx.lineTo(17, 4);
         ctx.stroke();
       } else if (expr === "happy") {
-        ctx.strokeStyle = "#2b213a";
-        ctx.lineWidth = 1.9;
+        ctx.lineWidth = 2.8;
         ctx.beginPath();
-        ctx.arc(-6.5, 1, 3.2, Math.PI * 1.15, Math.PI * 1.85);
+        ctx.arc(-13, 2, 6, Math.PI * 1.15, Math.PI * 1.85);
         ctx.stroke();
         ctx.beginPath();
-        ctx.arc(6.5, 1, 3.2, Math.PI * 1.15, Math.PI * 1.85);
+        ctx.arc(13, 2, 6, Math.PI * 1.15, Math.PI * 1.85);
         ctx.stroke();
       } else if (expr === "cool") {
-        // Sleek MJ Sunglasses
-        ctx.fillStyle = "#090d16";
-        rrect(ctx, -12.5, -3.8, 10.5, 6.4, 2);
+        ctx.fillStyle = "#0b0f1a";
+        ctx.strokeStyle = "#cbd5e1";
+        ctx.lineWidth = 1.8;
+        rrect(ctx, -24, -7, 20, 12, 3.5);
         ctx.fill();
-        rrect(ctx, 2, -3.8, 10.5, 6.4, 2);
-        ctx.fill();
-        ctx.strokeStyle = "#e2e8f0";
-        ctx.lineWidth = 1.1;
-        ctx.beginPath();
-        ctx.moveTo(-2, -1.5);
-        ctx.lineTo(2, -1.5);
         ctx.stroke();
-        // Lens glare
-        ctx.strokeStyle = "rgba(255,255,255,0.4)";
+        rrect(ctx, 4, -7, 20, 12, 3.5);
+        ctx.fill();
+        ctx.stroke();
         ctx.beginPath();
-        ctx.moveTo(-10, -2);
-        ctx.lineTo(-7, 1);
-        ctx.moveTo(4.5, -2);
-        ctx.lineTo(7.5, 1);
+        ctx.moveTo(-4, -2);
+        ctx.lineTo(4, -2);
         ctx.stroke();
       } else if (blinking) {
-        ctx.strokeStyle = "#2b213a";
-        ctx.lineWidth = 1.7;
+        ctx.lineWidth = 2.6;
         ctx.beginPath();
-        ctx.moveTo(-9.5, 0);
-        ctx.lineTo(-3.5, 0);
-        ctx.moveTo(3.5, 0);
-        ctx.lineTo(9.5, 0);
+        ctx.moveTo(-18, 0);
+        ctx.lineTo(-8, 0);
+        ctx.moveTo(8, 0);
+        ctx.lineTo(18, 0);
         ctx.stroke();
       } else {
-        // Glossy animated anime eyes with pupil tracking
-        [-6.5, 6.5].forEach((ex) => {
-          ctx.fillStyle = "#1c172b";
+        [-13, 13].forEach((ex) => {
+          ctx.fillStyle = "#161824";
           ctx.beginPath();
-          ctx.ellipse(ex + lookX * 0.4, -0.5 + lookY * 0.4, 3.1, 3.5, 0, 0, Math.PI * 2);
+          ctx.ellipse(ex + lookX * 0.45, -1 + lookY * 0.45, 6, 6.8, 0, 0, Math.PI * 2);
           ctx.fill();
-          // Dual specular catchlights
           ctx.fillStyle = "#ffffff";
           ctx.beginPath();
-          ctx.arc(ex - 1 + lookX * 0.4, -1.8 + lookY * 0.4, 1.15, 0, Math.PI * 2);
+          ctx.arc(ex - 2 + lookX * 0.45, -3.5 + lookY * 0.45, 2.2, 0, Math.PI * 2);
           ctx.fill();
           ctx.beginPath();
-          ctx.arc(ex + 1.1 + lookX * 0.4, 0.9 + lookY * 0.4, 0.55, 0, Math.PI * 2);
+          ctx.arc(ex + 2 + lookX * 0.45, 2 + lookY * 0.45, 1, 0, Math.PI * 2);
           ctx.fill();
         });
       }
 
-      // Cute Nose & :3 Mouth
-      ctx.fillStyle = "#fb7185";
+      // Nose & :3 Smile
+      ctx.fillStyle = "#d98892";
       ctx.beginPath();
-      ctx.moveTo(-1.8, 2.5);
-      ctx.lineTo(1.8, 2.5);
-      ctx.lineTo(0, 4.5);
+      ctx.moveTo(-3.2, 5);
+      ctx.lineTo(3.2, 5);
+      ctx.lineTo(0, 8.5);
       ctx.closePath();
       ctx.fill();
 
-      ctx.strokeStyle = "#2b213a";
-      ctx.lineWidth = 1.3;
+      ctx.strokeStyle = "#161824";
+      ctx.lineWidth = 2.1;
       ctx.beginPath();
       if (expr === "fainted" || expr === "dizzy") {
-        ctx.arc(0, 7.2, 2.3, 0, Math.PI * 2);
+        ctx.arc(0, 14, 4, 0, Math.PI * 2);
       } else {
-        ctx.moveTo(-3.6, 5.8);
-        ctx.quadraticCurveTo(-1.8, 7.8, 0, 5.6);
-        ctx.quadraticCurveTo(1.8, 7.8, 3.6, 5.8);
+        ctx.moveTo(-7, 11);
+        ctx.quadraticCurveTo(-3.5, 15, 0, 10.5);
+        ctx.quadraticCurveTo(3.5, 15, 7, 11);
       }
       ctx.stroke();
 
       // Over-ear Headphones when worn
       if (S.wearingHeadphones) {
-        ctx.strokeStyle = "#38bdf8";
-        ctx.lineWidth = 3.2;
+        ctx.strokeStyle = "#2b4d63";
+        ctx.lineWidth = 6;
         ctx.beginPath();
-        ctx.arc(0, -1, 18.5, Math.PI * 1.05, Math.PI * 1.95);
+        ctx.arc(0, -2, 36, Math.PI * 1.05, Math.PI * 1.95);
         ctx.stroke();
-        ctx.fillStyle = "#0284c7";
-        rrect(ctx, -21, -5, 5.2, 10, 2.5);
+        ctx.fillStyle = "#3d6a85";
+        ctx.strokeStyle = "#161824";
+        ctx.lineWidth = 2.2;
+        rrect(ctx, -41, -10, 10, 20, 4.5);
         ctx.fill();
-        rrect(ctx, 15.8, -5, 5.2, 10, 2.5);
+        ctx.stroke();
+        rrect(ctx, 31, -10, 10, 20, 4.5);
         ctx.fill();
+        ctx.stroke();
       }
 
-      // MJ Fedora Hat (scales smoothly in/out)
+      // MJ Fedora Hat (Moonwalk)
       if (S.hatScale > 0.05) {
         ctx.save();
-        ctx.translate(0, -14);
+        ctx.translate(0, -27);
         ctx.rotate(-dir * 0.14);
         ctx.scale(S.hatScale, S.hatScale);
-        ctx.fillStyle = "#181d2c";
+        ctx.fillStyle = "#1c2233";
+        ctx.strokeStyle = "#0d1018";
+        ctx.lineWidth = 2;
         ctx.beginPath();
-        ctx.ellipse(0, 3, 18, 3.2, 0, 0, Math.PI * 2);
+        ctx.ellipse(0, 6, 35, 6.5, 0, 0, Math.PI * 2);
         ctx.fill();
+        ctx.stroke();
         ctx.beginPath();
-        ctx.moveTo(-10, 3);
-        ctx.lineTo(-7, -7);
-        ctx.quadraticCurveTo(0, -9.5, 7, -7);
-        ctx.lineTo(10, 3);
+        ctx.moveTo(-20, 6);
+        ctx.lineTo(-14, -14);
+        ctx.quadraticCurveTo(0, -19, 14, -14);
+        ctx.lineTo(20, 6);
         ctx.closePath();
         ctx.fill();
-        ctx.fillStyle = "#f8fafc";
-        ctx.fillRect(-8.8, -0.5, 17.6, 2.4);
+        ctx.stroke();
+        ctx.fillStyle = "#e2e8f0";
+        ctx.fillRect(-17.5, -1, 35, 4.5);
         ctx.restore();
       }
 
       ctx.restore();
     };
 
-    const drawParticlesAndPlane = () => {
-      // Soft dust motes
-      S.dustMotes.forEach((m) => {
-        ctx.fillStyle = `rgba(255,255,255,${m.a})`;
+    // Foreground elements (bottom-left potted plant + vignette for true 2.5D depth)
+    const drawForegroundAndParticles = () => {
+      // Dust motes
+      S.dust.forEach((m) => {
+        ctx.fillStyle = `rgba(255, 250, 235, ${m.a})`;
         ctx.beginPath();
         ctx.arc(m.x, m.y, m.r, 0, Math.PI * 2);
         ctx.fill();
       });
 
-      // Coffee steam wisps
-      S.steamParticles.forEach((p) => {
-        const a = Math.sin((p.t / 1.5) * Math.PI) * 0.45;
-        ctx.fillStyle = `rgba(226, 232, 240, ${a.toFixed(2)})`;
+      // Coffee steam
+      S.steam.forEach((p) => {
+        const a = Math.sin((p.t / 1.45) * Math.PI) * 0.5;
+        ctx.fillStyle = `rgba(241, 245, 249, ${a.toFixed(2)})`;
         ctx.beginPath();
-        ctx.arc(p.x, p.y, 1.8 + p.t * 1.6, 0, Math.PI * 2);
+        ctx.arc(p.x, p.y, 3 + p.t * 4, 0, Math.PI * 2);
         ctx.fill();
       });
 
       // Zzz bubbles
-      S.zzzParticles.forEach((p) => {
-        const a = Math.sin((p.t / 2.2) * Math.PI) * 0.85;
-        ctx.fillStyle = `rgba(186, 230, 253, ${a.toFixed(2)})`;
+      S.zzz.forEach((p) => {
+        const a = Math.sin((p.t / 2.2) * Math.PI) * 0.9;
+        ctx.fillStyle = `rgba(254, 243, 199, ${a.toFixed(2)})`;
         ctx.font = `700 ${Math.round(p.size)}px monospace`;
-        ctx.fillText("z", p.x, p.y);
+        ctx.fillText("Z", p.x, p.y);
       });
 
-      // Floating musical notes
-      S.noteParticles.forEach((p) => {
-        const a = Math.sin((p.t / 1.8) * Math.PI) * 0.85;
+      // Music notes
+      S.notes.forEach((p) => {
+        const a = Math.sin((p.t / 1.7) * Math.PI) * 0.9;
         ctx.fillStyle = `rgba(56, 189, 248, ${a.toFixed(2)})`;
-        ctx.font = "700 11px sans-serif";
+        ctx.font = "700 17px sans-serif";
         ctx.fillText(p.ch, p.x, p.y);
       });
 
-      // Paper Plane flying with smooth curved arc
+      // Flying Paper Plane
       if (S.plane.active) {
-        const t = S.plane.t / 3.2;
-        const px = lerp(146, 376, t);
-        const py = 152 - Math.sin(t * Math.PI) * 68 + Math.sin(t * Math.PI * 3) * 8;
-        const nextT = Math.min(1, t + 0.02);
-        const npx = lerp(146, 376, nextT);
-        const npy =
-          152 - Math.sin(nextT * Math.PI) * 68 + Math.sin(nextT * Math.PI * 3) * 8;
-        const ang = Math.atan2(npy - py, npx - px);
-
+        const ang = Math.atan2(S.plane.vy, S.plane.vx);
         ctx.save();
-        ctx.translate(px, py);
+        ctx.translate(S.plane.x, S.plane.y);
         ctx.rotate(ang);
+        ctx.strokeStyle = "#161824";
+        ctx.lineWidth = 1.6;
         ctx.fillStyle = "#f8fafc";
         ctx.beginPath();
-        ctx.moveTo(12, 0);
-        ctx.lineTo(-9, -6);
-        ctx.lineTo(-5, 0);
+        ctx.moveTo(18, 0);
+        ctx.lineTo(-12, -8);
+        ctx.lineTo(-6, 0);
         ctx.closePath();
         ctx.fill();
+        ctx.stroke();
         ctx.fillStyle = "#cbd5e1";
         ctx.beginPath();
-        ctx.moveTo(12, 0);
-        ctx.lineTo(-5, 0);
-        ctx.lineTo(-8, 6);
+        ctx.moveTo(18, 0);
+        ctx.lineTo(-6, 0);
+        ctx.lineTo(-11, 8);
         ctx.closePath();
         ctx.fill();
+        ctx.stroke();
         ctx.restore();
       }
+
+      // Foreground bottom-left potted plant (adds crisp 2.5D depth framing)
+      ctx.fillStyle = "#2d5c42";
+      ctx.strokeStyle = "#161824";
+      ctx.lineWidth = 2.4;
+      [
+        [24, 456, 14, 34, -0.55],
+        [52, 444, 15, 38, -0.15],
+        [78, 460, 14, 34, 0.45],
+      ].forEach(([lx, ly, rx, ry, rot]) => {
+        ctx.beginPath();
+        ctx.ellipse(lx, ly, rx, ry, rot, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      });
+
+      // Subtle cinema vignette matching PEAK dark glass cards
+      const vig = ctx.createRadialGradient(W / 2, H / 2, 220, W / 2, H / 2, 490);
+      vig.addColorStop(0, "rgba(0,0,0,0)");
+      vig.addColorStop(1, "rgba(4,6,14,0.34)");
+      ctx.fillStyle = vig;
+      ctx.fillRect(0, 0, W, H);
     };
 
     let rafId = 0;
@@ -1639,9 +2273,10 @@ export default function PeakBuddy({ onVibrate }) {
 
       ctx.save();
       ctx.scale(canvas.width / W, canvas.height / H);
-      drawRoom();
+      drawRoomBack();
+      drawOfficeChair();
       drawCat();
-      drawParticlesAndPlane();
+      drawForegroundAndParticles();
       ctx.restore();
 
       rafId = requestAnimationFrame(frame);
@@ -1658,7 +2293,7 @@ export default function PeakBuddy({ onVibrate }) {
   const handleTap = () => {
     onVibrate?.();
     const now = Date.now();
-    const recent = [...tapTimesRef.current.filter((t) => now - t < 1300), now];
+    const recent = [...tapTimesRef.current.filter((t) => now - t < 1400), now];
     tapTimesRef.current = recent;
 
     if (recent.length >= 4) {
@@ -1681,11 +2316,10 @@ export default function PeakBuddy({ onVibrate }) {
       aria-label="PEAK Buddy Room"
       className="soothe-enter glass-card relative rounded-[26px] overflow-hidden select-none cursor-pointer active:scale-[0.99] transition-transform"
       style={{
-        borderColor: "rgba(129, 140, 248, 0.2)",
+        borderColor: "rgba(129, 140, 248, 0.22)",
       }}
     >
       <canvas ref={canvasRef} className="w-full aspect-[16/10] block" />
-      {/* Subtle top glass sheen to match PEAK cards */}
       <div
         className="pointer-events-none absolute inset-0 rounded-[26px]"
         style={{
