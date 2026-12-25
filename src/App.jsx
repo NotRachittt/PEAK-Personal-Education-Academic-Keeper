@@ -6,7 +6,7 @@ import {
   deleteUser,
   reauthenticateWithPopup,
 } from "firebase/auth";
-import { doc, getDoc, setDoc, deleteDoc, collection, addDoc, serverTimestamp } from "firebase/firestore";
+import { doc, getDoc, setDoc, deleteDoc, collection, addDoc, serverTimestamp, increment} from "firebase/firestore";
 import gsap from "gsap";
 import { auth, googleProvider, db } from "./firebase";
 import {
@@ -749,6 +749,53 @@ export default function App() {
     });
     return () => unsub();
   }, []);
+
+  // Silent Foreground Usage Tracker (Admin-only metric, 60s batched)
+  const hasProfile = Boolean(profile);
+  useEffect(() => {
+    if (!user?.uid || !hasProfile) return;
+    let pendingMs = 0;
+    let lastTick = Date.now();
+
+    const collect = () => {
+      if (document.visibilityState === "visible") {
+        const now = Date.now();
+        pendingMs += Math.max(0, Math.min(now - lastTick, 65000));
+        lastTick = now;
+      }
+    };
+
+    const flush = () => {
+      collect();
+      const sec = Math.floor(pendingMs / 1000);
+      if (sec < 5) return;
+      pendingMs -= sec * 1000;
+      setDoc(
+        doc(db, "users", user.uid),
+        { usageSeconds: increment(sec) },
+        { merge: true }
+      ).catch(() => {});
+    };
+
+    const onVisibility = () => {
+      if (document.visibilityState === "hidden") flush();
+      else lastTick = Date.now();
+    };
+
+    const timer = setInterval(() => {
+      collect();
+      if (pendingMs >= 60000) flush();
+    }, 15000);
+
+    document.addEventListener("visibilitychange", onVisibility);
+    window.addEventListener("pagehide", flush);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", onVisibility);
+      window.removeEventListener("pagehide", flush);
+      flush();
+    };
+  }, [user?.uid, hasProfile]);
 
 
   // Active Semester Bucket

@@ -1,7 +1,14 @@
-export const APP_VERSION = "v2.8.0";
-export const APP_RELEASE_DATE = "2026-12-24";
+export const APP_VERSION = "v2.8.1";
+export const APP_RELEASE_DATE = "2026-12-25";
 
 export const VERSION_HISTORY = [
+  {
+    version: "v2.8.1",
+    date: "2026-12-25",
+    changes: [
+      "Added collective and per-student active app usage time tracking in Admin Console",
+    ],
+  },
   {
     version: "v2.8.0",
     date: "2026-12-24",

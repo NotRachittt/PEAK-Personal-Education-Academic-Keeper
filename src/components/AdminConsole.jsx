@@ -100,6 +100,15 @@ function formatRelTime(ts) {
   });
 }
 
+function formatUsageTime(sec) {
+  const s = Math.max(0, Math.floor(Number(sec) || 0));
+  if (s < 60) return s > 0 ? `${s}s` : "0m";
+  const totalMin = Math.floor(s / 60);
+  const h = Math.floor(totalMin / 60);
+  const m = totalMin % 60;
+  return h > 0 ? `${h}h ${m}m` : `${m}m`;
+}
+
 function getSemBucket(u, semNum) {
   const stored = u.semesters?.[String(semNum)];
   if (stored) return stored;
@@ -440,6 +449,7 @@ export default function AdminConsole({
     let activeUsers = 0;
     let atRiskAtt = 0;
     let withTimetable = 0;
+    let totalUsageSec = 0;
     const branchSet = new Set();
 
     users.forEach((u) => {
@@ -449,12 +459,14 @@ export default function AdminConsole({
       if (u.metrics?.attPct !== null && u.metrics.attPct < 75) {
         atRiskAtt += 1;
       }
+      totalUsageSec += Number(u.usageSeconds) || 0;
     });
 
     return {
       activeUsers,
       atRiskAtt,
       withTimetable,
+      totalUsageSec,
       branchesActive: branchSet.size,
     };
   }, [users]);
@@ -705,7 +717,7 @@ export default function AdminConsole({
         >
           <div className="hero-home-sweep" aria-hidden="true" />
           <div className="relative z-10 space-y-3">
-            <div className="grid grid-cols-3 gap-2 text-center">
+            <div className="grid grid-cols-2 gap-2 text-center">
               <div className="glass-input rounded-2xl py-3 px-2">
                 <p className="font-display text-2xl font-bold tabular-nums text-theme">
                   {users.length}
@@ -720,6 +732,14 @@ export default function AdminConsole({
                 </p>
                 <p className="text-[10px] font-mono text-theme-sub mt-0.5">
                   Active
+                </p>
+              </div>
+              <div className="glass-input rounded-2xl py-3 px-2">
+                <p className="font-display text-2xl font-bold tabular-nums text-sky-400">
+                  {formatUsageTime(overviewStats.totalUsageSec)}
+                </p>
+                <p className="text-[10px] font-mono text-theme-sub mt-0.5">
+                  Total Time
                 </p>
               </div>
               <div className="glass-input rounded-2xl py-3 px-2">
@@ -903,7 +923,7 @@ export default function AdminConsole({
                               </div>
                               <p className="text-[11px] font-mono text-theme-sub truncate mt-0.5">
                                 {u.rollNo || "No Roll"} · {u.branch || "?"} S
-                                {u.currentSem || "?"}
+                                {u.currentSem || "?"} {" "}· {formatUsageTime(u.usageSeconds)}
                               </p>
                             </div>
                           </div>
@@ -958,11 +978,16 @@ export default function AdminConsole({
                                     </strong>
                                   </span>
                                   <span>
-                                    Overall CGPA:{" "}
+                                    Time:{" "}
+                                    <strong className="text-sky-400">
+                                      {formatUsageTime(u.usageSeconds)}
+                                    </strong>
+                                  </span>
+                                  <span>
+                                    CGPA:{" "}
                                     <strong className="text-theme">
                                       {m.cgpa !== null ? m.cgpa.toFixed(2) : "--"}
-                                    </strong>{" "}
-                                    ({m.trackedSems}/8 sems)
+                                    </strong>
                                   </span>
                                 </div>
 

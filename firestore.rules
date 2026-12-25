@@ -47,7 +47,7 @@ service cloud.firestore {
         && request.resource.data.get('uid', userId) == resource.data.get('uid', userId)
         && request.resource.data.get('email', request.auth.token.email) == resource.data.get('email', request.auth.token.email)
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
-          'name', 'photoURL', 'rollNo', 'branch', 'currentSem',
+          'name', 'photoURL', 'rollNo', 'branch', 'currentSem','usageSeconds',
           'targetPointer', 'subjects', 'semesters', 'timetable', 'attendanceLogs'
         ])
         && isValidUserFields(request.resource.data)
