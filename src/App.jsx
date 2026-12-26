@@ -1895,23 +1895,11 @@ export default function App() {
     vibrateTap();
     const shareData = {
       title: "PEAK — VIT Academic Tracker",
-text: "Track marks, 9-pointer targets & 75% attendance on PEAK (Tip: Add to Home Screen for full-screen app):",
+      text: "Track marks, 9-pointer targets & 75% attendance on PEAK (Tip: Add to Home Screen for full-screen app):",
       url: APP_SHARE_URL,
     };
 
-    const handleInstallApp = async () => {
-    vibrateTap();
-    if (installPrompt) {
-      installPrompt.prompt();
-      const { outcome } = await installPrompt.userChoice;
-      if (outcome === "accepted") {
-        setIsInstalledApp(true);
-        setInstallPrompt(null);
-      }
-      return;
-    }
-    setInstallGuideOpen((prev) => !prev);
-  };
+
 
     if (navigator.share) {
       try {
@@ -1930,6 +1918,20 @@ text: "Track marks, 9-pointer targets & 75% attendance on PEAK (Tip: Add to Home
       window.open(APP_SHARE_URL, "_blank", "noopener,noreferrer");
     }
   };
+
+  const handleInstallApp = async () => {
+      vibrateTap();
+      if (installPrompt) {
+        installPrompt.prompt();
+        const { outcome } = await installPrompt.userChoice;
+        if (outcome === "accepted") {
+          setIsInstalledApp(true);
+          setInstallPrompt(null);
+        }
+        return;
+      }
+      setInstallGuideOpen((prev) => !prev);
+    };
 
   const handleLogin = async () => {
     try {
@@ -2768,53 +2770,6 @@ text: "Track marks, 9-pointer targets & 75% attendance on PEAK (Tip: Add to Home
                       <ChevronRight size={16} className="text-theme-muted shrink-0" />
                     </button>
 
-                    {!isInstalledApp && (
-                    <div className="glass-card rounded-2xl overflow-hidden">
-                      <button
-                        type="button"
-                        onClick={handleInstallApp}
-                        className="w-full glass-card-interactive active:scale-[0.99] px-4 py-4 flex items-center justify-between cursor-pointer"
-                      >
-                        <div className="flex items-center gap-3">
-                          <Smartphone size={18} className="text-emerald-400" />
-                          <div className="text-left">
-                            <span className="text-sm font-semibold text-theme block">
-                              Install PEAK App
-                            </span>
-                            <span className="text-[11px] text-theme-sub">
-                              {installPrompt
-                                ? "1-tap full-screen install (no browser bar)"
-                                : "Add to Home Screen for Android & iPhone"}
-                            </span>
-                          </div>
-                        </div>
-                        <ChevronRight
-                          size={16}
-                          className={`text-theme-muted transition-transform duration-200 ${
-                            installGuideOpen ? "rotate-90" : ""
-                          }`}
-                        />
-                      </button>
-
-                      {installGuideOpen && (
-                        <div className="px-4 pb-4 pt-1 border-t border-white/10 space-y-2 text-[11px] text-theme-sub">
-                          <p>
-                            <span className="text-theme font-semibold">iPhone (Safari):</span>{" "}
-                            Tap the <span className="text-theme font-medium">Share</span> button at the bottom →{" "}
-                            <span className="text-theme font-medium">Add to Home Screen</span> →{" "}
-                            <span className="text-theme font-medium">Add</span>.
-                          </p>
-                          <p>
-                            <span className="text-theme font-semibold">Android (Chrome):</span>{" "}
-                            Tap <span className="text-theme font-medium">⋮</span> (top-right) →{" "}
-                            <span className="text-theme font-medium">Install app</span> or{" "}
-                            <span className="text-theme font-medium">Add to Home screen</span>.
-                          </p>
-                        </div>
-                      )}
-                    </div>
-                  )}
-
                     <button
                       type="button"
                       onClick={handleShareApp}
@@ -3593,6 +3548,52 @@ text: "Track marks, 9-pointer targets & 75% attendance on PEAK (Tip: Add to Home
                     <ChevronRight size={16} className="text-theme-muted" />
                   </button>
 
+                  {!isInstalledApp && ( 
+                      <div className="glass-card rounded-2xl overflow-hidden">
+                        <button
+                          type="button"
+                          onClick={handleInstallApp}
+                          className="w-full glass-card-interactive active:scale-[0.99] px-4 py-4 flex items-center justify-between cursor-pointer"
+                        >
+                          <div className="flex items-center gap-3">
+                            <Smartphone size={18} className="text-emerald-400" />
+                            <div className="text-left">
+                              <span className="text-sm font-semibold text-theme block">
+                                Install PEAK App
+                              </span>
+                              <span className="text-[11px] text-theme-sub">
+                                {installPrompt
+                                  ? "1-tap full-screen install (no browser bar)"
+                                  : "Add to Home Screen for Android & iPhone"}
+                              </span>
+                            </div>
+                          </div>
+                          <ChevronRight
+                            size={16}
+                            className={`text-theme-muted transition-transform duration-200 ${installGuideOpen ? "rotate-90" : ""
+                              }`}
+                          />
+                        </button>
+
+                        {installGuideOpen && (
+                          <div className="px-4 pb-4 pt-1 border-t border-white/10 space-y-2 text-[11px] text-theme-sub">
+                            <p>
+                              <span className="text-theme font-semibold">iPhone (Safari):</span>{" "}
+                              Tap the <span className="text-theme font-medium">Share</span> button at the bottom →{" "}
+                              <span className="text-theme font-medium">Add to Home Screen</span> →{" "}
+                              <span className="text-theme font-medium">Add</span>.
+                            </p>
+                            <p>
+                              <span className="text-theme font-semibold">Android (Chrome):</span>{" "}
+                              Tap <span className="text-theme font-medium">⋮</span> (top-right) →{" "}
+                              <span className="text-theme font-medium">Install app</span> or{" "}
+                              <span className="text-theme font-medium">Add to Home screen</span>.
+                            </p>
+                          </div>
+                        )}
+                      </div>
+                    )}
+                    
                   <button
                     type="button"
                     onClick={handleShareApp}
