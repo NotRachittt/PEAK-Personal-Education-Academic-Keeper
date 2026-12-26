@@ -24,6 +24,7 @@ import StatsTab from "./components/StatsTab";
 import HomeTab from "./components/HomeTab";
 import KineticText from "./components/KineticText";
 import AdminConsole from "./components/AdminConsole";
+import InstallGate from "./components/InstallGate";
 
 import {
   Home,
@@ -496,13 +497,28 @@ export default function App() {
   const [exportToast, setExportToast] = useState("");
   const [shareToast, setShareToast] = useState("");
   const [installPrompt, setInstallPrompt] = useState(null);
-  const [installGuideOpen, setInstallGuideOpen] = useState(false);
-  const [isInstalledApp, setIsInstalledApp] = useState(() => {
+  const [isInstalledApp] = useState(() => {
     if (typeof window === "undefined") return false;
     return (
       window.matchMedia?.("(display-mode: standalone)").matches ||
+      window.matchMedia?.("(display-mode: fullscreen)").matches ||
       window.navigator?.standalone === true
     );
+  });
+  const [installedInBrowser, setInstalledInBrowser] = useState(() => {
+    try {
+      return localStorage.getItem("peak_pwa_installed_v1") === "1";
+    } catch {
+      return false;
+    }
+  });
+  const [isMobileDevice] = useState(() => {
+    if (typeof window === "undefined") return false;
+    const ua = navigator.userAgent || "";
+    const isIOS =
+      /iPad|iPhone|iPod/i.test(ua) ||
+      (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+    return isIOS || /Android|Mobile|IEMobile|Opera Mini/i.test(ua);
   });
 
   useEffect(() => {
@@ -511,9 +527,13 @@ export default function App() {
       setInstallPrompt(e);
     };
     const onAppInstalled = () => {
-      setIsInstalledApp(true);
+      setInstalledInBrowser(true);
       setInstallPrompt(null);
-      setInstallGuideOpen(false);
+      try {
+        localStorage.setItem("peak_pwa_installed_v1", "1");
+      } catch {
+        // ignore
+      }
     };
     window.addEventListener("beforeinstallprompt", onBeforeInstall);
     window.addEventListener("appinstalled", onAppInstalled);
@@ -1919,20 +1939,6 @@ export default function App() {
     }
   };
 
-  const handleInstallApp = async () => {
-    vibrateTap();
-    if (installPrompt) {
-      installPrompt.prompt();
-      const { outcome } = await installPrompt.userChoice;
-      if (outcome === "accepted") {
-        setIsInstalledApp(true);
-        setInstallPrompt(null);
-      }
-      return;
-    }
-    setInstallGuideOpen((prev) => !prev);
-  };
-
   const handleLogin = async () => {
     try {
       await signInWithPopup(auth, googleProvider);
@@ -2116,6 +2122,33 @@ export default function App() {
 
 
   // ====== END OF PART 1 — PASTE PART 2 RIGHT BELOW THIS LINE ======
+
+  if (isMobileDevice && !isInstalledApp) {
+    return (
+      <InstallGate
+        installPrompt={installPrompt}
+        installedInBrowser={installedInBrowser}
+        onInstallAccepted={() => {
+          setInstalledInBrowser(true);
+          setInstallPrompt(null);
+          try {
+            localStorage.setItem("peak_pwa_installed_v1", "1");
+          } catch {
+            // ignore
+          }
+        }}
+        onResetInstalled={() => {
+          try {
+            localStorage.removeItem("peak_pwa_installed_v1");
+          } catch {
+            // ignore
+          }
+          setInstalledInBrowser(false);
+          window.location.reload();
+        }}
+      />
+    );
+  }
 
   if (loading) {
     return <SkeletonLoader />;
@@ -3547,55 +3580,6 @@ export default function App() {
                     </div>
                     <ChevronRight size={16} className="text-theme-muted" />
                   </button>
-
-                  {!isInstalledApp && (
-                    <div className="glass-card rounded-2xl overflow-hidden">
-                      <button
-                        type="button"
-                        onClick={handleInstallApp}
-                        className="w-full glass-card-interactive active:scale-[0.99] px-4 py-4 flex items-center justify-between cursor-pointer"
-                      >
-                        <div className="flex items-center gap-3">
-                          <div className="w-9 h-9 rounded-full bg-teal-500/15 border border-teal-500/25 text-teal-500 flex items-center justify-center shrink-0">
-                            <Smartphone size={16} />
-                          </div>
-                          <div className="text-left">
-                            <span className="text-sm font-semibold text-theme block">
-                              Install PEAK App
-                            </span>
-                            <span className="text-[11px] text-theme-sub">
-                              {installPrompt
-                                ? "1-tap full-screen install (no browser bar)"
-                                : "Add to Home Screen for Android & iPhone"}
-                            </span>
-                          </div>
-                        </div>
-                        <ChevronRight
-                          size={16}
-                          className={`text-theme-muted transition-transform duration-200 ${
-                            installGuideOpen ? "rotate-90" : ""
-                          }`}
-                        />
-                      </button>
-
-                      {installGuideOpen && (
-                        <div className="px-4 pb-4 pt-3 border-t border-[var(--divider)] space-y-2 text-[11px] text-theme-sub">
-                          <p>
-                            <span className="text-theme font-semibold">iPhone (Safari):</span>{" "}
-                            Tap <span className="text-theme font-medium">Share</span> at the bottom →{" "}
-                            <span className="text-theme font-medium">Add to Home Screen</span> →{" "}
-                            <span className="text-theme font-medium">Add</span>.
-                          </p>
-                          <p>
-                            <span className="text-theme font-semibold">Android (Chrome):</span>{" "}
-                            Tap <span className="text-theme font-medium">⋮</span> (top-right) →{" "}
-                            <span className="text-theme font-medium">Install app</span> or{" "}
-                            <span className="text-theme font-medium">Add to Home screen</span>.
-                          </p>
-                        </div>
-                      )}
-                    </div>
-                  )}
 
                   <button
                     type="button"
