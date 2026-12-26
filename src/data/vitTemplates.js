@@ -86,7 +86,7 @@ const CURRICULUM = {
       lab("et3_edcl", "EDC Lab"),
       th("et3_nttl", "Network Theory & Lines"),
       lab("et3_nttll", "NTTL Lab"),
-     lab("et3_sbl1", "Skill Lab 1", 50, 0),
+      lab("et3_sbl1", "Skill Lab 1", 50, 0),
     ],
     4: [
       th("et4_mtc", "Math Theory of Comm."),

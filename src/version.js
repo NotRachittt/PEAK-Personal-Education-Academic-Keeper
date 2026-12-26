@@ -1,6 +1,18 @@
-export const APP_VERSION = "v2.9.0";
-export const APP_RELEASE_DATE = "2026-12-25";
+export const APP_VERSION = "v3.0.0";
+export const APP_RELEASE_DATE = "2026-12-26";
+
 export const VERSION_HISTORY = [
+  {
+    version: "v3.0.0",
+    date: "2026-12-26",
+    changes: [
+      "Launched full-screen installable PWA with custom titanium app icon, offline Service Worker caching, and persistent Firestore offline support",
+      "Added an Install-First mobile gate with 1-tap Android Chrome install, automatic Chrome/Safari handoff for in-app browsers, and a 3-tap iOS Safari guide",
+      "Added post-install browser lock ('Check your Home Screen') with a one-tap reinstall recovery option, while keeping Desktop/Laptop web access seamless",
+      "Polished safe-area bottom nav spacing for modern Android/iPhone gesture bars and optimized usage-time batching to protect Firebase quota",
+    ],
+  },
+
   {
     version: "v2.9.0",
     date: "2026-12-25",

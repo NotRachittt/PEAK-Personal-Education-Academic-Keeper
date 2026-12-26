@@ -2,6 +2,15 @@
 
 All notable changes to **PEAK** are documented here.
 
+## [v3.0.0] — 2026-12-26
+### Added
+- Converted PEAK into an installable full-screen PWA (`manifest.webmanifest`, custom titanium icons, and custom Service Worker with offline caching).
+- Built an Install-First mobile flow (`InstallGate`) with early `beforeinstallprompt` capture, 1-tap Android Chrome install, in-app browser handoff (`Open in Chrome` / `Open in Safari`), and a 3-tap iOS Safari guide.
+- Added post-install browser lock screen with reinstall reset, while preserving direct web access on Desktop/Laptop.
+### Improved
+- Added `env(safe-area-inset-bottom)` padding to the floating bottom navigation capsule.
+- Reduced Firestore write frequency for Admin usage tracking to 3-minute batches.
+
 ---
 
 ## [v2.9.0] — 2026-12-25
