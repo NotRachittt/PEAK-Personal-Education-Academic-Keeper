@@ -496,7 +496,9 @@ export default function App() {
   const [idFlipped, setIdFlipped] = useState(false);
   const [exportToast, setExportToast] = useState("");
   const [shareToast, setShareToast] = useState("");
-  const [installPrompt, setInstallPrompt] = useState(null);
+  const [installPrompt, setInstallPrompt] = useState(() =>
+    typeof window !== "undefined" ? window.__peakInstallPrompt || null : null
+  );
   const [isInstalledApp] = useState(() => {
     if (typeof window === "undefined") return false;
     return (
@@ -522,13 +524,16 @@ export default function App() {
   });
 
   useEffect(() => {
-    const onBeforeInstall = (e) => {
+        const onBeforeInstall = (e) => {
       e.preventDefault();
+      window.__peakInstallPrompt = e;
       setInstallPrompt(e);
     };
     const onAppInstalled = () => {
+      window.__peakInstallPrompt = null;
       setInstalledInBrowser(true);
       setInstallPrompt(null);
+
       try {
         localStorage.setItem("peak_pwa_installed_v1", "1");
       } catch {
@@ -2129,6 +2134,7 @@ export default function App() {
         installPrompt={installPrompt}
         installedInBrowser={installedInBrowser}
         onInstallAccepted={() => {
+                    window.__peakInstallPrompt = null;
           setInstalledInBrowser(true);
           setInstallPrompt(null);
           try {

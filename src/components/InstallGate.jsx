@@ -10,6 +10,7 @@ import {
   MoreVertical,
   RotateCcw,
   Compass,
+  Loader2,
 } from "lucide-react";
 import { APP_VERSION } from "../version";
 
@@ -101,14 +102,14 @@ export default function InstallGate({
   const env = useMemo(() => detectMobileBrowser(), []);
   const [installing, setInstalling] = useState(false);
   const [copied, setCopied] = useState(false);
-  const [waitingPrompt, setWaitingPrompt] = useState(true);
+  const [waitingPrompt, setWaitingPrompt] = useState(() => !installPrompt);
 
   useEffect(() => {
     if (installPrompt) {
       setWaitingPrompt(false);
       return;
     }
-    const t = setTimeout(() => setWaitingPrompt(false), 1500);
+    const t = setTimeout(() => setWaitingPrompt(false), 4500);
     return () => clearTimeout(t);
   }, [installPrompt]);
 
@@ -202,24 +203,20 @@ export default function InstallGate({
     );
   }
 
-  // Decide active mode
+  // Only show full-step instruction layout for external/in-app browsers & iOS Safari
   const needsAndroidChromeSwitch =
     env.isAndroid && !installPrompt && (env.isInApp || !env.isAndroidChrome);
   const needsIOSSafariSwitch = env.isIOS && !env.isIOSSafari;
-  const isDirectInstallReady =
-    !needsAndroidChromeSwitch && !needsIOSSafariSwitch && !env.isIOS && Boolean(installPrompt);
-  const isInstructionMode = !isDirectInstallReady && !waitingPrompt;
+  const isInstructionMode =
+    needsAndroidChromeSwitch || needsIOSSafariSwitch || env.isIOS;
 
-  // Dynamic action-first header copy
   const headingText = needsAndroidChromeSwitch
     ? "Open in Chrome"
     : needsIOSSafariSwitch
       ? "Open in Safari"
       : env.isIOS
         ? "Add to Home Screen"
-        : isDirectInstallReady || waitingPrompt
-          ? "Install PEAK"
-          : "Install from Menu";
+        : "Install PEAK";
 
   const subText = needsAndroidChromeSwitch
     ? "This browser blocks app installs. Switch to Google Chrome to install PEAK in 1 tap."
@@ -227,9 +224,7 @@ export default function InstallGate({
       ? "Apple only lets Safari install apps to your Home Screen."
       : env.isIOS
         ? "Follow these 3 quick taps in Safari, then open PEAK from your Home Screen."
-        : isDirectInstallReady || waitingPrompt
-          ? "Full-screen academic tracker for marks, 9-pointer targets & 75% attendance. Works offline."
-          : "Use Chrome's menu below to install PEAK as a full-screen app.";
+        : "Full-screen academic tracker for marks, 9-pointer targets & 75% attendance. Works offline.";
 
   return (
     <div className="min-h-screen relative flex items-center justify-center p-4 handoff-reveal">
@@ -239,7 +234,7 @@ export default function InstallGate({
         <div className="card-orb-1 pointer-events-none absolute -top-14 -right-12 w-40 h-40 rounded-full bg-emerald-500/[0.08] blur-2xl" />
         <div className="card-orb-2 pointer-events-none absolute -bottom-16 -left-10 w-40 h-40 rounded-full bg-indigo-500/[0.08] blur-2xl" />
 
-        {/* Header: Compact on instruction screens so the steps take center stage */}
+        {/* Header */}
         {isInstructionMode ? (
           <div className="relative z-10 space-y-3">
             <div className="flex items-center gap-3">
@@ -353,8 +348,9 @@ export default function InstallGate({
                 </StepCard>
 
                 <StepCard icon={Copy} accent="emerald" title="Or Copy Link">
-                  Tap the button below, open <strong className="text-theme">Safari</strong>,
-                  and paste the link in the address bar.
+                  Tap the button below, open{" "}
+                  <strong className="text-theme">Safari</strong>, and paste the
+                  link in the address bar.
                 </StepCard>
               </div>
 
@@ -395,7 +391,7 @@ export default function InstallGate({
               </StepCard>
             </div>
           ) : installPrompt ? (
-            /* CASE D: Android Chrome (1-Tap Native Install Ready) */
+            /* CASE D: Android Chrome — 1-Tap Install Ready */
             <div className="space-y-2.5">
               <button
                 type="button"
@@ -411,32 +407,32 @@ export default function InstallGate({
               </p>
             </div>
           ) : waitingPrompt ? (
-            /* Brief grace window while Chrome fires beforeinstallprompt */
-            <div className="glass-input rounded-2xl p-4 text-center">
-              <p className="text-xs text-theme-sub animate-pulse">
-                Preparing app installer...
+            /* Android Chrome — Waiting cleanly in button slot (zero layout jump) */
+            <div className="space-y-2.5">
+              <button
+                type="button"
+                disabled
+                className="w-full glass-input font-semibold h-13 px-5 rounded-2xl text-sm text-theme-sub flex items-center justify-center gap-2 cursor-wait"
+              >
+                <Loader2 size={17} className="animate-spin text-emerald-400" />
+                <span>Preparing installer...</span>
+              </button>
+              <p className="text-[11px] text-center text-theme-muted">
+                Hold on a second while Chrome gets the app ready
               </p>
             </div>
           ) : (
-            /* CASE E: Android Chrome Manual Install Steps */
-            <div className="space-y-3">
-              <div className="space-y-2">
-                <StepCard icon={MoreVertical} accent="emerald" title="Step 1 of 2">
-                  Tap the <ActionPill>⋮</ActionPill> menu icon at the top-right
-                  corner of Chrome.
-                </StepCard>
-
-                <StepCard icon={Download} accent="sky" title="Step 2 of 2">
-                  Tap <ActionPill>Install app</ActionPill> or{" "}
-                  <ActionPill>Add to Home screen</ActionPill> and confirm.
-                </StepCard>
-              </div>
-
-              <div className="rounded-2xl px-3.5 py-2.5 border border-[var(--divider)] text-center">
-                <p className="text-xs text-theme-sub">
+            /* Android Chrome — Compact inline fallback only if Chrome never fires prompt */
+            <div className="space-y-2.5">
+              <div className="glass-input rounded-2xl p-4 text-center space-y-2">
+                <p className="text-xs text-theme-sub leading-relaxed">
                   Already installed? Open{" "}
-                  <strong className="text-theme">PEAK</strong> directly from
-                  your Home Screen.
+                  <strong className="text-theme">PEAK</strong> from your Home
+                  Screen.
+                </p>
+                <p className="text-[12px] text-theme-sub leading-relaxed pt-1 border-t border-[var(--divider)]">
+                  Or tap <ActionPill>⋮</ActionPill> (top-right) →{" "}
+                  <ActionPill>Install app</ActionPill>
                 </p>
               </div>
             </div>
