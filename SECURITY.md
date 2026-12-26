@@ -6,15 +6,15 @@ Only the latest live release of **PEAK** is actively maintained with security up
 
 | Version | Supported |
 | :--- | :---: |
-| `v2.9.x` | Yes |
-| `< v2.9.0` | No |
-
+| `v3.x` | Yes |
+| `< v3.0.0` | No |
 
 ## Data & Privacy Model
 
 - **Authentication:** Handled strictly via Google OAuth through Firebase Authentication. PEAK never handles or stores user passwords.
 - **Database Isolation:** All academic data lives under `users/{uid}` and is protected by strict per-UID Firestore Security Rules (see [`firestore.rules`](./firestore.rules)). Cross-user reads, collection scraping, and client-side role edits are blocked at the database layer.
-- **Firebase Web Config:** The public config in `src/firebase.js` only identifies the Firebase project to browsers. Actual access control is enforced server-side by Firestore Security Rules and Authorized Domains.
+- **App Check & Domain Lock:** Cloud Firestore requests are verified with Firebase App Check (reCAPTCHA Enterprise), and OAuth redirects are restricted to authorized origins.
+- **Firebase Web Config:** The public config in `src/firebase.js` only identifies the Firebase project to browsers. Actual access control is enforced server-side.
 
 ## Reporting a Vulnerability
 
