@@ -17,7 +17,7 @@
     <img src="https://img.shields.io/badge/LAUNCH_APP-OPEN_PEAK-10b981?style=for-the-badge&logo=googlechrome&logoColor=white" alt="Launch PEAK" />
   </a>
   <a href="https://github.com/NotRachittt/PEAK-Personal-Education-Academic-Keeper/releases">
-    <img src="https://img.shields.io/badge/RELEASE-v2.9.0-18181b?style=for-the-badge" alt="Version v2.9.0" />
+    <img src="https://img.shields.io/badge/RELEASE-v3.0.0-18181b?style=for-the-badge" alt="Version v3.0.0" />
   </a>
   <a href="https://github.com/NotRachittt/PEAK-Personal-Education-Academic-Keeper/stargazers">
     <img src="https://img.shields.io/github/stars/NotRachittt/PEAK-Personal-Education-Academic-Keeper?style=for-the-badge&color=18181b&labelColor=09090b" alt="GitHub Stars" />
@@ -33,6 +33,7 @@
   <img src="https://img.shields.io/badge/Tailwind_CSS-18181b?style=flat-square&logo=tailwindcss&logoColor=38bdf8" alt="Tailwind CSS" />
   <img src="https://img.shields.io/badge/GSAP-18181b?style=flat-square&logo=greensock&logoColor=88ce02" alt="GSAP" />
   <img src="https://img.shields.io/badge/Firebase-18181b?style=flat-square&logo=firebase&logoColor=ffca28" alt="Firebase" />
+  <img src="https://img.shields.io/badge/PWA-Offline_Ready-18181b?style=flat-square&logo=pwa&logoColor=10b981" alt="PWA Offline Ready" />
 </p>
 
 <br />
@@ -40,6 +41,7 @@
 <p>
   <a href="#interface-preview">Preview</a> ·
   <a href="#core-capabilities">Features</a> ·
+  <a href="#install-first-pwa--offline-mode">PWA</a> ·
   <a href="#under-the-hood-the-math">Math Engine</a> ·
   <a href="#system-architecture">Architecture</a> ·
   <a href="#security--performance">Security</a> ·
@@ -58,7 +60,7 @@ Every engineering semester turns into the same three spreadsheets and half-baked
 2. *"If I bunk tomorrow's 9 AM lecture, do I drop below 75%?"*
 3. *"What happens to my overall CGPA across 8 semesters?"*
 
-**PEAK** replaces all of that with a single, fast, mobile-first workspace tailored to **VIT Mumbai's curriculum** — synced across devices, locked to your Google account, and built with native-feeling motion instead of clunky forms.
+**PEAK** replaces all of that with a single, fast, mobile-first workspace tailored to **VIT Mumbai's curriculum** — installable as a full-screen offline PWA on Android & iOS, synced across devices, locked to your Google account, and built with native-feeling motion instead of clunky forms.
 
 ---
 
@@ -75,7 +77,7 @@ Every engineering semester turns into the same three spreadsheets and half-baked
   </table>
 </div>
 
-> **Live Build:** Experience the full mobile-first interface directly at [**notrachittt.github.io/PEAK**](https://notrachittt.github.io/PEAK-Personal-Education-Academic-Keeper/) *(best experienced on mobile or a `360×800` viewport)*.
+> **Live Build:** Open [**notrachittt.github.io/PEAK**](https://notrachittt.github.io/PEAK-Personal-Education-Academic-Keeper/) on mobile to install the full-screen app (1-tap on Android Chrome, 3-tap guide on iOS Safari), or use the web view directly on Desktop/Laptop.
 
 ---
 
@@ -94,10 +96,10 @@ Every engineering semester turns into the same three spreadsheets and half-baked
     </td>
     <td width="50%" valign="top">
       <h3>75% Smart Attendance Radar</h3>
-      <p>Zero-friction daily attendance tracking built around real college timetables and sudden cancellations.</p>
+      <p>Zero-friction daily attendance tracking built around real college timetables, holidays, and sudden cancellations.</p>
       <ul>
         <li>Mon–Fri 12-hour timetable builder with custom frosted pickers & calendar</li>
-        <li>1-tap <b>All Attended</b>, Holiday toggles & <b>ESE Lock</b> mode</li>
+        <li>1-tap <b>All Attended</b>, auto-applied college holidays & <b>ESE Lock</b> mode</li>
         <li>Per-subject 75% compliance bars, live streak & auto log cleanup on slot deletion</li>
       </ul>
     </td>
@@ -123,6 +125,16 @@ Every engineering semester turns into the same three spreadsheets and half-baked
     </td>
   </tr>
 </table>
+
+---
+
+## Install-First PWA & Offline Mode
+
+PEAK runs as a standalone full-screen app on mobile with zero browser bars, custom titanium icons, and safe-area gesture spacing:
+
+* **Smart Mobile Install Gate (`InstallGate`):** Captures Android Chrome's install prompt early for a smooth 1-tap install, automatically guides in-app browsers (Instagram, Facebook, etc.) into Chrome/Safari, and displays a 3-tap visual guide on iPhone Safari.
+* **Post-Install Handoff:** Locks the mobile browser into a clean *"Check your Home Screen"* screen after installation (with a 1-tap reinstall reset if deleted), while keeping Desktop/Laptop web access completely open.
+* **Offline-First Engine:** Custom Service Worker asset caching paired with Firestore persistent offline storage lets you open PEAK and view your marks, timetable, and attendance even in Airplane Mode.
 
 ---
 
@@ -180,10 +192,11 @@ If Attendance <  75%:   Classes_Needed = ceil(3 × Conducted − 4 × Attended)
 
 ```mermaid
 flowchart LR
-    U[Student Device\nMobile / Desktop] -->|Google OAuth + App Check| A[Firebase Auth\nAuthorized Domains Lock]
+    U[Student Device\nPWA / Desktop] -->|Google OAuth + App Check| A[Firebase Auth\nAuthorized Domains Lock]
+    U -->|Offline Asset Cache| SW[Service Worker\n& Web Manifest]
     U -->|Instant UI State| R[React + Vite + GSAP\nClient Engine]
     R -->|Marks Input| D[600ms Debounce Buffer\nFlush on Sheet Close]
-    R -->|Attendance / Profile| F[(Cloud Firestore\nusers/uid)]
+    R -->|Attendance / Profile| F[(Cloud Firestore\nPersistent Offline Cache)]
     D -->|Batched Merge Write| F
     F -.->|Per-UID Validation\n& Role Lock| S[Firestore Security Rules]
 ```
@@ -198,7 +211,7 @@ users/{uid}
            ├── subjects[]        (ISA, 11-assignments, MSE 1/2, ESE, max limits, credits)
            ├── timetable         (Mon–Fri 12-hr slot mappings)
            ├── attendanceLogs    (YYYY-MM-DD → slot status | __holiday)
-           ├── reminders[]       (T-Minus deadlines, exams & vivas)
+           ├── deadlines[]       (T-Minus reminders, exams & vivas)
            └── manualSgpi        (optional override for prior semesters)
 ```
 
@@ -214,6 +227,7 @@ Designed to comfortably serve an entire college cohort (`500+` active students) 
 | **Firebase App Check** | Enforced with Google Cloud Fraud Defense (reCAPTCHA Enterprise) to block unauthorized API abuse. |
 | **Privilege Escalation Lock** | Students cannot self-modify `role`, `uid`, or `email` via DevTools; admin privileges are pinned to a verified admin account. |
 | **600ms Debounced Sync** | Rapid marks typing updates local state instantaneously while coalescing Firestore writes with guaranteed flush on drawer close. |
+| **Offline Cache & Batched Telemetry** | Service Worker + Firestore offline persistence ensure instant offline boot, while foreground usage writes flush in quota-safe 3-minute batches. |
 | **Domain Locking** | Firebase Auth OAuth redirects restricted strictly to authorized production and local dev origins. |
 
 ---
@@ -223,21 +237,24 @@ Designed to comfortably serve an entire college cohort (`500+` active students) 
 ```text
 PEAK-Personal-Education-Academic-Keeper/
 ├── assets/                     # Repo banner & showcase screenshots
-├── public/                     # Static icons & manifest assets
+├── public/                     # PWA manifest, Service Worker (sw.js) & custom titanium icons
 ├── src/
 │   ├── components/
+│   │   ├── InstallGate.jsx     # Install-first mobile PWA flow, Chrome/Safari handoff & iOS guide
 │   │   ├── HomeTab.jsx         # Live Lecture Monitor, T-Minus Reminders & Marquee Notice
 │   │   ├── PeakBuddy.jsx       # Interactive 2.5D Hoodie Cat Canvas companion
 │   │   ├── AttendanceTab.jsx   # Timetable, 1-tap check-in, custom calendar & compliance bars
 │   │   ├── StatsTab.jsx        # Multi-semester analytics & CGPA breakdown
 │   │   ├── SubjectDrawer.jsx   # Marks editor, Best-10/11 assignments & ESE Target Radar
+│   │   ├── KineticText.jsx     # Masked word-by-word blur-rise typography
 │   │   └── AdminConsole.jsx    # Role-gated student inspector, usage telemetry, bugs & broadcasts
 │   ├── data/
 │   │   └── vitTemplates.js     # 5-branch × 8-semester curriculum & SGPI math engine
-│   ├── App.jsx                 # Shell, GSAP transitions, history stack & cloud sync
-│   ├── firebase.js             # Firebase Auth, App Check & Firestore client initialization
+│   ├── App.jsx                 # Shell, PWA lifecycle, GSAP transitions, history stack & cloud sync
+│   ├── firebase.js             # Firebase Auth, App Check & persistent offline Firestore setup
 │   ├── index.css               # Design tokens, frosted glass surfaces & live motion backgrounds
 │   └── version.js              # Version metadata & structured changelog
+├── index.html                  # Early install-prompt capture, PWA meta tags & safe-area viewport
 ├── CHANGELOG.md
 ├── CONTRIBUTING.md
 ├── LICENSE
@@ -253,6 +270,7 @@ PEAK-Personal-Education-Academic-Keeper/
 | Layer | Technology |
 | :--- | :--- |
 | **Core UI** | React, Vite, Tailwind CSS |
+| **PWA & Offline** | Web App Manifest, Custom Service Worker, Firestore Persistent Cache |
 | **Motion & Icons** | GSAP (force3D, elastic physics), Canvas 2D, Lucide React |
 | **Typography** | `Sora` (Headers), `Plus Jakarta Sans` (UI & Tabular Numerals) |
 | **Backend & Security** | Firebase Auth (Google), Cloud Firestore, Firebase App Check |
@@ -282,7 +300,6 @@ npm run dev
 <summary><b>Build & Deploy to GitHub Pages</b></summary>
 
 ```bash
-npm run build
 npm run deploy
 ```
 
@@ -294,12 +311,12 @@ npm run deploy
 
 - [x] Credit-weighted VIT SGPI & CGPA engine (`5` branches × `8` semesters)
 - [x] Living Home Dashboard, 1-tap Best-10/11 Assignments & PeakBuddy
-- [x] Full Attendance module with custom calendar/pickers, streaks & ESE Lock
+- [x] Full Attendance module with custom calendar/pickers, streaks, auto-applied college holidays & ESE Lock
 - [x] Role-gated Admin Console, usage telemetry, Bug Inbox & Broadcasts
 - [x] Hardened per-UID Firestore rules, App Check & 600ms debounced sync
-- [ ] **College Holidays Auto-Apply** — auto-exclude Broadcast holidays in student Attendance & Home
-- [ ] **Marks Extras** — elective renaming & custom subject addition
-- [ ] **Android APK & Notifications** — Capacitor `.apk` build with pre-lecture reminders
+- [x] Install-First Full-Screen PWA (custom titanium icon, offline caching, Android/iOS flows & safe-area polish)
+- [ ] **Native Android `.apk` (Optional)** — Capacitor wrapper for background pre-lecture alarm notifications
+- [ ] **Admin Template Editor (Optional)** — manage branch subjects & grading cutoffs directly from Admin Console
 
 > See full details in [`ROADMAP.md`](./ROADMAP.md).
 
