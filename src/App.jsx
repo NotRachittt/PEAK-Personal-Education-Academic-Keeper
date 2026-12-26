@@ -495,6 +495,33 @@ export default function App() {
   const [idFlipped, setIdFlipped] = useState(false);
   const [exportToast, setExportToast] = useState("");
   const [shareToast, setShareToast] = useState("");
+  const [installPrompt, setInstallPrompt] = useState(null);
+  const [installGuideOpen, setInstallGuideOpen] = useState(false);
+  const [isInstalledApp, setIsInstalledApp] = useState(() => {
+    if (typeof window === "undefined") return false;
+    return (
+      window.matchMedia?.("(display-mode: standalone)").matches ||
+      window.navigator?.standalone === true
+    );
+  });
+
+  useEffect(() => {
+    const onBeforeInstall = (e) => {
+      e.preventDefault();
+      setInstallPrompt(e);
+    };
+    const onAppInstalled = () => {
+      setIsInstalledApp(true);
+      setInstallPrompt(null);
+      setInstallGuideOpen(false);
+    };
+    window.addEventListener("beforeinstallprompt", onBeforeInstall);
+    window.addEventListener("appinstalled", onAppInstalled);
+    return () => {
+      window.removeEventListener("beforeinstallprompt", onBeforeInstall);
+      window.removeEventListener("appinstalled", onAppInstalled);
+    };
+  }, []);
   const [prefsResetToast, setPrefsResetToast] = useState(false);
   const [creatorLiked, setCreatorLiked] = useState(loadHeartState);
   const [heartBurstKey, setHeartBurstKey] = useState(0);
@@ -772,7 +799,7 @@ export default function App() {
     const flush = () => {
       collect();
       const sec = Math.floor(pendingMs / 1000);
-      if (sec < 5) return;
+      if (sec < 15) return;
       pendingMs -= sec * 1000;
       setDoc(
         doc(db, "users", user.uid),
@@ -788,7 +815,7 @@ export default function App() {
 
     const timer = setInterval(() => {
       collect();
-      if (pendingMs >= 60000) flush();
+      if (pendingMs >= 180000) flush();
     }, 15000);
 
     document.addEventListener("visibilitychange", onVisibility);
@@ -1868,9 +1895,23 @@ export default function App() {
     vibrateTap();
     const shareData = {
       title: "PEAK — VIT Academic Tracker",
-      text: "Track your marks, 9-pointer targets & 75% attendance in one place:",
+text: "Track marks, 9-pointer targets & 75% attendance on PEAK (Tip: Add to Home Screen for full-screen app):",
       url: APP_SHARE_URL,
     };
+
+    const handleInstallApp = async () => {
+    vibrateTap();
+    if (installPrompt) {
+      installPrompt.prompt();
+      const { outcome } = await installPrompt.userChoice;
+      if (outcome === "accepted") {
+        setIsInstalledApp(true);
+        setInstallPrompt(null);
+      }
+      return;
+    }
+    setInstallGuideOpen((prev) => !prev);
+  };
 
     if (navigator.share) {
       try {
@@ -2726,6 +2767,53 @@ export default function App() {
                       </div>
                       <ChevronRight size={16} className="text-theme-muted shrink-0" />
                     </button>
+
+                    {!isInstalledApp && (
+                    <div className="glass-card rounded-2xl overflow-hidden">
+                      <button
+                        type="button"
+                        onClick={handleInstallApp}
+                        className="w-full glass-card-interactive active:scale-[0.99] px-4 py-4 flex items-center justify-between cursor-pointer"
+                      >
+                        <div className="flex items-center gap-3">
+                          <Smartphone size={18} className="text-emerald-400" />
+                          <div className="text-left">
+                            <span className="text-sm font-semibold text-theme block">
+                              Install PEAK App
+                            </span>
+                            <span className="text-[11px] text-theme-sub">
+                              {installPrompt
+                                ? "1-tap full-screen install (no browser bar)"
+                                : "Add to Home Screen for Android & iPhone"}
+                            </span>
+                          </div>
+                        </div>
+                        <ChevronRight
+                          size={16}
+                          className={`text-theme-muted transition-transform duration-200 ${
+                            installGuideOpen ? "rotate-90" : ""
+                          }`}
+                        />
+                      </button>
+
+                      {installGuideOpen && (
+                        <div className="px-4 pb-4 pt-1 border-t border-white/10 space-y-2 text-[11px] text-theme-sub">
+                          <p>
+                            <span className="text-theme font-semibold">iPhone (Safari):</span>{" "}
+                            Tap the <span className="text-theme font-medium">Share</span> button at the bottom →{" "}
+                            <span className="text-theme font-medium">Add to Home Screen</span> →{" "}
+                            <span className="text-theme font-medium">Add</span>.
+                          </p>
+                          <p>
+                            <span className="text-theme font-semibold">Android (Chrome):</span>{" "}
+                            Tap <span className="text-theme font-medium">⋮</span> (top-right) →{" "}
+                            <span className="text-theme font-medium">Install app</span> or{" "}
+                            <span className="text-theme font-medium">Add to Home screen</span>.
+                          </p>
+                        </div>
+                      )}
+                    </div>
+                  )}
 
                     <button
                       type="button"
@@ -3679,7 +3767,10 @@ export default function App() {
       </div>
 
       {/* 5-Icon Floating Frosted Liquid Glass Capsule Bottom Nav */}
-      <div className="fixed bottom-5 inset-x-0 z-40 px-4 pointer-events-none">
+      <div
+        className="fixed inset-x-0 z-40 px-4 pointer-events-none"
+        style={{ bottom: "calc(16px + env(safe-area-inset-bottom, 0px))" }}
+      >
         <nav
           ref={navCapsuleRef}
           className="nav-capsule-squash max-w-[356px] mx-auto pointer-events-auto glass-capsule backdrop-blur-xl rounded-full p-1.5"
