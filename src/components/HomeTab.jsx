@@ -143,10 +143,11 @@ function summarizeDayLog(dLog, activeSlotIds) {
   return { present, absent, cancelled, holiday: false };
 }
 
-function getBunkVerdict(stat) {
+  function getBunkVerdict(stat) {
   if (!stat || stat.conducted === 0) return null;
-  const pct = Math.round((stat.attended / stat.conducted) * 100);
-  if ((stat.attended / stat.conducted) * 100 >= 75) {
+  const rawPct = (stat.attended / stat.conducted) * 100;
+  const pct = (Math.floor(rawPct * 10) / 10).toFixed(1);
+  if (rawPct >= 75) {
     const canSkip = Math.floor(stat.attended / 0.75 - stat.conducted);
     if (canSkip > 0) {
       return {

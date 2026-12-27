@@ -6,7 +6,7 @@ import {
   deleteUser,
   reauthenticateWithPopup,
 } from "firebase/auth";
-import { doc, getDoc, setDoc, deleteDoc, collection, addDoc, serverTimestamp, increment } from "firebase/firestore";
+import { doc, getDoc, onSnapshot, setDoc, deleteDoc, collection, addDoc, serverTimestamp, increment } from "firebase/firestore";
 import gsap from "gsap";
 import { auth, googleProvider, db } from "./firebase";
 import {
@@ -472,6 +472,7 @@ export default function App() {
   const [prefs, setPrefs] = useState(loadPrefs);
   const [user, setUser] = useState(null);
   const [profile, setProfile] = useState(null);
+  profileRef.current = profile;
   const [viewingSem, setViewingSem] = useState(4);
   const [loading, setLoading] = useState(true);
 
@@ -496,6 +497,15 @@ export default function App() {
   const [idFlipped, setIdFlipped] = useState(false);
   const [exportToast, setExportToast] = useState("");
   const [shareToast, setShareToast] = useState("");
+  const [syncError, setSyncError] = useState("");
+  const syncErrorTimerRef = useRef(null);
+  const profileRef = useRef(null);
+
+  const handleSyncError = () => {
+    setSyncError("Couldn't sync changes. Check your connection.");
+    if (syncErrorTimerRef.current) clearTimeout(syncErrorTimerRef.current);
+    syncErrorTimerRef.current = setTimeout(() => setSyncError(""), 3500);
+  };
   const [installPrompt, setInstallPrompt] = useState(() =>
     typeof window !== "undefined" ? window.__peakInstallPrompt || null : null
   );
@@ -753,40 +763,66 @@ export default function App() {
     }
   }, [prefs.theme, prefs.reducedMotion]);
 
-  // Auth & Profile Listener
+
+  // Auth & Live Profile Listener (Real-time multi-device sync)
   useEffect(() => {
-    const unsub = onAuthStateChanged(auth, async (u) => {
+    let unsubProfile = null;
+    let initialSemSet = false;
+
+    const unsubAuth = onAuthStateChanged(auth, (u) => {
+      if (unsubProfile) {
+        unsubProfile();
+        unsubProfile = null;
+      }
+      initialSemSet = false;
       setUser(u);
+
       if (u) {
         setFullName(u.displayName?.split(" ")[0] || "");
-        const snap = await getDoc(doc(db, "users", u.uid));
-        if (snap.exists()) {
-          const normalized = normalizeProfile(snap.data());
-          setProfile(normalized);
-          setViewingSem(normalized.currentSem);
-          getDoc(doc(db, "settings", "global"))
-            .then((gSnap) => {
-              if (!gSnap.exists()) return;
-              const g = gSnap.data() || {};
-              setGlobalConfig({
-                notice: g.notice?.active ? g.notice : null,
-                holidays: Array.isArray(g.holidays) ? g.holidays : [],
-              });
-            })
-            .catch(() => { });
 
-          try {
-            if (localStorage.getItem(PRIVACY_AFTER_SIGNIN_KEY) === "1") {
-              localStorage.removeItem(PRIVACY_AFTER_SIGNIN_KEY);
-              setPrivacyOpen(true);
+        getDoc(doc(db, "settings", "global"))
+          .then((gSnap) => {
+            if (!gSnap.exists()) return;
+            const g = gSnap.data() || {};
+            setGlobalConfig({
+              notice: g.notice?.active ? g.notice : null,
+              holidays: Array.isArray(g.holidays) ? g.holidays : [],
+            });
+          })
+          .catch(() => { });
+
+        unsubProfile = onSnapshot(
+          doc(db, "users", u.uid),
+          (snap) => {
+            if (initialSemSet && pendingMarkPatchRef.current) return;
+            if (snap.exists()) {
+              const normalized = normalizeProfile(snap.data());
+              profileRef.current = normalized;
+              setProfile(normalized);
+              if (!initialSemSet) {
+                initialSemSet = true;
+                setViewingSem(normalized.currentSem);
+                try {
+                  if (localStorage.getItem(PRIVACY_AFTER_SIGNIN_KEY) === "1") {
+                    localStorage.removeItem(PRIVACY_AFTER_SIGNIN_KEY);
+                    setPrivacyOpen(true);
+                  }
+                } catch {
+                  // ignore
+                }
+              }
+            } else {
+              profileRef.current = null;
+              setProfile(null);
             }
-          } catch {
-            // ignore storage access issues
+            setLoading(false);
+          },
+          () => {
+            setLoading(false);
           }
-        } else {
-          setProfile(null);
-        }
+        );
       } else {
+        profileRef.current = null;
         setProfile(null);
         setSignOutOpen(false);
         setSettingsOpen(false);
@@ -797,13 +833,16 @@ export default function App() {
         setPrevSemPromptOpen(false);
         setPrivacyOpen(false);
         setAdminOpen(false);
-
         pendingPrivacyAfterPrevSemRef.current = false;
         historyReadyRef.current = false;
+        setLoading(false);
       }
-      setLoading(false);
     });
-    return () => unsub();
+
+    return () => {
+      if (unsubProfile) unsubProfile();
+      unsubAuth();
+    };
   }, []);
 
   // Silent Foreground Usage Tracker (Admin-only metric, 60s batched)
@@ -935,10 +974,10 @@ export default function App() {
       }
     }
 
-        setProfile((prev) => ({ ...prev, ...cloudPatch }));
+    setProfile((prev) => ({ ...prev, ...cloudPatch }));
     setDoc(doc(db, "users", user.uid), cloudPatch, {
       mergeFields: Object.keys(cloudPatch),
-    }).catch(() => {});
+    }).catch(() => { });
   };
 
   const flushPendingMarks = async () => {
@@ -1457,6 +1496,7 @@ export default function App() {
   };
 
   const selectViewingSem = (semNum, jumpToMarks = false) => {
+    flushPendingMarks();
     vibrateTap();
     setViewingSem(semNum);
     setActiveCode(null);
@@ -1620,13 +1660,13 @@ export default function App() {
       nextSemesters[semKey] = { ...existing, manualSgpi: String(clamped) };
     });
 
-        setProfile((prev) => ({ ...prev, semesters: nextSemesters }));
+    setProfile((prev) => ({ ...prev, semesters: nextSemesters }));
     closePrevSemPrompt();
     setDoc(
       doc(db, "users", user.uid),
       { semesters: nextSemesters },
       { mergeFields: ["semesters"] }
-    ).catch(() => {});
+    ).catch(() => { });
   };
 
   const handleSubmitBugReport = async (e) => {
@@ -1858,40 +1898,50 @@ export default function App() {
     }
   };
 
-  const handleUpdateProfile = async (e) => {
+  const handleUpdateProfile = (e) => {
     e.preventDefault();
+    const cur = profileRef.current;
+    if (!cur || !user) return;
     const nextSem = Number(editForm.currentSem) || 1;
     const nextBranch = normalizeBranch(editForm.branch);
     const nextKey = String(nextSem);
-    const nextSemesters = { ...(profile.semesters || {}) };
-    const branchChanged = nextBranch !== normalizeBranch(profile.branch);
+    const nextSemesters = { ...(cur.semesters || {}) };
+    const branchChanged = nextBranch !== normalizeBranch(cur.branch);
+    const semNeedsInit =
+      !nextSemesters[nextKey] || editForm.resetSubjects || branchChanged;
 
-    if (!nextSemesters[nextKey] || editForm.resetSubjects || branchChanged) {
+    if (semNeedsInit) {
       nextSemesters[nextKey] = {
         ...(nextSemesters[nextKey] || emptySemBucket(nextBranch, nextSem)),
         subjects: buildBranchSemSubjects(nextBranch, nextSem),
       };
     }
 
-    const patch = {
-      name: editForm.name.trim() || profile.name,
+    const baseFields = {
+      name: editForm.name.trim() || cur.name,
       rollNo: editForm.rollNo.trim(),
       branch: nextBranch,
       currentSem: nextSem,
       targetPointer: Number(editForm.targetPointer) || 9.0,
-      semesters: nextSemesters,
       subjects: nextSemesters[nextKey].subjects || [],
     };
 
-    await setDoc(doc(db, "users", user.uid), patch, { merge: true });
-    setProfile((prev) => ({ ...prev, ...patch }));
-    setViewingSem(nextSem);
-        setProfile((prev) => ({ ...prev, ...patch }));
+    const nextProfile = { ...cur, ...baseFields, semesters: nextSemesters };
+    const cloudPatch = semNeedsInit
+      ? { ...baseFields, semesters: { [nextKey]: nextSemesters[nextKey] } }
+      : baseFields;
+    const mergeFields = semNeedsInit
+      ? [...Object.keys(baseFields), `semesters.${nextKey}`]
+      : Object.keys(baseFields);
+
+    profileRef.current = nextProfile;
+    setProfile(nextProfile);
     setViewingSem(nextSem);
     closeAccountSheet();
-    setDoc(doc(db, "users", user.uid), patch, {
-      mergeFields: Object.keys(patch),
-    }).catch(() => {});
+
+    setDoc(doc(db, "users", user.uid), cloudPatch, { mergeFields }).catch(
+      handleSyncError
+    );
   };
 
   const handlePermanentDelete = async () => {
@@ -1940,28 +1990,48 @@ export default function App() {
   };
 
   const updateMark = (code, fieldOrPatch, value) => {
-    if (!profile || !user) return;
+    const cur = profileRef.current;
+    if (!cur || !user) return;
+    const key = String(viewingSem);
+    const existing = cur.semesters?.[key];
+    const currentSubs =
+      existing && Array.isArray(existing.subjects) && existing.subjects.length > 0
+        ? existing.subjects
+        : buildBranchSemSubjects(cur.branch, viewingSem);
+
     const patch =
       typeof fieldOrPatch === "object" && fieldOrPatch !== null
         ? fieldOrPatch
         : { [fieldOrPatch]: value };
-    const updated = subjects.map((s) =>
+
+    const updated = currentSubs.map((s) =>
       s.code === code ? { ...s, ...patch } : s
     );
-    const key = String(viewingSem);
+
     const baseBucket = {
-      ...emptySemBucket(profile.branch, viewingSem),
-      ...(profile.semesters?.[key] || {}),
+      ...emptySemBucket(cur.branch, viewingSem),
+      ...(existing || {}),
       subjects: updated,
     };
-    const nextSemesters = { ...(profile.semesters || {}), [key]: baseBucket };
-    const cloudPatch = { semesters: nextSemesters };
-    if (Number(viewingSem) === Number(profile.currentSem)) {
-      cloudPatch.subjects = updated;
-    }
 
-    setProfile((prev) => ({ ...prev, ...cloudPatch }));
-    pendingMarkPatchRef.current = cloudPatch;
+    const isCurrent = Number(viewingSem) === Number(cur.currentSem);
+    const nextProfile = {
+      ...cur,
+      semesters: { ...(cur.semesters || {}), [key]: baseBucket },
+      ...(isCurrent ? { subjects: updated } : {}),
+    };
+
+    const cloudPatch = {
+      semesters: { [key]: { subjects: updated } },
+      ...(isCurrent ? { subjects: updated } : {}),
+    };
+    const mergeFields = isCurrent
+      ? [`semesters.${key}.subjects`, "subjects"]
+      : [`semesters.${key}.subjects`];
+
+    profileRef.current = nextProfile;
+    setProfile(nextProfile);
+    pendingMarkPatchRef.current = { cloudPatch, mergeFields };
 
     if (markSaveTimerRef.current) clearTimeout(markSaveTimerRef.current);
     markSaveTimerRef.current = setTimeout(() => {
@@ -4316,6 +4386,13 @@ export default function App() {
         onUpdate={updateMark}
         onVibrate={vibrateTap}
       />
+      {syncError && (
+        <div className="fixed top-4 inset-x-0 z-[70] flex justify-center px-4 pointer-events-none">
+          <div className="glass-card rounded-full px-4 py-2 text-xs font-medium text-rose-400 border border-rose-500/30 shadow-xl">
+            {syncError}
+          </div>
+        </div>
+      )}
     </div>
   );
 }
