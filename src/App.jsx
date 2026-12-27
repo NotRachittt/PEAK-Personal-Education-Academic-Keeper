@@ -935,8 +935,10 @@ export default function App() {
       }
     }
 
-    setProfile((prev) => ({ ...prev, ...cloudPatch }));
-    await setDoc(doc(db, "users", user.uid), cloudPatch, { merge: true });
+        setProfile((prev) => ({ ...prev, ...cloudPatch }));
+    setDoc(doc(db, "users", user.uid), cloudPatch, {
+      mergeFields: Object.keys(cloudPatch),
+    }).catch(() => {});
   };
 
   const flushPendingMarks = async () => {
@@ -1618,9 +1620,13 @@ export default function App() {
       nextSemesters[semKey] = { ...existing, manualSgpi: String(clamped) };
     });
 
-    await setDoc(doc(db, "users", user.uid), { semesters: nextSemesters }, { merge: true });
-    setProfile((prev) => ({ ...prev, semesters: nextSemesters }));
+        setProfile((prev) => ({ ...prev, semesters: nextSemesters }));
     closePrevSemPrompt();
+    setDoc(
+      doc(db, "users", user.uid),
+      { semesters: nextSemesters },
+      { mergeFields: ["semesters"] }
+    ).catch(() => {});
   };
 
   const handleSubmitBugReport = async (e) => {
@@ -1880,7 +1886,12 @@ export default function App() {
     await setDoc(doc(db, "users", user.uid), patch, { merge: true });
     setProfile((prev) => ({ ...prev, ...patch }));
     setViewingSem(nextSem);
+        setProfile((prev) => ({ ...prev, ...patch }));
+    setViewingSem(nextSem);
     closeAccountSheet();
+    setDoc(doc(db, "users", user.uid), patch, {
+      mergeFields: Object.keys(patch),
+    }).catch(() => {});
   };
 
   const handlePermanentDelete = async () => {
