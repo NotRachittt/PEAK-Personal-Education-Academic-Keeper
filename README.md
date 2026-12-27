@@ -282,7 +282,7 @@ PEAK-Personal-Education-Academic-Keeper/
 
 ```bash
 # 1. Clone the repository
-git clone [https://github.com/NotRachittt/PEAK-Personal-Education-Academic-Keeper.git](https://github.com/NotRachittt/PEAK-Personal-Education-Academic-Keeper.git)
+git clone https://github.com/NotRachittt/PEAK-Personal-Education-Academic-Keeper.git
 cd PEAK-Personal-Education-Academic-Keeper
 
 # 2. Install dependencies

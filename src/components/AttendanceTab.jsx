@@ -1510,13 +1510,17 @@ export default function AttendanceTab({
         {/* =====================================================
             2. SUBJECTS TAB (Per-Subject 75% Breakdown)
             ===================================================== */}
-        {subTab === "stats" && (
+                {subTab === "stats" && (
           <div className="space-y-2.5">
             {Object.values(subjectStats).map((s) => {
+              const rawPct =
+                s.conducted > 0 ? (s.attended / s.conducted) * 100 : null;
               const pctNum =
-                s.conducted > 0 ? Math.round((s.attended / s.conducted) * 100) : null;
+                rawPct === null ? null : Math.floor(rawPct * 10) / 10;
+              const isSafe = rawPct !== null && rawPct >= 75;
               const ins = getSubjectInsight(s.attended, s.conducted);
-              const fillWidth = pctNum === null ? 0 : Math.min(100, Math.max(0, pctNum));
+              const fillWidth =
+                rawPct === null ? 0 : Math.min(100, Math.max(0, rawPct));
 
               return (
                 <div key={s.code} className="glass-card rounded-2xl p-4 space-y-2.5">
@@ -1532,12 +1536,12 @@ export default function AttendanceTab({
                       <span
                         className={`font-mono text-lg font-bold leading-none ${pctNum === null
                             ? "text-theme-muted"
-                            : pctNum >= 75
+                            : isSafe
                               ? "text-theme"
                               : "text-rose-500"
                           }`}
                       >
-                        {pctNum === null ? "--" : `${pctNum}%`}
+                        {pctNum === null ? "--" : `${pctNum.toFixed(1)}%`}
                       </span>
                       <span
                         className={`text-[10px] font-mono font-semibold px-2 py-0.5 rounded-full ${pctNum === null
@@ -1559,7 +1563,7 @@ export default function AttendanceTab({
                     <div
                       className={`h-full rounded-full transition-all duration-500 ${pctNum === null
                           ? "bg-transparent"
-                          : pctNum >= 75
+                          : isSafe
                             ? "bg-emerald-500"
                             : "bg-rose-500"
                         }`}
