@@ -312,7 +312,7 @@ export default function PeakBuddy({ onVibrate }) {
     };
 
     const resize = () => {
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
       const rect = canvas.getBoundingClientRect();
       if (!rect.width || !rect.height) return;
       canvas.width = Math.round(rect.width * dpr);
@@ -2263,6 +2263,9 @@ export default function PeakBuddy({ onVibrate }) {
     };
 
     let rafId = 0;
+        let isVisible = true;
+    let isInView = true;
+
     let lastTs = performance.now();
 
     const frame = (ts) => {
@@ -2279,15 +2282,46 @@ export default function PeakBuddy({ onVibrate }) {
       drawForegroundAndParticles();
       ctx.restore();
 
-      rafId = requestAnimationFrame(frame);
+      if (isVisible && isInView) {
+        rafId = requestAnimationFrame(frame);
+      } else {
+        rafId = 0;
+      }
     };
 
     rafId = requestAnimationFrame(frame);
 
+        const startLoop = () => {
+      if (!rafId && isVisible && isInView) {
+        lastTs = performance.now();
+        rafId = requestAnimationFrame(frame);
+      }
+    };
+
+    const onVisibility = () => {
+      isVisible = !document.hidden;
+      if (isVisible) startLoop();
+    };
+    document.addEventListener("visibilitychange", onVisibility);
+
+    const io = new IntersectionObserver(
+      ([entry]) => {
+        isInView = Boolean(entry?.isIntersecting);
+        if (isInView) startLoop();
+      },
+      { threshold: 0.05 }
+    );
+    io.observe(canvas);
+
+    startLoop();
+
     return () => {
       cancelAnimationFrame(rafId);
       ro.disconnect();
+      io.disconnect();
+      document.removeEventListener("visibilitychange", onVisibility);
     };
+
   }, []);
 
   const handleTap = () => {

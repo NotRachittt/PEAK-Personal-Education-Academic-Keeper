@@ -1024,6 +1024,7 @@ export default function App() {
   useEffect(() => {
     if (!profile) return;
     let rafId = 0;
+    let lastKey = "";
 
     const syncScroll = () => {
       rafId = 0;
@@ -1035,16 +1036,21 @@ export default function App() {
       const p = Math.min(1, Math.max(0, scrollTop / 64));
       const exitP = Math.min(1, Math.max(0, (scrollTop - 44) / 60));
       const blurOpacity = Math.min(1, Math.max(0, scrollTop / 20));
+      const key = `${p.toFixed(3)}|${exitP.toFixed(3)}|${blurOpacity.toFixed(3)}`;
+      if (key === lastKey) return;
+      lastKey = key;
+
       if (appShellRef.current) {
-        appShellRef.current.style.setProperty("--scroll-p", p.toFixed(4));
-        appShellRef.current.style.setProperty("--exit-p", exitP.toFixed(4));
-        appShellRef.current.style.setProperty("--top-blur-o", blurOpacity.toFixed(4));
+        appShellRef.current.style.setProperty("--scroll-p", p.toFixed(3));
+        appShellRef.current.style.setProperty("--exit-p", exitP.toFixed(3));
+        appShellRef.current.style.setProperty("--top-blur-o", blurOpacity.toFixed(3));
       }
       if (headerBarRef.current) {
         headerBarRef.current.style.pointerEvents =
           !settingsOpen && exitP > 0.85 ? "none" : "auto";
       }
     };
+
 
     const onScroll = () => {
       if (!rafId) rafId = window.requestAnimationFrame(syncScroll);
@@ -1091,17 +1097,16 @@ export default function App() {
         );
       }
 
-      gsap.fromTo(
+            gsap.fromTo(
         ".soothe-enter",
-        { opacity: 0, y: 14, filter: "blur(3px)" },
+        { opacity: 0, y: 12 },
         {
           opacity: 1,
           y: 0,
-          filter: "blur(0px)",
-          duration: 0.4,
-          stagger: 0.045,
+          duration: 0.28,
+          stagger: 0.025,
           ease: "power3.out",
-          clearProps: "transform,filter",
+          clearProps: "transform",
         }
       );
     }, viewRef);
@@ -1110,165 +1115,12 @@ export default function App() {
   }, [tab, settingsOpen, viewingSem, profile, navMotion, prefs.reducedMotion]);
 
   // Elastic Top & Bottom Scroll Resistance (Touch + Wheel) + iOS Pinch Zoom Lock
+  // Lock iOS Pinch Zoom (keeps native 90Hz/120Hz browser scroll unblocked)
   useEffect(() => {
     const preventGesture = (e) => e.preventDefault();
     document.addEventListener("gesturestart", preventGesture, { passive: false });
-
-    const rubberBand = (dist, max = 110, coeff = 0.55) => {
-      const abs = Math.abs(dist);
-      return Math.sign(dist) * ((coeff * max * abs) / (max + coeff * abs));
-    };
-
-    const getScrollBounds = () => {
-      const scrollTop =
-        window.scrollY ||
-        document.documentElement.scrollTop ||
-        document.body.scrollTop ||
-        0;
-      const maxScroll = Math.max(
-        0,
-        document.documentElement.scrollHeight - window.innerHeight
-      );
-      return {
-        atTop: scrollTop <= 2,
-        atBottom: scrollTop >= maxScroll - 4,
-      };
-    };
-
-    const springBackY = () => {
-      const es = elasticStateRef.current;
-      es.active = false;
-      es.edge = null;
-      es.pull = 0;
-      if (!viewRef.current) return;
-      gsap.killTweensOf(viewRef.current);
-      gsap.to(viewRef.current, {
-        y: 0,
-        duration: 0.48,
-        ease: "elastic.out(1, 0.74)",
-        clearProps: "transform",
-      });
-    };
-
-    const onTouchStart = (e) => {
-      if (!viewRef.current || !profile || anySheetOpen || semMenuOpen || prefs.reducedMotion) {
-        return;
-      }
-      if (e.touches.length !== 1) return;
-      if (e.target.closest("input, textarea, select, .overflow-x-auto")) return;
-
-      const t = e.touches[0];
-      const es = elasticStateRef.current;
-      es.startX = t.clientX;
-      es.startY = t.clientY;
-      es.lastY = t.clientY;
-      es.axis = null;
-      es.active = false;
-      es.edge = null;
-      es.pull = 0;
-      es.tracking = true;
-    };
-
-    const onTouchMove = (e) => {
-      const es = elasticStateRef.current;
-      if (!es.tracking || !viewRef.current || e.touches.length !== 1) return;
-
-      const t = e.touches[0];
-      const dx = t.clientX - es.startX;
-      const dy = t.clientY - es.startY;
-      const stepY = t.clientY - es.lastY;
-      es.lastY = t.clientY;
-
-      if (es.axis === null && Math.hypot(dx, dy) > 6) {
-        es.axis = Math.abs(dx) > Math.abs(dy) * 1.2 ? "x" : "y";
-      }
-      if (es.axis !== "y") return;
-
-      const { atTop, atBottom } = getScrollBounds();
-
-      if (!es.active) {
-        if (atTop && stepY > 0.3) {
-          es.active = true;
-          es.edge = "top";
-          es.anchorY = t.clientY - stepY;
-        } else if (atBottom && stepY < -0.3) {
-          es.active = true;
-          es.edge = "bottom";
-          es.anchorY = t.clientY - stepY;
-        }
-      }
-
-      if (es.active) {
-        const rawPull = t.clientY - es.anchorY;
-        if (
-          (es.edge === "top" && rawPull < 0) ||
-          (es.edge === "bottom" && rawPull > 0)
-        ) {
-          es.active = false;
-          es.edge = null;
-          es.pull = 0;
-          gsap.set(viewRef.current, { y: 0, clearProps: "transform" });
-          return;
-        }
-
-        if (e.cancelable) e.preventDefault();
-        const dampedY = rubberBand(rawPull);
-        es.pull = dampedY;
-        gsap.killTweensOf(viewRef.current);
-        gsap.set(viewRef.current, { y: dampedY });
-      }
-    };
-
-    const onTouchEnd = () => {
-      const es = elasticStateRef.current;
-      if (!es.tracking) return;
-      es.tracking = false;
-      if (es.active || es.pull !== 0) {
-        springBackY();
-      }
-    };
-
-    const onWheel = (e) => {
-      if (!viewRef.current || !profile || anySheetOpen || semMenuOpen || prefs.reducedMotion) {
-        return;
-      }
-      if (Math.abs(e.deltaY) < Math.abs(e.deltaX)) return;
-
-      const { atTop, atBottom } = getScrollBounds();
-      if ((atTop && e.deltaY < 0) || (atBottom && e.deltaY > 0)) {
-        const es = elasticStateRef.current;
-        es.wheelPull = Math.max(-240, Math.min(240, es.wheelPull - e.deltaY * 0.55));
-        const damped = rubberBand(es.wheelPull);
-
-        gsap.killTweensOf(viewRef.current);
-        gsap.set(viewRef.current, { y: damped });
-
-        if (es.wheelTimer) clearTimeout(es.wheelTimer);
-        es.wheelTimer = setTimeout(() => {
-          es.wheelPull = 0;
-          springBackY();
-        }, 115);
-      }
-    };
-
-    window.addEventListener("touchstart", onTouchStart, { passive: true });
-    window.addEventListener("touchmove", onTouchMove, { passive: false });
-    window.addEventListener("touchend", onTouchEnd, { passive: true });
-    window.addEventListener("touchcancel", onTouchEnd, { passive: true });
-    window.addEventListener("wheel", onWheel, { passive: true });
-
-    return () => {
-      document.removeEventListener("gesturestart", preventGesture);
-      window.removeEventListener("touchstart", onTouchStart);
-      window.removeEventListener("touchmove", onTouchMove);
-      window.removeEventListener("touchend", onTouchEnd);
-      window.removeEventListener("touchcancel", onTouchEnd);
-      window.removeEventListener("wheel", onWheel);
-      if (elasticStateRef.current.wheelTimer) {
-        clearTimeout(elasticStateRef.current.wheelTimer);
-      }
-    };
-  }, [profile, anySheetOpen, semMenuOpen, prefs.reducedMotion]);
+    return () => document.removeEventListener("gesturestart", preventGesture);
+  }, []);
 
   // Liquid Glass Swiping Capsule Indicator Animation (5 tabs + Squashy Motion)
   const activeNavIndex = NAV_ITEMS.findIndex((n) => n.id === tab);

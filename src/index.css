@@ -320,19 +320,8 @@ html.light {
 }
 
 .prog-blur-band {
-  position: absolute;
-  left: 0;
-  right: 0;
-  pointer-events: none;
-  transform: translate3d(0, 0, 0);
+  display: none;
 }
-
-.top-band-1 { top: 0; height: 100%; backdrop-filter: blur(1.5px); -webkit-backdrop-filter: blur(1.5px); }
-.top-band-2 { top: 0; height: 82%; backdrop-filter: blur(2.5px); -webkit-backdrop-filter: blur(2.5px); }
-.top-band-3 { top: 0; height: 64%; backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px); }
-.top-band-4 { top: 0; height: 48%; backdrop-filter: blur(6.5px); -webkit-backdrop-filter: blur(6.5px); }
-.top-band-5 { top: 0; height: 32%; backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
-.top-band-6 { top: 0; height: 18%; backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); }
 
 .top-blur-tint {
   position: absolute;
@@ -462,18 +451,15 @@ html.light {
    ========================================================= */
 .stage-focus-content {
   transform-origin: center top;
-  transition:
-    transform 0.38s cubic-bezier(0.22, 1, 0.36, 1),
-    opacity 0.32s ease,
-    filter 0.32s ease;
+  transition: transform 0.32s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.28s ease;
 }
 
 .stage-focus-content.is-staged {
-  transform: scale(0.968) translate3d(0, 4px, 0);
+  transform: scale(0.97) translate3d(0, 4px, 0);
   opacity: 0.58;
-  filter: blur(1.2px);
   pointer-events: none;
 }
+
 
 /* =========================================================
    LIQUID GLASS SURFACES
@@ -493,7 +479,7 @@ html.light {
 
 .glass-capsule {
   background: var(--capsule-bg);
-  backdrop-filter: blur(22px) saturate(185%);
+  backdrop-filter: blur(14px) saturate(150%);
   -webkit-backdrop-filter: blur(22px) saturate(185%);
   border: 1px solid var(--capsule-border);
   box-shadow:
@@ -512,8 +498,8 @@ html.light {
 
 .glass-sheet {
   background: var(--sheet-bg);
-  backdrop-filter: blur(32px) saturate(175%);
-  -webkit-backdrop-filter: blur(32px) saturate(175%);
+  backdrop-filter: blur(16px) saturate(150%);
+  -webkit-backdrop-filter: blur(16px) saturate(150%);
   border-top: 1px solid var(--sheet-border);
   box-shadow:
     inset 0 1px 0 var(--glass-card-inset),
@@ -729,12 +715,10 @@ html.light {
   0% {
     opacity: 0;
     transform: translate3d(-6px, -8px, 0) scale(0.84);
-    filter: blur(4px);
   }
   100% {
     opacity: 1;
     transform: translate3d(0, 0, 0) scale(1);
-    filter: blur(0px);
   }
 }
 
