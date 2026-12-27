@@ -1,10 +1,9 @@
 import { useEffect, useMemo, useState } from "react";
 import {
   Download,
-  ExternalLink,
+  ArrowUpRight,
   Copy,
   Check,
-  CheckCircle2,
   Share,
   PlusSquare,
   MoreVertical,
@@ -52,43 +51,34 @@ function detectMobileBrowser() {
   return { isIOS, isAndroid, isInApp, isAndroidChrome, isIOSSafari };
 }
 
-function ActionPill({ children }) {
+function StepRow({ step, icon: Icon, title, subtitle, trailing }) {
   return (
-    <span className="inline-flex items-center px-2 py-0.5 mx-0.5 rounded-md bg-emerald-500/15 border border-emerald-500/30 text-theme font-semibold text-[12px] leading-tight">
-      {children}
-    </span>
-  );
-}
-
-function StepCard({ step, icon: Icon, accent = "emerald", title, children }) {
-  const accentStyles = {
-    emerald: "bg-emerald-500/15 border-emerald-500/30 text-emerald-400",
-    sky: "bg-sky-500/15 border-sky-500/30 text-sky-400",
-    violet: "bg-violet-500/15 border-violet-500/30 text-violet-400",
-    amber: "bg-amber-500/15 border-amber-500/30 text-amber-400",
-  };
-
-  return (
-    <div className="glass-input rounded-2xl p-3.5 flex items-start gap-3 text-left">
-      <div
-        className={`w-9 h-9 rounded-xl border flex items-center justify-center shrink-0 mt-0.5 ${
-          accentStyles[accent] || accentStyles.emerald
-        }`}
-      >
+    <div className="px-4 py-3.5 flex items-center gap-3.5 text-left">
+      <div className="relative w-9 h-9 rounded-full glass-input flex items-center justify-center shrink-0 text-theme">
         {Icon ? (
-          <Icon size={17} />
+          <Icon size={16} strokeWidth={2} />
         ) : (
-          <span className="font-mono text-xs font-bold">{step}</span>
+          <span className="text-xs font-mono font-semibold">{step}</span>
+        )}
+        {step && Icon && (
+          <span className="absolute -top-1 -right-1 w-4 h-4 rounded-full bg-white text-black text-[9px] font-mono font-bold flex items-center justify-center shadow-sm">
+            {step}
+          </span>
         )}
       </div>
-      <div className="min-w-0 flex-1 space-y-0.5">
-        {title && (
-          <p className="text-[11px] font-mono uppercase tracking-wider text-theme-muted">
-            {title}
+
+      <div className="min-w-0 flex-1">
+        <p className="text-[13.5px] font-semibold text-theme leading-tight">
+          {title}
+        </p>
+        {subtitle && (
+          <p className="text-xs text-theme-sub mt-0.5 leading-snug">
+            {subtitle}
           </p>
         )}
-        <div className="text-[13px] text-theme-sub leading-snug">{children}</div>
       </div>
+
+      {trailing && <div className="shrink-0">{trailing}</div>}
     </div>
   );
 }
@@ -155,60 +145,60 @@ export default function InstallGate({
     }
   };
 
-  // 1. Thank You / Already Installed Screen (Browser locked after install)
+  // 1. Post-Install Locked Screen
   if (installedInBrowser) {
     return (
-      <div className="min-h-screen relative flex items-center justify-center p-5 handoff-reveal">
+      <div className="min-h-[100dvh] relative flex flex-col justify-between px-6 py-10 handoff-reveal">
         <div className="liquid-ambient" />
-        <div className="relative z-10 w-full max-w-sm glass-card rounded-[32px] p-7 text-center space-y-5 overflow-hidden">
-          <div className="card-orb-1 pointer-events-none absolute -top-12 -right-10 w-36 h-36 rounded-full bg-emerald-500/[0.1] blur-2xl" />
 
-          <div className="relative mx-auto w-16 h-16 rounded-2xl overflow-hidden border border-white/15 shadow-lg">
-            <img
-              src="./icon-192.png"
-              alt="PEAK"
-              className="w-full h-full object-cover"
-            />
+        <div />
+
+        <div className="relative z-10 w-full max-w-sm mx-auto text-center space-y-6">
+          <div className="relative mx-auto w-20 h-20">
+            <div className="w-20 h-20 rounded-[22px] overflow-hidden border border-white/15 shadow-[0_16px_40px_rgba(0,0,0,0.55)]">
+              <img
+                src="./icon-192.png"
+                alt="PEAK"
+                className="w-full h-full object-cover"
+              />
+            </div>
+            <span className="absolute -bottom-1 -right-1 w-7 h-7 rounded-full bg-emerald-500 text-black flex items-center justify-center ring-4 ring-[#040406]">
+              <Check size={15} strokeWidth={3} />
+            </span>
           </div>
 
           <div className="space-y-2">
-            <div className="inline-flex items-center gap-1.5 text-[11px] font-mono uppercase tracking-wider px-3 py-1 rounded-full bg-emerald-500/15 border border-emerald-500/25 text-emerald-400">
-              <CheckCircle2 size={13} />
-              <span>App Installed</span>
-            </div>
-
-            <h1 className="font-display text-2xl font-bold text-theme pt-1">
-              Thank you! Check your Home Screen.
+            <h1 className="font-display text-[26px] font-bold tracking-tight text-theme">
+              PEAK is installed
             </h1>
-
-            <p className="text-[13px] text-theme-sub leading-relaxed">
-              Open <strong className="text-theme">PEAK</strong> from your Home
-              Screen or app drawer to sign in with Google and start tracking.
-              You can close this browser tab now.
+            <p className="text-[13px] text-theme-sub leading-relaxed max-w-[290px] mx-auto">
+              Open PEAK from your Home Screen to sign in with Google and start
+              tracking. You can close this tab now.
             </p>
           </div>
+        </div>
 
-          <div className="pt-2 border-t border-[var(--divider)]">
-            <button
-              type="button"
-              onClick={onResetInstalled}
-              className="inline-flex items-center gap-1.5 text-xs text-theme-muted hover:text-theme transition cursor-pointer"
-            >
-              <RotateCcw size={13} />
-              <span>Deleted the app? Install again</span>
-            </button>
-          </div>
+        <div className="relative z-10 w-full max-w-sm mx-auto text-center space-y-3">
+          <button
+            type="button"
+            onClick={onResetInstalled}
+            className="inline-flex items-center gap-1.5 text-xs text-theme-muted hover:text-theme transition cursor-pointer py-2 px-3"
+          >
+            <RotateCcw size={13} />
+            <span>Deleted the app? Install again</span>
+          </button>
+          <p className="text-[10px] font-mono tracking-widest uppercase text-theme-muted opacity-60">
+            PEAK · {APP_VERSION}
+          </p>
         </div>
       </div>
     );
   }
 
-  // Only show full-step instruction layout for external/in-app browsers & iOS Safari
+  // Active mode detection
   const needsAndroidChromeSwitch =
     env.isAndroid && !installPrompt && (env.isInApp || !env.isAndroidChrome);
   const needsIOSSafariSwitch = env.isIOS && !env.isIOSSafari;
-  const isInstructionMode =
-    needsAndroidChromeSwitch || needsIOSSafariSwitch || env.isIOS;
 
   const headingText = needsAndroidChromeSwitch
     ? "Open in Chrome"
@@ -219,225 +209,215 @@ export default function InstallGate({
         : "Install PEAK";
 
   const subText = needsAndroidChromeSwitch
-    ? "This browser blocks app installs. Switch to Google Chrome to install PEAK in 1 tap."
+    ? "This browser blocks app installs. Switch to Chrome to install PEAK in one tap."
     : needsIOSSafariSwitch
-      ? "Apple only lets Safari install apps to your Home Screen."
+      ? "Apple only allows Safari to install apps to your Home Screen."
       : env.isIOS
-        ? "Follow these 3 quick taps in Safari, then open PEAK from your Home Screen."
-        : "Full-screen academic tracker for marks, 9-pointer targets & 75% attendance. Works offline.";
+        ? "Install PEAK in 3 quick taps, then open it from your Home Screen."
+        : "Marks, 9-pointer targets & 75% attendance. Full-screen and works offline.";
 
   return (
-    <div className="min-h-screen relative flex items-center justify-center p-4 handoff-reveal">
+    <div className="min-h-[100dvh] relative flex flex-col justify-between px-5 py-9 handoff-reveal">
       <div className="liquid-ambient" />
 
-      <div className="relative z-10 w-full max-w-sm glass-card rounded-[32px] p-6 space-y-5 overflow-hidden">
-        <div className="card-orb-1 pointer-events-none absolute -top-14 -right-12 w-40 h-40 rounded-full bg-emerald-500/[0.08] blur-2xl" />
-        <div className="card-orb-2 pointer-events-none absolute -bottom-16 -left-10 w-40 h-40 rounded-full bg-indigo-500/[0.08] blur-2xl" />
+      <div />
 
-        {/* Header */}
-        {isInstructionMode ? (
-          <div className="relative z-10 space-y-3">
-            <div className="flex items-center gap-3">
-              <div className="w-12 h-12 rounded-2xl overflow-hidden border border-white/15 shadow-md shrink-0">
-                <img
-                  src="./icon-192.png"
-                  alt="PEAK"
-                  className="w-full h-full object-cover"
-                />
-              </div>
-              <div className="min-w-0 text-left">
-                <div className="inline-flex items-center gap-1.5 text-[10px] font-mono uppercase tracking-[0.18em] text-emerald-400">
-                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-                  <span>PEAK · {APP_VERSION}</span>
-                </div>
-                <h1 className="font-display text-2xl font-bold tracking-tight text-theme leading-tight">
-                  {headingText}
-                </h1>
-              </div>
-            </div>
-            <p className="text-[13px] text-theme-sub leading-relaxed text-left">
+      <div className="relative z-10 w-full max-w-sm mx-auto space-y-7">
+        {/* Clean Centered Brand Header */}
+        <div className="text-center space-y-4">
+          <div className="mx-auto w-[76px] h-[76px] rounded-[21px] overflow-hidden border border-white/15 shadow-[0_16px_42px_rgba(0,0,0,0.55)]">
+            <img
+              src="./icon-192.png"
+              alt="PEAK"
+              className="w-full h-full object-cover"
+            />
+          </div>
+
+          <div className="space-y-1.5">
+            <h1 className="font-display text-[28px] font-bold tracking-tight text-theme leading-tight">
+              {headingText}
+            </h1>
+            <p className="text-[13px] text-theme-sub leading-relaxed max-w-[300px] mx-auto">
               {subText}
             </p>
           </div>
-        ) : (
-          <div className="relative z-10 text-center space-y-3">
-            <div className="mx-auto w-20 h-20 rounded-[22px] overflow-hidden border border-white/15 shadow-[0_12px_36px_rgba(0,0,0,0.45)]">
-              <img
-                src="./icon-192.png"
-                alt="PEAK"
-                className="w-full h-full object-cover"
-              />
-            </div>
+        </div>
 
-            <div className="space-y-1">
-              <div className="inline-flex items-center gap-1.5 text-[10px] font-mono uppercase tracking-[0.2em] text-theme-sub">
-                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-                <span>PEAK · {APP_VERSION}</span>
-              </div>
-              <h1 className="font-display text-3xl font-bold tracking-tight text-theme">
-                {headingText}
-              </h1>
-              <p className="text-xs text-theme-sub leading-relaxed">
-                {subText}
-              </p>
-            </div>
-          </div>
-        )}
-
-        {/* Action & Method Area */}
-        <div className="relative z-10 space-y-3">
-          {/* CASE A: Android In-App (Insta/WhatsApp/FB) or Non-Chrome */}
+        {/* Action & Steps Section */}
+        <div className="space-y-4">
+          {/* CASE A: Android In-App / Non-Chrome */}
           {needsAndroidChromeSwitch ? (
-            <div className="space-y-3">
+            <>
               <a
                 href={chromeIntentUrl}
-                className="w-full btn-primary font-semibold h-13 px-5 rounded-2xl text-[15px] flex items-center justify-center gap-2.5 cursor-pointer active:scale-[0.98] transition shadow-lg"
+                className="w-full btn-primary font-semibold h-12 px-5 rounded-full text-sm flex items-center justify-center gap-2 cursor-pointer active:scale-[0.98] transition"
               >
-                <ExternalLink size={18} />
                 <span>Open in Chrome</span>
+                <ArrowUpRight size={16} />
               </a>
 
               <div className="space-y-2 pt-1">
-                <p className="text-[11px] font-mono uppercase tracking-wider text-theme-muted px-1">
-                  If button doesn't switch automatically
+                <p className="text-[11px] font-medium text-theme-muted px-1">
+                  Or switch manually
                 </p>
-
-                <StepCard
-                  icon={MoreVertical}
-                  accent="emerald"
-                  title="Option 1 · Fastest"
-                >
-                  Tap <ActionPill>⋮</ActionPill> at top-right → select{" "}
-                  <ActionPill>Open in Chrome</ActionPill>
-                </StepCard>
-
-                <StepCard icon={Copy} accent="sky" title="Option 2 · Copy Link">
-                  Copy the link below and paste it directly in{" "}
-                  <strong className="text-theme">Google Chrome</strong>.
-                </StepCard>
+                <div className="glass-card rounded-[24px] divide-y divide-[var(--divider)] overflow-hidden">
+                  <StepRow
+                    step="1"
+                    icon={MoreVertical}
+                    title="Tap menu (⋮)"
+                    subtitle="Top-right corner → Open in Chrome"
+                  />
+                  <StepRow
+                    step="2"
+                    icon={Copy}
+                    title="Paste link in Chrome"
+                    subtitle="Copy URL and open in Google Chrome"
+                    trailing={
+                      <button
+                        type="button"
+                        onClick={handleCopyLink}
+                        className="h-8 px-3 rounded-full glass-input text-xs font-semibold text-theme cursor-pointer active:scale-95 transition flex items-center gap-1"
+                      >
+                        {copied ? (
+                          <>
+                            <Check size={12} className="text-emerald-400" />
+                            <span>Copied</span>
+                          </>
+                        ) : (
+                          <span>Copy</span>
+                        )}
+                      </button>
+                    }
+                  />
+                </div>
               </div>
-
-              <button
-                type="button"
-                onClick={handleCopyLink}
-                className="w-full glass-input h-12 px-4 rounded-2xl text-sm font-semibold text-theme flex items-center justify-center gap-2 cursor-pointer active:scale-[0.98] transition"
-              >
-                {copied ? (
-                  <>
-                    <Check size={16} className="text-emerald-400" />
-                    <span className="text-emerald-400">
-                      Link Copied! Now paste in Chrome
-                    </span>
-                  </>
-                ) : (
-                  <>
-                    <Copy size={15} className="text-theme-sub" />
-                    <span>Copy PEAK Link</span>
-                  </>
-                )}
-              </button>
-            </div>
+            </>
           ) : needsIOSSafariSwitch ? (
-            /* CASE B: iPhone In-App (Insta) or Non-Safari Browser */
-            <div className="space-y-3">
-              <div className="space-y-2">
-                <StepCard icon={Compass} accent="sky" title="Step 1">
-                  Tap <ActionPill>⋯</ActionPill> or the{" "}
-                  <ActionPill>Safari</ActionPill> icon → choose{" "}
-                  <ActionPill>Open in Safari</ActionPill>
-                </StepCard>
-
-                <StepCard icon={Copy} accent="emerald" title="Or Copy Link">
-                  Tap the button below, open{" "}
-                  <strong className="text-theme">Safari</strong>, and paste the
-                  link in the address bar.
-                </StepCard>
-              </div>
-
+            /* CASE B: iPhone In-App / Non-Safari */
+            <>
               <button
                 type="button"
                 onClick={handleCopyLink}
-                className="w-full btn-primary font-semibold h-13 px-5 rounded-2xl text-[15px] flex items-center justify-center gap-2 cursor-pointer active:scale-[0.98] transition shadow-lg"
+                className="w-full btn-primary font-semibold h-12 px-5 rounded-full text-sm flex items-center justify-center gap-2 cursor-pointer active:scale-[0.98] transition"
               >
                 {copied ? (
                   <>
-                    <Check size={17} />
-                    <span>Link Copied! Open Safari</span>
+                    <Check size={16} />
+                    <span>Link Copied — Open Safari</span>
                   </>
                 ) : (
                   <>
-                    <Copy size={16} />
+                    <Copy size={15} />
                     <span>Copy Link for Safari</span>
                   </>
                 )}
               </button>
-            </div>
+
+              <div className="glass-card rounded-[24px] divide-y divide-[var(--divider)] overflow-hidden">
+                <StepRow
+                  step="1"
+                  icon={Compass}
+                  title="Open in Safari"
+                  subtitle="Tap ⋯ or the Safari icon in this browser"
+                />
+                <StepRow
+                  step="2"
+                  icon={Copy}
+                  title="Or paste the link"
+                  subtitle="Open Safari and paste into the address bar"
+                />
+              </div>
+            </>
           ) : env.isIOS ? (
-            /* CASE C: iPhone Safari — Bold 3-Tap Visual Guide */
-            <div className="space-y-2.5">
-              <StepCard icon={Share} accent="sky" title="Step 1 of 3">
-                Tap the <ActionPill>Share</ActionPill> button at the bottom bar
-                of Safari.
-              </StepCard>
+            /* CASE C: iPhone Safari — Clean Unified 3-Step Card */
+            <div className="space-y-3">
+              <div className="glass-card rounded-[24px] divide-y divide-[var(--divider)] overflow-hidden">
+                <StepRow
+                  step="1"
+                  icon={Share}
+                  title="Tap Share"
+                  subtitle="Bottom toolbar in Safari"
+                />
+                <StepRow
+                  step="2"
+                  icon={PlusSquare}
+                  title="Add to Home Screen"
+                  subtitle="Scroll down in the share sheet"
+                />
+                <StepRow
+                  step="3"
+                  icon={Check}
+                  title="Tap Add"
+                  subtitle="Top-right corner, then open PEAK"
+                />
+              </div>
 
-              <StepCard icon={PlusSquare} accent="emerald" title="Step 2 of 3">
-                Scroll down and tap <ActionPill>Add to Home Screen</ActionPill>
-              </StepCard>
-
-              <StepCard icon={Check} accent="violet" title="Step 3 of 3">
-                Tap <ActionPill>Add</ActionPill> (top-right), then open{" "}
-                <strong className="text-theme">PEAK</strong> from your Home
-                Screen to sign in.
-              </StepCard>
+              <p className="text-[11px] text-center text-theme-muted">
+                Sign in with Google after opening from Home Screen
+              </p>
             </div>
           ) : installPrompt ? (
             /* CASE D: Android Chrome — 1-Tap Install Ready */
-            <div className="space-y-2.5">
+            <div className="space-y-3">
               <button
                 type="button"
                 disabled={installing}
                 onClick={handleInstallClick}
-                className="w-full btn-primary font-semibold h-13 px-5 rounded-2xl text-[15px] flex items-center justify-center gap-2 cursor-pointer active:scale-[0.98] transition disabled:opacity-65 shadow-lg"
+                className="w-full btn-primary font-semibold h-12 px-5 rounded-full text-sm flex items-center justify-center gap-2 cursor-pointer active:scale-[0.98] transition disabled:opacity-65"
               >
-                <Download size={18} />
+                <Download size={16} />
                 <span>{installing ? "Installing..." : "Install PEAK App"}</span>
               </button>
               <p className="text-[11px] text-center text-theme-muted">
-                Instant 1-tap install · Sign in after opening from Home Screen
+                Sign in with Google after opening from Home Screen
               </p>
             </div>
           ) : waitingPrompt ? (
-            /* Android Chrome — Waiting cleanly in button slot (zero layout jump) */
-            <div className="space-y-2.5">
+            /* Android Chrome — Waiting cleanly in button slot */
+            <div className="space-y-3">
               <button
                 type="button"
                 disabled
-                className="w-full glass-input font-semibold h-13 px-5 rounded-2xl text-sm text-theme-sub flex items-center justify-center gap-2 cursor-wait"
+                className="w-full glass-card font-semibold h-12 px-5 rounded-full text-sm text-theme-sub flex items-center justify-center gap-2 cursor-wait"
               >
-                <Loader2 size={17} className="animate-spin text-emerald-400" />
+                <Loader2 size={15} className="animate-spin" />
                 <span>Preparing installer...</span>
               </button>
               <p className="text-[11px] text-center text-theme-muted">
-                Hold on a second while Chrome gets the app ready
+                Getting the app ready for your device
               </p>
             </div>
           ) : (
-            /* Android Chrome — Compact inline fallback only if Chrome never fires prompt */
-            <div className="space-y-2.5">
-              <div className="glass-input rounded-2xl p-4 text-center space-y-2">
-                <p className="text-xs text-theme-sub leading-relaxed">
-                  Already installed? Open{" "}
-                  <strong className="text-theme">PEAK</strong> from your Home
-                  Screen.
-                </p>
-                <p className="text-[12px] text-theme-sub leading-relaxed pt-1 border-t border-[var(--divider)]">
-                  Or tap <ActionPill>⋮</ActionPill> (top-right) →{" "}
-                  <ActionPill>Install app</ActionPill>
-                </p>
+            /* CASE E: Android Chrome Fallback (Only if Chrome skips prompt) */
+            <div className="space-y-3">
+              <div className="glass-card rounded-[24px] divide-y divide-[var(--divider)] overflow-hidden">
+                <StepRow
+                  step="1"
+                  icon={MoreVertical}
+                  title="Tap Chrome menu (⋮)"
+                  subtitle="Top-right corner of the browser"
+                />
+                <StepRow
+                  step="2"
+                  icon={Download}
+                  title="Tap Install app"
+                  subtitle="Or Add to Home screen and confirm"
+                />
               </div>
+
+              <p className="text-[11px] text-center text-theme-muted">
+                Already installed? Open PEAK from your Home Screen.
+              </p>
             </div>
           )}
         </div>
+      </div>
+
+      {/* Quiet Version Footer */}
+      <div className="relative z-10 text-center pt-6">
+        <span className="text-[10px] font-mono tracking-widest uppercase text-theme-muted opacity-60">
+          PEAK · {APP_VERSION}
+        </span>
       </div>
     </div>
   );
