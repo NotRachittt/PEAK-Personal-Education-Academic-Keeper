@@ -524,7 +524,7 @@ export default function App() {
   });
 
   useEffect(() => {
-        const onBeforeInstall = (e) => {
+    const onBeforeInstall = (e) => {
       e.preventDefault();
       window.__peakInstallPrompt = e;
       setInstallPrompt(e);
@@ -1097,7 +1097,7 @@ export default function App() {
         );
       }
 
-            gsap.fromTo(
+      gsap.fromTo(
         ".soothe-enter",
         { opacity: 0, y: 12 },
         {
@@ -1986,7 +1986,7 @@ export default function App() {
         installPrompt={installPrompt}
         installedInBrowser={installedInBrowser}
         onInstallAccepted={() => {
-                    window.__peakInstallPrompt = null;
+          window.__peakInstallPrompt = null;
           setInstalledInBrowser(true);
           setInstallPrompt(null);
           try {

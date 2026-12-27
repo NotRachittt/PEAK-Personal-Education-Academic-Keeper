@@ -2263,7 +2263,7 @@ export default function PeakBuddy({ onVibrate }) {
     };
 
     let rafId = 0;
-        let isVisible = true;
+    let isVisible = true;
     let isInView = true;
 
     let lastTs = performance.now();
@@ -2289,9 +2289,7 @@ export default function PeakBuddy({ onVibrate }) {
       }
     };
 
-    rafId = requestAnimationFrame(frame);
-
-        const startLoop = () => {
+    const startLoop = () => {
       if (!rafId && isVisible && isInView) {
         lastTs = performance.now();
         rafId = requestAnimationFrame(frame);
