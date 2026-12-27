@@ -3619,7 +3619,7 @@ export default function App() {
       >
         <nav
           ref={navCapsuleRef}
-          className="nav-capsule-squash max-w-[356px] mx-auto pointer-events-auto glass-capsule backdrop-blur-xl rounded-full p-1.5"
+          className="nav-capsule-squash max-w-[356px] mx-auto pointer-events-auto glass-capsule rounded-full p-1.5"
         >
           <div className="relative grid grid-cols-5 items-center">
             <div
