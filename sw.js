@@ -1,4 +1,4 @@
-const CACHE_NAME = "peak-pwa-1798386877695";
+const CACHE_NAME = "peak-pwa-1798387044495";
 const STATIC_ASSETS = [
   "./",
   "./index.html",
