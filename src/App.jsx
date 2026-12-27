@@ -472,7 +472,6 @@ export default function App() {
   const [prefs, setPrefs] = useState(loadPrefs);
   const [user, setUser] = useState(null);
   const [profile, setProfile] = useState(null);
-  profileRef.current = profile;
   const [viewingSem, setViewingSem] = useState(4);
   const [loading, setLoading] = useState(true);
 
@@ -500,6 +499,7 @@ export default function App() {
   const [syncError, setSyncError] = useState("");
   const syncErrorTimerRef = useRef(null);
   const profileRef = useRef(null);
+  profileRef.current = profile;
 
   const handleSyncError = () => {
     setSyncError("Couldn't sync changes. Check your connection.");
@@ -949,38 +949,56 @@ export default function App() {
       : null;
 
   // Save changes to a specific semester's isolated bucket
-  const saveSemPatch = async (semNum, patch) => {
-    if (!profile || !user) return;
+    // Save changes to a specific semester's isolated bucket
+  const saveSemPatch = (semNum, patch) => {
+    const cur = profileRef.current;
+    if (!cur || !user) return;
     const key = String(semNum);
-    const existing = profile.semesters?.[key];
+    const existing = cur.semesters?.[key];
     const baseBucket =
       existing && Array.isArray(existing.subjects) && existing.subjects.length > 0
         ? existing
         : {
-          ...emptySemBucket(profile.branch, semNum),
-          ...(existing || {}),
-          subjects: buildBranchSemSubjects(profile.branch, semNum),
-        };
+            ...emptySemBucket(cur.branch, semNum),
+            ...(existing || {}),
+            subjects: buildBranchSemSubjects(cur.branch, semNum),
+          };
 
     const updatedBucket = { ...baseBucket, ...patch };
-    const nextSemesters = { ...(profile.semesters || {}), [key]: updatedBucket };
+    const nextProfile = {
+      ...cur,
+      semesters: { ...(cur.semesters || {}), [key]: updatedBucket },
+    };
 
-    const cloudPatch = { semesters: nextSemesters };
-    if (Number(semNum) === Number(profile.currentSem)) {
-      if (patch.subjects !== undefined) cloudPatch.subjects = patch.subjects;
-      if (patch.timetable !== undefined) cloudPatch.timetable = patch.timetable;
+    const mergeFields = Object.keys(patch).map((f) => `semesters.${key}.${f}`);
+    const cloudPatch = { semesters: { [key]: patch } };
+
+    if (Number(semNum) === Number(cur.currentSem)) {
+      if (patch.subjects !== undefined) {
+        nextProfile.subjects = patch.subjects;
+        cloudPatch.subjects = patch.subjects;
+        mergeFields.push("subjects");
+      }
+      if (patch.timetable !== undefined) {
+        nextProfile.timetable = patch.timetable;
+        cloudPatch.timetable = patch.timetable;
+        mergeFields.push("timetable");
+      }
       if (patch.attendanceLogs !== undefined) {
+        nextProfile.attendanceLogs = patch.attendanceLogs;
         cloudPatch.attendanceLogs = patch.attendanceLogs;
+        mergeFields.push("attendanceLogs");
       }
     }
 
-    setProfile((prev) => ({ ...prev, ...cloudPatch }));
-    setDoc(doc(db, "users", user.uid), cloudPatch, {
-      mergeFields: Object.keys(cloudPatch),
-    }).catch(() => { });
+    profileRef.current = nextProfile;
+    setProfile(nextProfile);
+    setDoc(doc(db, "users", user.uid), cloudPatch, { mergeFields }).catch(
+      handleSyncError
+    );
   };
 
-  const flushPendingMarks = async () => {
+  const flushPendingMarks = () => {
     if (markSaveTimerRef.current) {
       clearTimeout(markSaveTimerRef.current);
       markSaveTimerRef.current = null;
@@ -988,8 +1006,12 @@ export default function App() {
     const pending = pendingMarkPatchRef.current;
     if (!pending || !user) return;
     pendingMarkPatchRef.current = null;
-    await setDoc(doc(db, "users", user.uid), pending, { merge: true });
+
+    setDoc(doc(db, "users", user.uid), pending.cloudPatch, {
+      mergeFields: pending.mergeFields,
+    }).catch(handleSyncError);
   };
+
 
   // Clean History Stack
   useEffect(() => {
@@ -1666,7 +1688,7 @@ export default function App() {
       doc(db, "users", user.uid),
       { semesters: nextSemesters },
       { mergeFields: ["semesters"] }
-    ).catch(() => { });
+    ).catch(handleSyncError);
   };
 
   const handleSubmitBugReport = async (e) => {
