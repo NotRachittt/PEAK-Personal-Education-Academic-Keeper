@@ -70,12 +70,12 @@ export default function SubjectDrawer({ subject, onClose, onUpdate, onVibrate })
     st.grade === "O"
       ? "#10b981"
       : st.grade === "A"
-      ? "#38bdf8"
-      : st.grade !== "-"
-      ? "#f59e0b"
-      : hasInternal
-      ? "#38bdf8"
-      : "var(--btn-primary-bg)";
+        ? "#38bdf8"
+        : st.grade !== "-"
+          ? "#f59e0b"
+          : hasInternal
+            ? "#38bdf8"
+            : "var(--btn-primary-bg)";
 
   const commitAssignments = (nextItems) => {
     const nextStats = calcAssignmentStats(nextItems, subject.isaMax);
@@ -132,11 +132,11 @@ export default function SubjectDrawer({ subject, onClose, onUpdate, onVibrate })
             </p>
             <h3 className="font-display text-xl font-bold text-theme mt-1 leading-snug">
               <KineticText
-  text={subject.name}
-  triggerKey={subject.code}
-  className="justify-center"
-  baseDelayMs={70}
-/>
+                text={subject.name}
+                triggerKey={subject.code}
+                className="justify-center"
+                baseDelayMs={70}
+              />
             </h3>
           </div>
 
@@ -155,13 +155,12 @@ export default function SubjectDrawer({ subject, onClose, onUpdate, onVibrate })
               <div className="text-right">
                 <span className="text-[11px] text-theme-sub block">Grade</span>
                 <span
-                  className={`text-xl font-bold tabular-nums ${
-                    st.grade === "O"
-                      ? "text-emerald-500"
-                      : st.grade === "A"
+                  className={`text-xl font-bold tabular-nums ${st.grade === "O"
+                    ? "text-emerald-500"
+                    : st.grade === "A"
                       ? "text-sky-400"
                       : "text-theme"
-                  }`}
+                    }`}
                 >
                   {st.grade}{" "}
                   <span className="text-xs font-normal text-theme-sub">
@@ -184,7 +183,8 @@ export default function SubjectDrawer({ subject, onClose, onUpdate, onVibrate })
               </span>
               {subject.mseMax > 0 && (
                 <span>
-                  MSE Avg: {st.mseFinal}/{subject.mseMax}
+                  {st.isProvisionalMse ? "MSE (Provisional): " : "MSE Avg: "}
+                  {st.mseFinal}/{subject.mseMax}
                 </span>
               )}
             </div>
@@ -253,9 +253,8 @@ export default function SubjectDrawer({ subject, onClose, onUpdate, onVibrate })
                   )}
                   <ChevronDown
                     size={15}
-                    className={`text-theme-sub transition-transform duration-300 ${
-                      assgOpen ? "rotate-180" : ""
-                    }`}
+                    className={`text-theme-sub transition-transform duration-300 ${assgOpen ? "rotate-180" : ""
+                      }`}
                   />
                 </div>
               </button>
@@ -276,16 +275,15 @@ export default function SubjectDrawer({ subject, onClose, onUpdate, onVibrate })
                             style={
                               isDone
                                 ? {
-                                    background: "rgba(16, 185, 129, 0.14)",
-                                    borderColor: "rgba(16, 185, 129, 0.35)",
-                                  }
+                                  background: "rgba(16, 185, 129, 0.14)",
+                                  borderColor: "rgba(16, 185, 129, 0.35)",
+                                }
                                 : undefined
                             }
-                            className={`h-11 rounded-xl border flex flex-col items-center justify-center gap-0.5 cursor-pointer active:scale-90 transition ${
-                              isDone
-                                ? "text-emerald-500"
-                                : "glass-input text-theme-muted hover:text-theme"
-                            }`}
+                            className={`h-11 rounded-xl border flex flex-col items-center justify-center gap-0.5 cursor-pointer active:scale-90 transition ${isDone
+                              ? "text-emerald-500"
+                              : "glass-input text-theme-muted hover:text-theme"
+                              }`}
                           >
                             <span className="text-[11px] font-semibold tabular-nums leading-none">
                               {numLabel}
@@ -299,11 +297,10 @@ export default function SubjectDrawer({ subject, onClose, onUpdate, onVibrate })
                         type="button"
                         disabled={allDone}
                         onClick={quickMarkNext}
-                        className={`h-11 rounded-xl flex flex-col items-center justify-center gap-0.5 cursor-pointer active:scale-90 transition ${
-                          allDone
-                            ? "glass-input opacity-45 cursor-default text-emerald-500"
-                            : "btn-primary"
-                        }`}
+                        className={`h-11 rounded-xl flex flex-col items-center justify-center gap-0.5 cursor-pointer active:scale-90 transition ${allDone
+                          ? "glass-input opacity-45 cursor-default text-emerald-500"
+                          : "btn-primary"
+                          }`}
                       >
                         {allDone ? <Check size={13} /> : <Plus size={13} />}
                         <span className="text-[9px] font-semibold leading-none">
@@ -316,8 +313,8 @@ export default function SubjectDrawer({ subject, onClose, onUpdate, onVibrate })
                       {assgStats.hasExtra
                         ? "Best 10 counted · 11th saved as spare"
                         : assgStats.doneCount === 10
-                        ? "10/10 counted · Full ISA unlocked"
-                        : `${assgStats.doneCount}/10 needed for full ISA · Tap any number to toggle`}
+                          ? "10/10 counted · Full ISA unlocked"
+                          : `${assgStats.doneCount}/10 needed for full ISA · Tap any number to toggle`}
                     </p>
                   </div>
                 </div>
@@ -343,8 +340,8 @@ export default function SubjectDrawer({ subject, onClose, onUpdate, onVibrate })
                   {eseEditorOpen
                     ? "Hide"
                     : hasEseScore
-                    ? "Edit ESE"
-                    : "Got ESE result?"}
+                      ? "Edit ESE"
+                      : "Got ESE result?"}
                 </button>
               </div>
 
@@ -379,26 +376,25 @@ export default function SubjectDrawer({ subject, onClose, onUpdate, onVibrate })
                       st.grade === "O"
                         ? "rgba(16, 185, 129, 0.1)"
                         : st.grade === "A"
-                        ? "rgba(56, 189, 248, 0.1)"
-                        : undefined,
+                          ? "rgba(56, 189, 248, 0.1)"
+                          : undefined,
                     borderColor:
                       st.grade === "O"
                         ? "rgba(16, 185, 129, 0.28)"
                         : st.grade === "A"
-                        ? "rgba(56, 189, 248, 0.28)"
-                        : undefined,
+                          ? "rgba(56, 189, 248, 0.28)"
+                          : undefined,
                   }}
                   className="glass-card rounded-2xl p-4 flex items-center justify-between gap-3"
                 >
                   <div className="flex items-center gap-3">
                     <div
-                      className={`w-10 h-10 rounded-full flex items-center justify-center ${
-                        st.grade === "O"
-                          ? "bg-emerald-500/15 text-emerald-500"
-                          : st.grade === "A"
+                      className={`w-10 h-10 rounded-full flex items-center justify-center ${st.grade === "O"
+                        ? "bg-emerald-500/15 text-emerald-500"
+                        : st.grade === "A"
                           ? "bg-sky-500/15 text-sky-400"
                           : "glass-input text-theme"
-                      }`}
+                        }`}
                     >
                       <Award size={18} />
                     </div>
@@ -412,13 +408,12 @@ export default function SubjectDrawer({ subject, onClose, onUpdate, onVibrate })
                     </div>
                   </div>
                   <span
-                    className={`text-sm font-bold tabular-nums px-3 py-1 rounded-full ${
-                      st.grade === "O"
-                        ? "bg-emerald-500/15 text-emerald-500"
-                        : st.grade === "A"
+                    className={`text-sm font-bold tabular-nums px-3 py-1 rounded-full ${st.grade === "O"
+                      ? "bg-emerald-500/15 text-emerald-500"
+                      : st.grade === "A"
                         ? "bg-sky-500/15 text-sky-400"
                         : "glass-input text-theme"
-                    }`}
+                      }`}
                   >
                     {st.points} Pt
                   </span>
@@ -481,17 +476,44 @@ export default function SubjectDrawer({ subject, onClose, onUpdate, onVibrate })
 }
 
 function InputTile({ label, max, value, onChange }) {
+  const handleChange = (e) => {
+    const raw = e.target.value;
+    if (raw === "") {
+      onChange("");
+      return;
+    }
+    if (raw.startsWith("-")) return;
+    const num = Number(raw);
+    if (isNaN(num)) return;
+    if (num > max) {
+      onChange(String(max));
+      return;
+    }
+    if (num < 0) {
+      onChange("0");
+      return;
+    }
+    onChange(raw);
+  };
+
   return (
     <label className="block glass-input rounded-2xl px-3.5 py-2.5">
-      <div className="flex justify-between text-[11px] tabular-nums text-theme-sub">
+      <div className="flex justify-between text-[11px] font-mono text-theme-sub">
         <span>{label}</span>
         <span>/{max}</span>
       </div>
       <input
         type="number"
+        inputMode="decimal"
+        min={0}
+        max={max}
+        step="any"
         placeholder="0"
         value={value}
-        onChange={(e) => onChange(e.target.value)}
+        onKeyDown={(e) => {
+          if (["-", "+", "e", "E"].includes(e.key)) e.preventDefault();
+        }}
+        onChange={handleChange}
         className="w-full bg-transparent text-lg font-bold tabular-nums text-theme outline-none mt-0.5 placeholder:opacity-35"
       />
     </label>

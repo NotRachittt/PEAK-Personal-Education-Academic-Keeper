@@ -497,6 +497,7 @@ export default function App() {
   const [exportToast, setExportToast] = useState("");
   const [shareToast, setShareToast] = useState("");
   const [syncError, setSyncError] = useState("");
+    const [profileLoadError, setProfileLoadError] = useState("");
   const syncErrorTimerRef = useRef(null);
   const profileRef = useRef(null);
   profileRef.current = profile;
@@ -764,7 +765,7 @@ export default function App() {
   }, [prefs.theme, prefs.reducedMotion]);
 
 
-  // Auth & Live Profile Listener (Real-time multi-device sync)
+    // Auth & Live Profile Listener (Offline-safe + Real-time multi-device sync)
   useEffect(() => {
     let unsubProfile = null;
     let initialSemSet = false;
@@ -775,6 +776,7 @@ export default function App() {
         unsubProfile = null;
       }
       initialSemSet = false;
+      setProfileLoadError("");
       setUser(u);
 
       if (u) {
@@ -789,16 +791,47 @@ export default function App() {
               holidays: Array.isArray(g.holidays) ? g.holidays : [],
             });
           })
-          .catch(() => { });
+          .catch(() => {});
 
         unsubProfile = onSnapshot(
           doc(db, "users", u.uid),
           (snap) => {
-            if (initialSemSet && pendingMarkPatchRef.current) return;
+            // CRITICAL: Offline + empty local cache -> NEVER fall back to onboarding
+            if (!snap.exists() && snap.metadata.fromCache) {
+              if (!profileRef.current) {
+                setProfileLoadError("offline");
+                setLoading(false);
+              }
+              return;
+            }
+
+            setProfileLoadError("");
+
             if (snap.exists()) {
-              const normalized = normalizeProfile(snap.data());
+              let normalized = normalizeProfile(snap.data());
+
+              // Keep local in-flight mark edits while still merging other remote updates
+              const pending = pendingMarkPatchRef.current;
+              if (initialSemSet && pending?.semKey && pending?.subjects) {
+                const existingBucket =
+                  normalized.semesters?.[pending.semKey] ||
+                  emptySemBucket(normalized.branch, Number(pending.semKey));
+                normalized = {
+                  ...normalized,
+                  semesters: {
+                    ...normalized.semesters,
+                    [pending.semKey]: {
+                      ...existingBucket,
+                      subjects: pending.subjects,
+                    },
+                  },
+                  ...(pending.isCurrent ? { subjects: pending.subjects } : {}),
+                };
+              }
+
               profileRef.current = normalized;
               setProfile(normalized);
+
               if (!initialSemSet) {
                 initialSemSet = true;
                 setViewingSem(normalized.currentSem);
@@ -818,12 +851,16 @@ export default function App() {
             setLoading(false);
           },
           () => {
+            if (!profileRef.current) {
+              setProfileLoadError("error");
+            }
             setLoading(false);
           }
         );
       } else {
         profileRef.current = null;
         setProfile(null);
+        setProfileLoadError("");
         setSignOutOpen(false);
         setSettingsOpen(false);
         setAccountOpen(false);
@@ -1011,6 +1048,22 @@ export default function App() {
       mergeFields: pending.mergeFields,
     }).catch(handleSyncError);
   };
+    const flushMarksRef = useRef(null);
+  flushMarksRef.current = flushPendingMarks;
+
+  useEffect(() => {
+    const onHide = () => {
+      if (document.visibilityState === "hidden") flushMarksRef.current?.();
+    };
+    const onPageHide = () => flushMarksRef.current?.();
+    document.addEventListener("visibilitychange", onHide);
+    window.addEventListener("pagehide", onPageHide);
+    return () => {
+      document.removeEventListener("visibilitychange", onHide);
+      window.removeEventListener("pagehide", onPageHide);
+    };
+  }, []);
+
 
 
   // Clean History Stack
@@ -2053,8 +2106,13 @@ export default function App() {
 
     profileRef.current = nextProfile;
     setProfile(nextProfile);
-    pendingMarkPatchRef.current = { cloudPatch, mergeFields };
-
+    pendingMarkPatchRef.current = {
+      semKey: key,
+      subjects: updated,
+      isCurrent,
+      cloudPatch,
+      mergeFields,
+    };
     if (markSaveTimerRef.current) clearTimeout(markSaveTimerRef.current);
     markSaveTimerRef.current = setTimeout(() => {
       flushPendingMarks();
@@ -2152,6 +2210,36 @@ export default function App() {
   }
 
   // 2. Onboarding Screen (MDM Removed — Hick's Law Clean Setup)
+    // 1.5 Offline / Connection Error Guard (Prevents accidental onboarding overwrite)
+  if (!profile && profileLoadError) {
+    return (
+      <div className="min-h-screen relative flex items-center justify-center p-6 handoff-reveal">
+        <div className="liquid-ambient" />
+        <div className="relative z-10 w-full max-w-sm glass-card rounded-[32px] p-7 text-center space-y-5">
+          <div className="space-y-2">
+            <h1 className="font-display text-2xl font-bold text-theme">
+              {profileLoadError === "offline"
+                ? "You're offline"
+                : "Couldn't load profile"}
+            </h1>
+            <p className="text-xs text-theme-sub leading-relaxed">
+              {profileLoadError === "offline"
+                ? "Connect to the internet once so PEAK can sync your saved data to this device."
+                : "Something went wrong while fetching your academic data. Retry in a moment."}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => window.location.reload()}
+            className="w-full btn-primary font-semibold h-12 rounded-full text-sm cursor-pointer active:scale-[0.98] transition"
+          >
+            Retry
+          </button>
+        </div>
+      </div>
+    );
+  }
+
   if (!profile) {
     return (
       <div className="min-h-screen relative flex items-center justify-center p-4 py-10 handoff-reveal">

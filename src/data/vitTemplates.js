@@ -499,10 +499,23 @@ export function getSubjectCredits(sub) {
   return total >= 100 ? 3 : 2;
 }
 
+function clampMark(val, max) {
+  if (val === "" || val === undefined || val === null) return null;
+  const n = Number(val);
+  if (isNaN(n)) return null;
+  return Math.min(Number(max) || 0, Math.max(0, n));
+}
+
 export function calcSubjectStats(sub) {
-  const hasMse = Number(sub.mseMax) > 0;
-  const m1 = sub.mse1 !== "" && sub.mse1 !== undefined ? Number(sub.mse1) : null;
-  const m2 = sub.mse2 !== "" && sub.mse2 !== undefined ? Number(sub.mse2) : null;
+  const isaMax = Number(sub.isaMax) || 0;
+  const mseMax = Number(sub.mseMax) || 0;
+  const eseMax = Number(sub.eseMax) || 0;
+  const hasMse = mseMax > 0;
+
+  const m1 = hasMse ? clampMark(sub.mse1, mseMax) : null;
+  const m2 = hasMse ? clampMark(sub.mse2, mseMax) : null;
+  const isaVal = clampMark(sub.isaDirect, isaMax);
+  const eseVal = clampMark(sub.ese, eseMax);
 
   let mseFinal = 0;
   if (hasMse) {
@@ -511,19 +524,23 @@ export function calcSubjectStats(sub) {
     else if (m2 !== null) mseFinal = m2;
   }
 
-  const isa =
-    sub.isaDirect !== "" && sub.isaDirect !== undefined ? Number(sub.isaDirect) : 0;
-  const ese = sub.ese !== "" && sub.ese !== undefined ? Number(sub.ese) : 0;
+  const isProvisionalMse = hasMse && (m1 !== null) !== (m2 !== null);
+  const isa = isaVal ?? 0;
+  const ese = eseVal ?? 0;
 
   const internalTotal = Math.round((isa + mseFinal) * 10) / 10;
   const grandTotal = Math.round((internalTotal + ese) * 10) / 10;
-  const totalMax = Number(sub.totalMax) || 100;
-  const pct = totalMax > 0 ? Math.round((grandTotal / totalMax) * 1000) / 10 : 0;
+  const totalMax = Number(sub.totalMax) || isaMax + mseMax + eseMax || 100;
+  const pct =
+    totalMax > 0
+      ? Math.min(100, Math.max(0, Math.round((grandTotal / totalMax) * 1000) / 10))
+      : 0;
 
+  const hasInternal = isaVal !== null || m1 !== null || m2 !== null;
   const isGraded =
-    sub.eseMax > 0
-      ? sub.ese !== "" && sub.ese !== undefined
-      : sub.isaDirect !== "" && sub.isaDirect !== undefined;
+    eseMax > 0
+      ? eseVal !== null && (isaMax + mseMax === 0 || hasInternal)
+      : isaVal !== null;
 
   let grade = "-";
   let points = null;
@@ -560,12 +577,13 @@ export function calcSubjectStats(sub) {
   const rawNeedO = Math.ceil(0.8 * totalMax - internalTotal);
 
   const needForA =
-    sub.eseMax <= 0 ? null : rawNeedA > sub.eseMax ? null : Math.max(0, rawNeedA);
+    eseMax <= 0 ? null : rawNeedA > eseMax ? null : Math.max(0, rawNeedA);
   const needForO =
-    sub.eseMax <= 0 ? null : rawNeedO > sub.eseMax ? null : Math.max(0, rawNeedO);
+    eseMax <= 0 ? null : rawNeedO > eseMax ? null : Math.max(0, rawNeedO);
 
   return {
     mseFinal,
+    isProvisionalMse,
     internalTotal,
     grandTotal,
     pct,
