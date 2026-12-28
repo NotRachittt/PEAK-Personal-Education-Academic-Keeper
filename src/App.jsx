@@ -24,6 +24,10 @@ import StatsTab from "./components/StatsTab";
 import HomeTab from "./components/HomeTab";
 import KineticText from "./components/KineticText";
 import AdminConsole from "./components/AdminConsole";
+import {
+  enablePushForUser,
+  disablePushForUser,
+} from "./utils/pushNotifications";
 import InstallGate from "./components/InstallGate";
 
 import {
@@ -59,6 +63,7 @@ import {
   Heart,
   X,
   Share2,
+  Bell,
 } from "lucide-react";
 
 gsap.config({ force3D: true, nullTargetWarn: false });
@@ -496,8 +501,41 @@ export default function App() {
   const [idFlipped, setIdFlipped] = useState(false);
   const [exportToast, setExportToast] = useState("");
   const [shareToast, setShareToast] = useState("");
+  const [pushBusy, setPushBusy] = useState(false);
+  const [pushStatus, setPushStatus] = useState({ text: "", error: false });
+
+  const isPushEnabled =
+    Boolean(profile?.fcmToken) &&
+    typeof Notification !== "undefined" &&
+    Notification.permission === "granted";
+
+  const handleTogglePush = async () => {
+    if (pushBusy || !user) return;
+    vibrateTap();
+    setPushBusy(true);
+    setPushStatus({ text: "", error: false });
+    try {
+      if (isPushEnabled) {
+        await disablePushForUser(user.uid);
+        setProfile((prev) => (prev ? { ...prev, fcmToken: "" } : prev));
+        setPushStatus({ text: "Push alerts turned off", error: false });
+      } else {
+        const token = await enablePushForUser(user.uid);
+        setProfile((prev) => (prev ? { ...prev, fcmToken: token } : prev));
+        setPushStatus({ text: "Push alerts enabled!", error: false });
+      }
+    } catch (err) {
+      setPushStatus({
+        text: err?.message || "Could not update notifications",
+        error: true,
+      });
+    } finally {
+      setPushBusy(false);
+      setTimeout(() => setPushStatus({ text: "", error: false }), 3500);
+    }
+  };
   const [syncError, setSyncError] = useState("");
-    const [profileLoadError, setProfileLoadError] = useState("");
+  const [profileLoadError, setProfileLoadError] = useState("");
   const syncErrorTimerRef = useRef(null);
   const profileRef = useRef(null);
   profileRef.current = profile;
@@ -765,7 +803,7 @@ export default function App() {
   }, [prefs.theme, prefs.reducedMotion]);
 
 
-    // Auth & Live Profile Listener (Offline-safe + Real-time multi-device sync)
+  // Auth & Live Profile Listener (Offline-safe + Real-time multi-device sync)
   useEffect(() => {
     let unsubProfile = null;
     let initialSemSet = false;
@@ -791,7 +829,7 @@ export default function App() {
               holidays: Array.isArray(g.holidays) ? g.holidays : [],
             });
           })
-          .catch(() => {});
+          .catch(() => { });
 
         unsubProfile = onSnapshot(
           doc(db, "users", u.uid),
@@ -986,7 +1024,7 @@ export default function App() {
       : null;
 
   // Save changes to a specific semester's isolated bucket
-    // Save changes to a specific semester's isolated bucket
+  // Save changes to a specific semester's isolated bucket
   const saveSemPatch = (semNum, patch) => {
     const cur = profileRef.current;
     if (!cur || !user) return;
@@ -996,10 +1034,10 @@ export default function App() {
       existing && Array.isArray(existing.subjects) && existing.subjects.length > 0
         ? existing
         : {
-            ...emptySemBucket(cur.branch, semNum),
-            ...(existing || {}),
-            subjects: buildBranchSemSubjects(cur.branch, semNum),
-          };
+          ...emptySemBucket(cur.branch, semNum),
+          ...(existing || {}),
+          subjects: buildBranchSemSubjects(cur.branch, semNum),
+        };
 
     const updatedBucket = { ...baseBucket, ...patch };
     const nextProfile = {
@@ -1048,7 +1086,7 @@ export default function App() {
       mergeFields: pending.mergeFields,
     }).catch(handleSyncError);
   };
-    const flushMarksRef = useRef(null);
+  const flushMarksRef = useRef(null);
   flushMarksRef.current = flushPendingMarks;
 
   useEffect(() => {
@@ -2210,7 +2248,7 @@ export default function App() {
   }
 
   // 2. Onboarding Screen (MDM Removed — Hick's Law Clean Setup)
-    // 1.5 Offline / Connection Error Guard (Prevents accidental onboarding overwrite)
+  // 1.5 Offline / Connection Error Guard (Prevents accidental onboarding overwrite)
   if (!profile && profileLoadError) {
     return (
       <div className="min-h-screen relative flex items-center justify-center p-6 handoff-reveal">
@@ -3609,6 +3647,43 @@ export default function App() {
                     </div>
                     <ChevronRight size={16} className="text-theme-muted" />
                   </button>
+
+                  <div className="w-full glass-card rounded-2xl px-4 py-4 flex items-center justify-between gap-3">
+                    <div className="flex items-center gap-3 min-w-0">
+                      <Bell
+                        size={18}
+                        className={
+                          isPushEnabled ? "text-emerald-500 shrink-0" : "text-theme shrink-0"
+                        }
+                      />
+                      <div className="text-left min-w-0">
+                        <span className="text-sm font-semibold text-theme block">
+                          Push Notifications
+                        </span>
+                        <span
+                          className={`text-[11px] block leading-snug ${pushStatus.text
+                              ? pushStatus.error
+                                ? "text-rose-400 font-medium"
+                                : "text-emerald-500 font-medium"
+                              : "text-theme-sub"
+                            }`}
+                        >
+                          {pushStatus.text ||
+                            (pushBusy
+                              ? "Updating alerts..."
+                              : isPushEnabled
+                                ? "Active on this device"
+                                : "Get college holidays & instant updates")}
+                        </span>
+                      </div>
+                    </div>
+                    <PeakToggle
+                      checked={isPushEnabled}
+                      onChange={handleTogglePush}
+                      label="Toggle push notifications"
+                    />
+                  </div>
+
 
                   <button
                     onClick={openBugReport}

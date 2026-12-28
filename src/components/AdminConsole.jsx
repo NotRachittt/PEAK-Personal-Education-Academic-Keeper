@@ -18,6 +18,7 @@ import {
   getSubjectCredits,
 } from "../data/vitTemplates";
 import KineticText from "./KineticText";
+import { sendAdminPush } from "../utils/pushNotifications";
 import {
   ChevronLeft,
   RefreshCw,
@@ -36,6 +37,8 @@ import {
   AlertTriangle,
   Info,
   Sparkles,
+  Bell,
+  Send,
   BookOpen,
   CalendarCheck,
   Clock,
@@ -136,7 +139,7 @@ function computeSemSgpi(subs = []) {
       s.isaDirect !== "" && s.isaDirect !== undefined
         ? true
         : (s.mse1 !== "" && s.mse1 !== undefined) ||
-          (s.mse2 !== "" && s.mse2 !== undefined);
+        (s.mse2 !== "" && s.mse2 !== undefined);
     if (hasInt) internalsEntered += 1;
     if (st.points !== null) {
       const cr = getSubjectCredits(s) || 1;
@@ -338,6 +341,10 @@ export default function AdminConsole({
   const [holidayDate, setHolidayDate] = useState("");
   const [holidayTitle, setHolidayTitle] = useState("");
   const [savingBroadcast, setSavingBroadcast] = useState(false);
+  const [pushTitle, setPushTitle] = useState("");
+  const [pushBody, setPushBody] = useState("");
+  const [sendingPush, setSendingPush] = useState(false);
+
 
   const shellRef = useRef(null);
   const panelRef = useRef(null);
@@ -593,6 +600,89 @@ export default function AdminConsole({
     );
   };
 
+  const pushSubscribedUsers = useMemo(
+    () =>
+      users.filter(
+        (u) => typeof u.fcmToken === "string" && u.fcmToken.length > 20
+      ),
+    [users]
+  );
+
+  const myPushToken = useMemo(() => {
+    const me = users.find((u) => u.id === currentUid);
+    return typeof me?.fcmToken === "string" && me.fcmToken.length > 20
+      ? me.fcmToken
+      : "";
+  }, [users, currentUid]);
+
+  const handleSendPush = async (testOnly = false) => {
+    if (sendingPush) return;
+    const cleanTitle = pushTitle.trim();
+    const cleanBody = pushBody.trim();
+    if (!cleanTitle && !cleanBody) {
+      showToast("Enter a title or message first");
+      return;
+    }
+    const targetTokens = testOnly
+      ? myPushToken
+        ? [myPushToken]
+        : []
+      : pushSubscribedUsers.map((u) => u.fcmToken);
+
+    if (targetTokens.length === 0) {
+      showToast(
+        testOnly
+          ? "Turn on Push Notifications in your Profile first"
+          : "No students have enabled push notifications yet"
+      );
+      return;
+    }
+
+    onVibrate?.();
+    setSendingPush(true);
+    try {
+      const res = await sendAdminPush({
+        title: cleanTitle || "PEAK",
+        body: cleanBody,
+        tokens: targetTokens,
+      });
+
+      if (res.invalidTokens?.length) {
+        const invalidSet = new Set(res.invalidTokens);
+        const staleUsers = users.filter((u) => invalidSet.has(u.fcmToken));
+        await Promise.allSettled(
+          staleUsers.map((u) =>
+            updateDoc(doc(db, "users", u.id), { fcmToken: "" })
+          )
+        );
+        setUsers((prev) =>
+          prev.map((u) =>
+            invalidSet.has(u.fcmToken) ? { ...u, fcmToken: "" } : u
+          )
+        );
+      }
+
+      if (testOnly) {
+        showToast(
+          res.sent > 0
+            ? "Test notification sent to your device!"
+            : "Test push failed"
+        );
+      } else {
+        showToast(
+          `Notification sent to ${res.sent} device${res.sent === 1 ? "" : "s"}`
+        );
+        setPushTitle("");
+        setPushBody("");
+      }
+    } catch (err) {
+      showToast(err?.message || "Failed to send push");
+    } finally {
+      setSendingPush(false);
+    }
+  };
+
+
   const handleAddHoliday = async (e) => {
     e.preventDefault();
     if (!holidayDate || !holidayTitle.trim()) return;
@@ -744,9 +834,8 @@ export default function AdminConsole({
               </div>
               <div className="glass-input rounded-2xl py-3 px-2">
                 <p
-                  className={`font-display text-2xl font-bold tabular-nums ${
-                    openBugsCount > 0 ? "text-rose-500" : "text-theme"
-                  }`}
+                  className={`font-display text-2xl font-bold tabular-nums ${openBugsCount > 0 ? "text-rose-500" : "text-theme"
+                    }`}
                 >
                   {openBugsCount}
                 </p>
@@ -856,11 +945,10 @@ export default function AdminConsole({
                       onVibrate?.();
                       setBranchFilter(b);
                     }}
-                    className={`px-3 h-8 rounded-full text-[11px] font-semibold shrink-0 cursor-pointer transition ${
-                      branchFilter === b
+                    className={`px-3 h-8 rounded-full text-[11px] font-semibold shrink-0 cursor-pointer transition ${branchFilter === b
                         ? "btn-primary"
                         : "glass-card text-theme-sub"
-                    }`}
+                      }`}
                   >
                     {b} · {branchCounts[b] || 0}
                   </button>
@@ -934,22 +1022,20 @@ export default function AdminConsole({
                                 {m.cgpa !== null ? `${m.cgpa.toFixed(2)} CG` : "--"}
                               </p>
                               <p
-                                className={`text-[10px] font-mono tabular-nums ${
-                                  m.attPct === null
+                                className={`text-[10px] font-mono tabular-nums ${m.attPct === null
                                     ? "text-theme-muted"
                                     : m.attPct >= 75
                                       ? "text-emerald-500"
                                       : "text-rose-500"
-                                }`}
+                                  }`}
                               >
                                 {m.attPct === null ? "No att" : `${m.attPct}% att`}
                               </p>
                             </div>
                             <ChevronDown
                               size={14}
-                              className={`text-theme-muted transition-transform duration-200 ${
-                                isOpen ? "rotate-180" : ""
-                              }`}
+                              className={`text-theme-muted transition-transform duration-200 ${isOpen ? "rotate-180" : ""
+                                }`}
                             />
                           </div>
                         </button>
@@ -1008,13 +1094,12 @@ export default function AdminConsole({
                                             onVibrate?.();
                                             setInspectSem(s.sem);
                                           }}
-                                          className={`rounded-xl px-2 py-1.5 text-center transition cursor-pointer ${
-                                            selected
+                                          className={`rounded-xl px-2 py-1.5 text-center transition cursor-pointer ${selected
                                               ? "btn-primary"
                                               : s.hasAnyData
                                                 ? "glass-input text-theme"
                                                 : "glass-input text-theme-muted opacity-55"
-                                          }`}
+                                            }`}
                                         >
                                           <div className="flex items-center justify-center gap-1">
                                             <span className="text-[10px] font-mono font-bold">
@@ -1022,11 +1107,10 @@ export default function AdminConsole({
                                             </span>
                                             {isCur && (
                                               <span
-                                                className={`w-1.5 h-1.5 rounded-full ${
-                                                  selected
+                                                className={`w-1.5 h-1.5 rounded-full ${selected
                                                     ? "bg-current"
                                                     : "bg-emerald-500"
-                                                }`}
+                                                  }`}
                                               />
                                             )}
                                           </div>
@@ -1076,13 +1160,12 @@ export default function AdminConsole({
                                       Attendance
                                     </p>
                                     <p
-                                      className={`text-xs font-mono font-bold mt-0.5 ${
-                                        activeSemInfo.att.attPct === null
+                                      className={`text-xs font-mono font-bold mt-0.5 ${activeSemInfo.att.attPct === null
                                           ? "text-theme"
                                           : activeSemInfo.att.attPct >= 75
                                             ? "text-emerald-500"
                                             : "text-rose-500"
-                                      }`}
+                                        }`}
                                     >
                                       {activeSemInfo.att.attPct !== null
                                         ? `${activeSemInfo.att.attPct}%`
@@ -1108,11 +1191,10 @@ export default function AdminConsole({
                                           onVibrate?.();
                                           setInspectSection(sec.id);
                                         }}
-                                        className={`h-8 rounded-xl text-[11px] font-semibold inline-flex items-center justify-center gap-1 cursor-pointer transition ${
-                                          active
+                                        className={`h-8 rounded-xl text-[11px] font-semibold inline-flex items-center justify-center gap-1 cursor-pointer transition ${active
                                             ? "btn-primary"
                                             : "glass-input text-theme-sub"
-                                        }`}
+                                          }`}
                                       >
                                         <Icon size={11} />
                                         <span>{sec.label}</span>
@@ -1169,15 +1251,14 @@ export default function AdminConsole({
                                               </p>
                                             </div>
                                             <span
-                                              className={`text-[10px] font-mono font-bold px-2 py-0.5 rounded-full shrink-0 ${
-                                                st.grade === "O"
+                                              className={`text-[10px] font-mono font-bold px-2 py-0.5 rounded-full shrink-0 ${st.grade === "O"
                                                   ? "bg-emerald-500/15 text-emerald-500"
                                                   : st.grade === "A"
                                                     ? "bg-sky-500/15 text-sky-400"
                                                     : st.grade !== "-"
                                                       ? "bg-amber-500/15 text-amber-500"
                                                       : "text-theme-muted"
-                                              }`}
+                                                }`}
                                             >
                                               {st.grade !== "-"
                                                 ? `${st.grade} · ${st.pct}%`
@@ -1195,17 +1276,17 @@ export default function AdminConsole({
                                   <div className="space-y-2 max-h-60 overflow-y-auto pr-0.5">
                                     {(activeSemInfo.att.startDate ||
                                       activeSemInfo.att.holidaysCount > 0) && (
-                                      <div className="flex items-center justify-between text-[10px] font-mono text-theme-muted px-1">
-                                        <span>
-                                          {activeSemInfo.att.startDate
-                                            ? `Term start: ${formatShortDate(activeSemInfo.att.startDate)}`
-                                            : "No start date set"}
-                                        </span>
-                                        <span>
-                                          {activeSemInfo.att.holidaysCount} holidays
-                                        </span>
-                                      </div>
-                                    )}
+                                        <div className="flex items-center justify-between text-[10px] font-mono text-theme-muted px-1">
+                                          <span>
+                                            {activeSemInfo.att.startDate
+                                              ? `Term start: ${formatShortDate(activeSemInfo.att.startDate)}`
+                                              : "No start date set"}
+                                          </span>
+                                          <span>
+                                            {activeSemInfo.att.holidaysCount} holidays
+                                          </span>
+                                        </div>
+                                      )}
 
                                     {activeSemInfo.att.perSubject.length === 0 ? (
                                       <p className="text-xs text-theme-muted text-center py-3">
@@ -1226,11 +1307,10 @@ export default function AdminConsole({
                                             </p>
                                           </div>
                                           <span
-                                            className={`text-xs font-mono font-bold tabular-nums shrink-0 ${
-                                              item.pct >= 75
+                                            className={`text-xs font-mono font-bold tabular-nums shrink-0 ${item.pct >= 75
                                                 ? "text-emerald-500"
                                                 : "text-rose-500"
-                                            }`}
+                                              }`}
                                           >
                                             {item.pct}%
                                           </span>
@@ -1304,11 +1384,10 @@ export default function AdminConsole({
                                               className="glass-input rounded-xl px-3 py-2 flex items-center justify-between gap-2 text-[11px]"
                                             >
                                               <span
-                                                className={`truncate ${
-                                                  r.done
+                                                className={`truncate ${r.done
                                                     ? "line-through text-theme-muted"
                                                     : "text-theme font-medium"
-                                                }`}
+                                                  }`}
                                               >
                                                 {r.title}
                                               </span>
@@ -1335,11 +1414,10 @@ export default function AdminConsole({
                                     <button
                                       type="button"
                                       onClick={() => handleDeleteUserDoc(u.id)}
-                                      className={`px-3 h-8 rounded-full text-[10px] font-semibold inline-flex items-center gap-1 cursor-pointer transition ${
-                                        confirmDeleteUid === u.id
+                                      className={`px-3 h-8 rounded-full text-[10px] font-semibold inline-flex items-center gap-1 cursor-pointer transition ${confirmDeleteUid === u.id
                                           ? "bg-rose-500 text-white"
                                           : "bg-rose-500/12 border border-rose-500/25 text-rose-500"
-                                      }`}
+                                        }`}
                                     >
                                       <Trash2 size={11} />
                                       <span>
@@ -1383,9 +1461,8 @@ export default function AdminConsole({
                       onVibrate?.();
                       setBugFilter(f.id);
                     }}
-                    className={`px-3 h-8 rounded-full text-[11px] font-semibold cursor-pointer transition ${
-                      bugFilter === f.id ? "btn-primary" : "glass-card text-theme-sub"
-                    }`}
+                    className={`px-3 h-8 rounded-full text-[11px] font-semibold cursor-pointer transition ${bugFilter === f.id ? "btn-primary" : "glass-card text-theme-sub"
+                      }`}
                   >
                     {f.label}
                   </button>
@@ -1405,9 +1482,8 @@ export default function AdminConsole({
                     <div
                       key={bug.id}
                       style={{ "--k-i": Math.min(idx, 8) }}
-                      className={`kinetic-list-item glass-card rounded-2xl p-4 space-y-2.5 ${
-                        bug.resolved ? "opacity-65" : ""
-                      }`}
+                      className={`kinetic-list-item glass-card rounded-2xl p-4 space-y-2.5 ${bug.resolved ? "opacity-65" : ""
+                        }`}
                     >
                       <div className="flex items-center justify-between gap-2">
                         <div className="flex items-center gap-1.5 flex-wrap">
@@ -1448,11 +1524,10 @@ export default function AdminConsole({
                           <button
                             type="button"
                             onClick={() => toggleBugResolved(bug)}
-                            className={`px-3 h-8 rounded-full text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer transition ${
-                              bug.resolved
+                            className={`px-3 h-8 rounded-full text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer transition ${bug.resolved
                                 ? "glass-input text-theme-sub"
                                 : "bg-emerald-500/15 border border-emerald-500/25 text-emerald-500"
-                            }`}
+                              }`}
                           >
                             {bug.resolved ? (
                               <>
@@ -1487,6 +1562,68 @@ export default function AdminConsole({
               ===================================================== */}
           {subTab === "broadcast" && (
             <div className="space-y-4">
+              {/* Real Push Notification Sender */}
+              <div className="glass-card rounded-[24px] p-4 space-y-3.5">
+                <div className="flex items-center justify-between gap-3">
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <div className="w-9 h-9 rounded-full glass-input flex items-center justify-center shrink-0 text-emerald-400">
+                      <Bell size={15} />
+                    </div>
+                    <div className="min-w-0">
+                      <h2 className="font-display text-sm font-semibold text-theme">
+                        Push Notification
+                      </h2>
+                      <p className="text-[11px] text-theme-sub">
+                        Sends directly to phone lock screens
+                      </p>
+                    </div>
+                  </div>
+                  <span className="text-[10px] font-mono px-2.5 py-1 rounded-full bg-emerald-500/15 border border-emerald-500/25 text-emerald-400 shrink-0">
+                    {pushSubscribedUsers.length} active
+                  </span>
+                </div>
+
+                <input
+                  type="text"
+                  value={pushTitle}
+                  onChange={(e) => setPushTitle(e.target.value)}
+                  placeholder="Notification title (e.g. Holiday Tomorrow!)"
+                  className="w-full glass-input rounded-2xl px-3.5 h-11 text-xs text-theme placeholder:text-theme-muted outline-none"
+                />
+
+                <textarea
+                  rows={2}
+                  value={pushBody}
+                  onChange={(e) => setPushBody(e.target.value)}
+                  placeholder="Message body (e.g. Lectures cancelled tomorrow — check PEAK)"
+                  className="w-full glass-input rounded-2xl px-3.5 py-2.5 text-xs text-theme placeholder:text-theme-muted outline-none resize-none"
+                />
+
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    disabled={sendingPush}
+                    onClick={() => handleSendPush(true)}
+                    className="h-11 rounded-full glass-input text-xs font-semibold text-theme inline-flex items-center justify-center gap-1.5 cursor-pointer active:scale-[0.98] transition disabled:opacity-50"
+                  >
+                    <Bell size={13} />
+                    <span>{sendingPush ? "Sending..." : "Test on Me"}</span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={sendingPush || pushSubscribedUsers.length === 0}
+                    onClick={() => handleSendPush(false)}
+                    className="h-11 rounded-full btn-primary text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer active:scale-[0.98] transition disabled:opacity-50"
+                  >
+                    <Send size={13} />
+                    <span>
+                      {sendingPush
+                        ? "Sending..."
+                        : `Send All (${pushSubscribedUsers.length})`}
+                    </span>
+                  </button>
+                </div>
+              </div>
               {/* Global Notice Editor */}
               <form
                 onSubmit={handleSaveNotice}
@@ -1509,9 +1646,8 @@ export default function AdminConsole({
                       onVibrate?.();
                       setNoticeActive((a) => !a);
                     }}
-                    className={`peak-switch cursor-pointer ${
-                      noticeActive ? "is-on" : ""
-                    }`}
+                    className={`peak-switch cursor-pointer ${noticeActive ? "is-on" : ""
+                      }`}
                   >
                     <span className="peak-switch-thumb" />
                   </button>
@@ -1528,11 +1664,10 @@ export default function AdminConsole({
                           onVibrate?.();
                           setNoticeTone(t.id);
                         }}
-                        className={`h-9 rounded-xl text-[11px] font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer transition ${
-                          noticeTone === t.id
+                        className={`h-9 rounded-xl text-[11px] font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer transition ${noticeTone === t.id
                             ? "btn-primary"
                             : "glass-input text-theme-sub"
-                        }`}
+                          }`}
                       >
                         <Icon size={12} />
                         <span>{t.label}</span>

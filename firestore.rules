@@ -14,11 +14,12 @@ service cloud.firestore {
     function isAdmin() {
       return isSignedIn()
         && request.auth.token.email_verified == true
-        && request.auth.token.email == "ADMIN_EMAIL_HERE";
+        && request.auth.token.email == "shriramerachit@gmail.com";
     }
 
     function isValidUserFields(data) {
       return (!('name' in data) || (data.name is string && data.name.size() <= 80))
+        && (!('fcmToken' in data) || (data.fcmToken is string && data.fcmToken.size() <= 300))
         && (!('rollNo' in data) || (data.rollNo is string && data.rollNo.size() <= 30))
         && (!('branch' in data) || (data.branch is string && data.branch.size() <= 16))
         && (!('currentSem' in data) || (data.currentSem is number && data.currentSem >= 1 && data.currentSem <= 8))
@@ -48,7 +49,7 @@ service cloud.firestore {
         && request.resource.data.get('email', request.auth.token.email) == resource.data.get('email', request.auth.token.email)
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
           'name', 'photoURL', 'rollNo', 'branch', 'currentSem','usageSeconds',
-          'targetPointer', 'subjects', 'semesters', 'timetable', 'attendanceLogs'
+          'targetPointer', 'subjects', 'semesters', 'timetable', 'attendanceLogs','fcmToken'
         ])
         && isValidUserFields(request.resource.data)
       );
@@ -67,7 +68,7 @@ service cloud.firestore {
       allow write: if isAdmin();
     }
 
-  // Protected In-App Bug Reports (signed-in create only; admin reads/manages)
+// Protected In-App Bug Reports (signed-in create only; admin reads/manages)
     match /bugReports/{reportId} {
       allow read, update, delete: if isAdmin();
       allow create: if isSignedIn()
@@ -94,7 +95,7 @@ service cloud.firestore {
         && request.resource.data.createdAt == request.time;
     }
 
-    // Block everything else by default
+    // Baaki sab kuch by default block
     match /{document=**} {
       allow read, write: if false;
     }

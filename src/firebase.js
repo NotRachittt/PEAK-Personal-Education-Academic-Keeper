@@ -18,7 +18,7 @@ const firebaseConfig = {
   measurementId: "G-PSTNKCVR5G"
 };
 
-const app = initializeApp(firebaseConfig);
+export const app = initializeApp(firebaseConfig);
 if (typeof window !== "undefined") {
   if (import.meta.env.DEV) {
     self.FIREBASE_APPCHECK_DEBUG_TOKEN = true;
