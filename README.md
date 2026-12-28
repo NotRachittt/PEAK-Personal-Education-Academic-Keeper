@@ -322,6 +322,45 @@ npm run deploy
 
 ---
 
+---
+
+## Built By
+
+<div align="center">
+  <table>
+    <tr>
+      <td align="center" width="160">
+        <a href="https://github.com/NotRachittt">
+          <img src="https://github.com/NotRachittt.png?size=120" width="76" alt="NotRachittt" /><br />
+          <sub><b>Rachit Shrirame</b></sub>
+        </a><br />
+        <sub><code>@NotRachittt</code></sub>
+      </td>
+      <td align="center" width="160">
+        <a href="https://github.com/Rakeshh-Chaudhary">
+          <img src="https://github.com/Rakeshh-Chaudhary.png?size=120" width="76" alt="Rakeshh-Chaudhary" /><br />
+          <sub><b>Rakesh Chaudhary</b></sub>
+        </a><br />
+        <sub><code>@Rakeshh-Chaudhary</code></sub>
+      </td>
+      <td align="center" width="160">
+        <a href="https://github.com/satvikpole">
+          <img src="https://github.com/satvikpole.png?size=120" width="76" alt="satvikpole" /><br />
+          <sub><b>Satvik Pole</b></sub>
+        </a><br />
+        <sub><code>@satvikpole</code></sub>
+      </td>
+      <td align="center" width="160">
+        <a href="https://github.com/ShivamChavhan">
+          <img src="https://github.com/ShivamChavhan.png?size=120" width="76" alt="ShivamChavhan" /><br />
+          <sub><b>Shivam Chavhan</b></sub>
+        </a><br />
+        <sub><code>@ShivamChavhan</code></sub>
+      </td>
+    </tr>
+  </table>
+</div>
+
 <div align="center">
 
 **If PEAK saved you from doing 2 AM attendance or pointer math, drop a star.**
