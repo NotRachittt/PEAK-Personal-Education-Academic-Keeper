@@ -16,7 +16,7 @@ import {
   X,
 } from "lucide-react";
 
-const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri"];
+const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri","Sat"];
 const ALL_WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const CAL_HEADERS = ["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"];
 const REMINDER_TYPES = ["Submission", "Exam", "Viva", "Task"];
@@ -51,7 +51,7 @@ function getDayKey(isoDate) {
 }
 
 function isWeekendKey(dk) {
-  return dk === "Sat" || dk === "Sun";
+  return dk === "Sun";
 }
 
 function formatShortDate(iso) {
@@ -946,7 +946,7 @@ export default function HomeTab({
                   Set up your timetable
                 </h2>
                 <p className="text-xs text-theme-sub leading-relaxed">
-                  Add your Mon–Fri classes once to see live classes and bunk margins here.
+                  Add your Mon–Sat classes once to see live classes and bunk margins here.
                 </p>
               </div>
               <button

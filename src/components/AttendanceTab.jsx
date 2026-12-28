@@ -21,7 +21,7 @@ import {
   RotateCcw,
 } from "lucide-react";
 
-const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri"];
+const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const ALL_WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const CAL_HEADERS = ["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"];
 const QUICK_SLOTS = [
@@ -66,7 +66,7 @@ function getDayKey(isoDate) {
 }
 
 function isWeekendKey(dk) {
-  return dk === "Sat" || dk === "Sun";
+  return dk === "Sun";
 }
 
 function getDefaultEditDay() {
@@ -459,7 +459,7 @@ function GlassCalendarModal({
     cells.push({
       day,
       iso,
-      isWeekend: dow === 0 || dow === 6,
+      isWeekend: dow === 0,
       isToday: iso === todayISO,
       isSelected: iso === value,
       summary: summarizeDayLog(logs?.[iso], activeSlotIds, Boolean(collegeHolidayMap[iso])),
@@ -516,7 +516,7 @@ function GlassCalendarModal({
           {CAL_HEADERS.map((h, i) => (
             <span
               key={h}
-              className={`text-[10px] font-mono py-1 ${i >= 5 ? "text-theme-muted opacity-55" : "text-theme-sub"
+              className={`text-[10px] font-mono py-1 ${i >= 6 ? "text-theme-muted opacity-55" : "text-theme-sub"
                 }`}
             >
               {h}
@@ -548,12 +548,12 @@ function GlassCalendarModal({
                   onClose();
                 }}
                 className={`h-10 rounded-xl flex flex-col items-center justify-center gap-0.5 text-xs font-mono cursor-pointer active:scale-90 transition ${cell.isSelected
-                    ? "btn-primary font-bold"
-                    : cell.isToday
-                      ? "glass-input text-theme font-bold border border-emerald-500/45"
-                      : cell.isWeekend
-                        ? "text-theme-muted opacity-45 hover:opacity-80"
-                        : "text-theme hover:bg-white/5"
+                  ? "btn-primary font-bold"
+                  : cell.isToday
+                    ? "glass-input text-theme font-bold border border-emerald-500/45"
+                    : cell.isWeekend
+                      ? "text-theme-muted opacity-45 hover:opacity-80"
+                      : "text-theme hover:bg-white/5"
                   }`}
               >
                 <span className="leading-none">{cell.day}</span>
@@ -982,10 +982,10 @@ export default function AttendanceTab({
             {isMarked && (
               <span
                 className={`text-[9px] font-mono uppercase px-1.5 py-0.5 rounded-full ${status === "present"
-                    ? "bg-emerald-500/20 text-emerald-500"
-                    : status === "absent"
-                      ? "bg-rose-500/20 text-rose-500"
-                      : "glass-input text-theme-muted"
+                  ? "bg-emerald-500/20 text-emerald-500"
+                  : status === "absent"
+                    ? "bg-rose-500/20 text-rose-500"
+                    : "glass-input text-theme-muted"
                   }`}
               >
                 {status === "present"
@@ -1100,8 +1100,8 @@ export default function AttendanceTab({
             <div className="flex flex-col items-end gap-2">
               <div
                 className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-mono font-semibold ${streakDays > 0
-                    ? "bg-amber-500/15 text-amber-500 border border-amber-500/25"
-                    : "glass-input text-theme-muted"
+                  ? "bg-amber-500/15 text-amber-500 border border-amber-500/25"
+                  : "glass-input text-theme-muted"
                   }`}
               >
                 <Flame size={12} className={streakDays > 0 ? "fill-current" : ""} />
@@ -1115,10 +1115,10 @@ export default function AttendanceTab({
                   setTermOpen((o) => !o);
                 }}
                 className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-mono cursor-pointer transition ${lecturesEnded
-                    ? "bg-emerald-500/15 text-emerald-500 border border-emerald-500/25"
-                    : termOpen
-                      ? "btn-primary"
-                      : "glass-input text-theme-sub hover:text-theme"
+                  ? "bg-emerald-500/15 text-emerald-500 border border-emerald-500/25"
+                  : termOpen
+                    ? "btn-primary"
+                    : "glass-input text-theme-sub hover:text-theme"
                   }`}
               >
                 {lecturesEnded ? <Lock size={10} /> : <SlidersHorizontal size={10} />}
@@ -1202,8 +1202,8 @@ export default function AttendanceTab({
                     type="button"
                     onClick={handleResetLogs}
                     className={`px-3 h-9 rounded-xl inline-flex items-center gap-1.5 text-[11px] font-semibold shrink-0 cursor-pointer transition ${confirmReset
-                        ? "bg-rose-500 text-white"
-                        : "bg-rose-500/12 border border-rose-500/25 text-rose-500"
+                      ? "bg-rose-500 text-white"
+                      : "bg-rose-500/12 border border-rose-500/25 text-rose-500"
                       }`}
                   >
                     <RotateCcw size={12} />
@@ -1361,7 +1361,7 @@ export default function AttendanceTab({
                   </div>
 
                   {/* Mon–Fri Pills */}
-                  <div className="grid grid-cols-5 gap-1.5" data-no-swipe>
+                  <div className="grid grid-cols-6 gap-1" data-no-swipe>
                     {weekDays.map((w) => {
                       const isSelected = w.iso === selectedDate;
                       const isToday = w.iso === todayISO;
@@ -1392,10 +1392,10 @@ export default function AttendanceTab({
                             setSelectedDate(w.iso);
                           }}
                           className={`rounded-xl py-2 flex flex-col items-center justify-center gap-0.5 cursor-pointer active:scale-95 transition-all ${isSelected
-                              ? "btn-primary"
-                              : isToday
-                                ? "glass-input text-theme border border-emerald-500/40"
-                                : "glass-input text-theme-sub"
+                            ? "btn-primary"
+                            : isToday
+                              ? "glass-input text-theme border border-emerald-500/40"
+                              : "glass-input text-theme-sub"
                             }`}
                         >
                           <span className="text-[10px] font-mono opacity-80">{w.day}</span>
@@ -1422,7 +1422,7 @@ export default function AttendanceTab({
                       Weekend Off ({dayKey})
                     </p>
                     <p className="text-xs text-theme-sub">
-                      Saturday & Sunday are holidays — your streak stays safe.
+                      Sunday is off — your streak stays safe.
                     </p>
                   </div>
                 ) : isHoliday ? (
@@ -1510,7 +1510,7 @@ export default function AttendanceTab({
         {/* =====================================================
             2. SUBJECTS TAB (Per-Subject 75% Breakdown)
             ===================================================== */}
-                {subTab === "stats" && (
+        {subTab === "stats" && (
           <div className="space-y-2.5">
             {Object.values(subjectStats).map((s) => {
               const rawPct =
@@ -1535,20 +1535,20 @@ export default function AttendanceTab({
                     <div className="text-right shrink-0 flex flex-col items-end gap-1">
                       <span
                         className={`font-mono text-lg font-bold leading-none ${pctNum === null
-                            ? "text-theme-muted"
-                            : isSafe
-                              ? "text-theme"
-                              : "text-rose-500"
+                          ? "text-theme-muted"
+                          : isSafe
+                            ? "text-theme"
+                            : "text-rose-500"
                           }`}
                       >
                         {pctNum === null ? "--" : `${pctNum.toFixed(1)}%`}
                       </span>
                       <span
                         className={`text-[10px] font-mono font-semibold px-2 py-0.5 rounded-full ${pctNum === null
-                            ? "glass-input text-theme-muted"
-                            : ins.safe
-                              ? "bg-emerald-500/15 text-emerald-500"
-                              : "bg-rose-500/15 text-rose-500"
+                          ? "glass-input text-theme-muted"
+                          : ins.safe
+                            ? "bg-emerald-500/15 text-emerald-500"
+                            : "bg-rose-500/15 text-rose-500"
                           }`}
                       >
                         {ins.pill}
@@ -1562,10 +1562,10 @@ export default function AttendanceTab({
                   >
                     <div
                       className={`h-full rounded-full transition-all duration-500 ${pctNum === null
-                          ? "bg-transparent"
-                          : isSafe
-                            ? "bg-emerald-500"
-                            : "bg-rose-500"
+                        ? "bg-transparent"
+                        : isSafe
+                          ? "bg-emerald-500"
+                          : "bg-rose-500"
                         }`}
                       style={{ width: `${fillWidth}%` }}
                     />
@@ -1586,7 +1586,7 @@ export default function AttendanceTab({
             ===================================================== */}
         {subTab === "timetable" && (
           <div className="space-y-3">
-            <div className="grid grid-cols-5 gap-1.5" data-no-swipe>
+            <div className="grid grid-cols-6 gap-1" data-no-swipe>
               {DAYS.map((d) => (
                 <button
                   key={d}
@@ -1595,12 +1595,12 @@ export default function AttendanceTab({
                     onVibrate?.();
                     setEditDay(d);
                   }}
-                  className={`h-9 rounded-full text-xs font-semibold cursor-pointer active:scale-95 transition-all duration-200 ${editDay === d ? "btn-primary" : "glass-card text-theme-sub"
+                  className={`h-9 rounded-full text-[11px] font-semibold whitespace-nowrap cursor-pointer active:scale-95 transition-all duration-200 ${editDay === d ? "btn-primary" : "glass-card text-theme-sub"
                     }`}
                 >
                   {d}
                   {(safeTimetable[d] || []).length > 0
-                    ? ` · ${(safeTimetable[d] || []).length}`
+                    ? `·${(safeTimetable[d] || []).length}`
                     : ""}
                 </button>
               ))}
@@ -1644,8 +1644,8 @@ export default function AttendanceTab({
                         setNewTime(slot.value);
                       }}
                       className={`px-3 h-8 rounded-full text-[11px] font-mono font-semibold cursor-pointer transition ${newTime === slot.value
-                          ? "btn-primary"
-                          : "glass-input text-theme-sub"
+                        ? "btn-primary"
+                        : "glass-input text-theme-sub"
                         }`}
                     >
                       {slot.label}
