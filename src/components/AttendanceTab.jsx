@@ -1114,15 +1114,30 @@ export default function AttendanceTab({
                   onVibrate?.();
                   setTermOpen((o) => !o);
                 }}
-                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-mono cursor-pointer transition ${lecturesEnded
-                  ? "bg-emerald-500/15 text-emerald-500 border border-emerald-500/25"
-                  : termOpen
-                    ? "btn-primary"
-                    : "glass-input text-theme-sub hover:text-theme"
-                  }`}
+                style={
+                  !lecturesEnded && !termOpen
+                    ? {
+                        borderColor: "color-mix(in srgb, var(--text-primary) 38%, transparent)",
+                        boxShadow: "0 0 12px color-mix(in srgb, var(--text-primary) 10%, transparent)",
+                      }
+                    : undefined
+                }
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[11px] font-mono font-semibold cursor-pointer active:scale-95 transition ${
+                  lecturesEnded
+                    ? "bg-emerald-500/15 text-emerald-500 border border-emerald-500/40"
+                    : termOpen
+                      ? "btn-primary"
+                      : "glass-input border text-theme hover:opacity-90"
+                }`}
               >
-                {lecturesEnded ? <Lock size={10} /> : <SlidersHorizontal size={10} />}
+                {lecturesEnded ? <Lock size={11} /> : <SlidersHorizontal size={11} />}
                 <span>{lecturesEnded ? "ESE Locked" : "Term"}</span>
+                <ChevronDown
+                  size={11}
+                  className={`transition-transform duration-200 ${
+                    termOpen ? "rotate-180" : "opacity-75"
+                  }`}
+                />
               </button>
             </div>
           </div>
