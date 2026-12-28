@@ -3650,22 +3650,24 @@ export default function App() {
 
                   <div className="w-full glass-card rounded-2xl px-4 py-4 flex items-center justify-between gap-3">
                     <div className="flex items-center gap-3 min-w-0">
-                      <Bell
-                        size={18}
-                        className={
-                          isPushEnabled ? "text-emerald-500 shrink-0" : "text-theme shrink-0"
-                        }
-                      />
+                      <div
+                        className={`w-9 h-9 rounded-full flex items-center justify-center shrink-0 border transition-colors ${isPushEnabled
+                            ? "bg-teal-500/15 border-teal-500/25 text-teal-400"
+                            : "glass-input text-theme-sub"
+                          }`}
+                      >
+                        <Bell size={16} />
+                      </div>
                       <div className="text-left min-w-0">
                         <span className="text-sm font-semibold text-theme block">
                           Push Notifications
                         </span>
                         <span
                           className={`text-[11px] block leading-snug ${pushStatus.text
-                              ? pushStatus.error
-                                ? "text-rose-400 font-medium"
-                                : "text-emerald-500 font-medium"
-                              : "text-theme-sub"
+                            ? pushStatus.error
+                              ? "text-rose-400 font-medium"
+                              : "text-emerald-500 font-medium"
+                            : "text-theme-sub"
                             }`}
                         >
                           {pushStatus.text ||
