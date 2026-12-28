@@ -331,4 +331,3 @@ npm run deploy
 Built by **[Rachit Shrirame](https://github.com/NotRachittt)** · [Live App](https://notrachittt.github.io/PEAK-Personal-Education-Academic-Keeper/) · [Roadmap](./ROADMAP.md) · [Contributing](./CONTRIBUTING.md) · [MIT License](./LICENSE)
 
 </div>
-<!-- sync:2 -->
