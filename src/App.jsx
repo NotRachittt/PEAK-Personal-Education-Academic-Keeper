@@ -3816,7 +3816,7 @@ export default function App() {
                             GitHub Repo
                           </span>
                           <span className="text-[10px] font-mono text-theme-sub block truncate">
-                            Peep the code
+                            {"Give a star to repo <3"}
                           </span>
                         </div>
                       </div>
