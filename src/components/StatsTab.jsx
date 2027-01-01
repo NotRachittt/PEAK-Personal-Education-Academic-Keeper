@@ -585,17 +585,29 @@ export default function StatsTab({
                   {/* Expand the Same Element (Smooth Inline Accordion) */}
                   <div className={`inline-expand-wrap ${isEditing ? "is-open" : ""}`}>
                     <div className="inline-expand-inner">
+                      {s.source === "marks" ? (
+                      <div className="mt-3 pt-3 border-t border-theme flex items-center justify-between gap-3">
+                        <p className="text-[11px] text-theme-sub leading-relaxed">
+                          Auto-calculated from subject marks. Edit individual subjects in
+                          Marks to update this SGPA.
+                        </p>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            onVibrate?.();
+                            setEditingSem(null);
+                            onOpenSemester(s.sem);
+                          }}
+                          className="px-3.5 h-9 rounded-full btn-primary text-xs font-semibold shrink-0 cursor-pointer"
+                        >
+                          Open Marks
+                        </button>
+                      </div>
+                    ) : (
                       <form
                         onSubmit={(e) => handleSaveEdit(e, s.sem)}
                         className="mt-3 pt-3 border-t border-theme space-y-2.5"
                       >
-                        {s.source === "marks" && (
-                          <p className="text-[11px] text-theme-sub">
-                            Auto-calculated from subject marks. Open this semester to edit
-                            individual subjects.
-                          </p>
-                        )}
-
                         <label className="glass-input rounded-xl px-3.5 py-2.5 block">
                           <span className="text-[10px] font-mono text-theme-sub block">
                             SGPA (0–10)
@@ -631,6 +643,7 @@ export default function StatsTab({
                           </button>
                         </div>
                       </form>
+                    )}
                     </div>
                   </div>
                 </div>

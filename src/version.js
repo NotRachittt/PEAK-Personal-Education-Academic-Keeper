@@ -1,7 +1,17 @@
-export const APP_VERSION = "v3.0.0";
-export const APP_RELEASE_DATE = "2026-12-26";
+export const APP_VERSION = "v3.0.1";
+export const APP_RELEASE_DATE = "2027-01-01";
 
 export const VERSION_HISTORY = [
+  {
+    version: "v3.0.1",
+    date: "2027-01-01",
+    changes: [
+      "Fixed branch switching leaving old-branch subjects in previously saved semesters while keeping manual SGPAs and existing logs intact",
+      "Synced Saturday timetable & streak support across HomeTab to match Mon–Sat Attendance",
+      "Aligned Admin Console attendance math with exact 75% floor rounding and college holiday exclusions, and isolated holiday/notice writes",
+      "Added page-hide mark sync flushing so rapid edits never drop on quick app close, and cleaned up Quick SGPA editing for marks-graded semesters",
+    ],
+  },
   {
     version: "v3.0.0",
     date: "2026-12-26",

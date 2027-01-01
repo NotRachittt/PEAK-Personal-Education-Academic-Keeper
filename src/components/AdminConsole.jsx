@@ -157,7 +157,7 @@ function computeSemSgpi(subs = []) {
   };
 }
 
-function computeBucketAttendance(bucket) {
+function computeBucketAttendance(bucket, holidayMap = {}) {
   if (!bucket) {
     return {
       attended: 0,
@@ -180,8 +180,12 @@ function computeBucketAttendance(bucket) {
   let slotCount = 0;
   Object.values(tt).forEach((arr) => {
     if (Array.isArray(arr)) {
-      slotCount += arr.length;
-      arr.forEach((slot) => slot?.id && activeSlotIds.add(slot.id));
+      arr.forEach((slot) => {
+        if (!slot?.id) return;
+        if (subs.length > 0 && !subNameMap[slot.courseCode]) return;
+        slotCount += 1;
+        activeSlotIds.add(slot.id);
+      });
     }
   });
 
@@ -193,7 +197,7 @@ function computeBucketAttendance(bucket) {
   Object.entries(logs).forEach(([dateKey, dLog]) => {
     if (!dLog) return;
     if (startDate && dateKey < startDate) return;
-    if (dLog.__holiday) {
+    if (dLog.__holiday || holidayMap[dateKey]) {
       holidaysCount += 1;
       return;
     }
@@ -221,14 +225,18 @@ function computeBucketAttendance(bucket) {
   const perSubject = Object.values(subMap)
     .map((item) => ({
       ...item,
-      pct: item.conducted > 0 ? Math.round((item.attended / item.conducted) * 100) : 0,
+      pct:
+        item.conducted > 0
+          ? Math.floor((item.attended / item.conducted) * 1000) / 10
+          : 0,
     }))
     .sort((a, b) => a.pct - b.pct);
 
   return {
     attended,
     conducted,
-    attPct: conducted > 0 ? Math.round((attended / conducted) * 100) : null,
+    attPct:
+      conducted > 0 ? Math.floor((attended / conducted) * 1000) / 10 : null,
     holidaysCount,
     startDate,
     slotCount,
@@ -236,7 +244,7 @@ function computeBucketAttendance(bucket) {
   };
 }
 
-function computeStudentMetrics(u) {
+function computeStudentMetrics(u, holidayMap = {}) {
   const curSem = Number(u.currentSem) || 1;
   const semList = SEM_NUMS.map((semNum) => {
     const bucket = getSemBucket(u, semNum);
@@ -255,7 +263,7 @@ function computeStudentMetrics(u) {
     const effectiveSgpi = res.sgpi !== null ? res.sgpi : validManual;
     const source =
       res.sgpi !== null ? "marks" : validManual !== null ? "quick" : "empty";
-    const att = computeBucketAttendance(bucket);
+    const att = computeBucketAttendance(bucket, holidayMap);
     const remindersCount = Array.isArray(bucket?.deadlines)
       ? bucket.deadlines.length
       : 0;
@@ -367,9 +375,16 @@ export default function AdminConsole({
         getDoc(doc(db, "settings", "global")),
       ]);
 
+      const gData = globalSnap.exists() ? globalSnap.data() : globalConfig || {};
+      const holidayList = Array.isArray(gData.holidays) ? gData.holidays : [];
+      const holidayMap = {};
+      holidayList.forEach((h) => {
+        if (h?.date) holidayMap[h.date] = h.title || "College Holiday";
+      });
+
       const userList = usersSnap.docs.map((d) => {
         const raw = { id: d.id, ...d.data() };
-        return { ...raw, metrics: computeStudentMetrics(raw) };
+        return { ...raw, metrics: computeStudentMetrics(raw, holidayMap) };
       });
       userList.sort((a, b) => {
         if (a.role === "admin" && b.role !== "admin") return -1;
@@ -386,16 +401,15 @@ export default function AdminConsole({
       });
       setBugs(bugList);
 
-      const gData = globalSnap.exists() ? globalSnap.data() : globalConfig || {};
       const n = gData.notice || {};
       setNoticeActive(Boolean(n.active));
       setNoticeTone(n.tone || "info");
       setNoticeTitle(n.title || "");
       setNoticeMessage(n.message || "");
-      setHolidays(Array.isArray(gData.holidays) ? gData.holidays : []);
+      setHolidays(holidayList);
       onGlobalConfigChange?.({
         notice: n.active ? n : null,
-        holidays: Array.isArray(gData.holidays) ? gData.holidays : [],
+        holidays: holidayList,
       });
     } catch (err) {
       setError(
@@ -560,19 +574,14 @@ export default function AdminConsole({
     }
   };
 
-  const persistGlobalSettings = async (nextNotice, nextHolidays, msg) => {
+  const persistGlobalPatch = async (patch, nextLocalConfig, msg) => {
     setSavingBroadcast(true);
     try {
-      const payload = {
-        notice: nextNotice,
-        holidays: nextHolidays,
-        updatedAt: Date.now(),
-      };
-      await setDoc(doc(db, "settings", "global"), payload, { merge: true });
-      onGlobalConfigChange?.({
-        notice: nextNotice?.active ? nextNotice : null,
-        holidays: nextHolidays,
+      const payload = { ...patch, updatedAt: Date.now() };
+      await setDoc(doc(db, "settings", "global"), payload, {
+        mergeFields: Object.keys(payload),
       });
+      onGlobalConfigChange?.(nextLocalConfig);
       showToast(msg);
     } catch (err) {
       showToast(err?.message || "Save failed");
@@ -593,9 +602,9 @@ export default function AdminConsole({
       updatedAt: Date.now(),
     };
     setNoticeActive(nextNotice.active);
-    await persistGlobalSettings(
-      nextNotice,
-      holidays,
+    await persistGlobalPatch(
+      { notice: nextNotice },
+      { notice: nextNotice.active ? nextNotice : null, holidays },
       nextNotice.active ? "Notice published live" : "Notice turned off"
     );
   };
@@ -694,16 +703,9 @@ export default function AdminConsole({
     setHolidays(nextHolidays);
     setHolidayDate("");
     setHolidayTitle("");
-    await persistGlobalSettings(
-      {
-        id: globalConfig?.notice?.id || `n_${Date.now()}`,
-        active: noticeActive,
-        tone: noticeTone,
-        title: noticeTitle.trim(),
-        message: noticeMessage.trim(),
-        updatedAt: Date.now(),
-      },
-      nextHolidays,
+    await persistGlobalPatch(
+      { holidays: nextHolidays },
+      { notice: globalConfig?.notice || null, holidays: nextHolidays },
       "Holiday pushed to all students"
     );
   };
@@ -712,16 +714,9 @@ export default function AdminConsole({
     onVibrate?.();
     const nextHolidays = holidays.filter((h) => h.date !== dateIso);
     setHolidays(nextHolidays);
-    await persistGlobalSettings(
-      {
-        id: globalConfig?.notice?.id || `n_${Date.now()}`,
-        active: noticeActive,
-        tone: noticeTone,
-        title: noticeTitle.trim(),
-        message: noticeMessage.trim(),
-        updatedAt: Date.now(),
-      },
-      nextHolidays,
+    await persistGlobalPatch(
+      { holidays: nextHolidays },
+      { notice: globalConfig?.notice || null, holidays: nextHolidays },
       "Holiday removed"
     );
   };

@@ -2,6 +2,18 @@
 
 All notable changes to **PEAK** are documented here.
 
+Markdown
+## [v3.0.1] — 2027-01-01
+### Fixed
+- Rebuilt subjects across all saved semesters when switching branches without losing manual SGPAs, deadlines, usage stats, or old-branch logs.
+- Added Saturday (`Sat`) support to Home Live Lecture Monitor and weekend detection to match `AttendanceTab`.
+- Aligned Admin Console attendance calculations with exact floor rounding (`74.6%` no longer rounds to `75%`) and official college holiday exclusions.
+- Isolated Broadcast Notice and College Holiday Firestore writes so saving one never pushes unsaved edits from the other.
+- Flushed debounced mark writes on `visibilitychange` and `pagehide` to prevent data loss on sudden tab close.
+- Replaced the no-op Quick SGPA form on marks-graded semesters in `StatsTab` with a direct **Open Marks** action.
+
+---
+
 ## [v3.0.0] — 2026-12-26
 ### Added
 - Converted PEAK into an installable full-screen PWA (`manifest.webmanifest`, custom titanium icons, and custom Service Worker with offline caching).
