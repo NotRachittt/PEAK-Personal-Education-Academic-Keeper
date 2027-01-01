@@ -651,29 +651,25 @@ export default function AttendanceTab({
 
 
   // Active slot IDs in current Mon–Fri timetable (prevents deleted/ghost slots from affecting stats)
+const courseMap = useMemo(
+    () => Object.fromEntries(subjects.map((s) => [s.code, s])),
+    [subjects]
+  );
   const activeSlotIds = useMemo(() => {
     const ids = new Set();
     DAYS.forEach((d) => {
-      (safeTimetable[d] || []).forEach((s) => ids.add(s.id));
+      (safeTimetable[d] || []).forEach((s) => {
+        if (courseMap[s.courseCode]) ids.add(s.id);
+      });
     });
     return ids;
-  }, [safeTimetable]);
+  }, [safeTimetable, courseMap]);
 
   useEffect(() => {
     setNewCourse((prev) =>
       subjects.some((s) => s.code === prev) ? prev : subjects[0]?.code || ""
     );
   }, [subjects, viewingSem]);
-
-  useEffect(() => {
-    if (subTab === "timetable") {
-      setEditDay(getDefaultEditDay());
-    }
-  }, [subTab]);
-
-  useEffect(() => {
-    if (!termOpen) setConfirmReset(false);
-  }, [termOpen]);
 
   useEffect(() => {
     if (subTab === "timetable") {
@@ -772,7 +768,9 @@ export default function AttendanceTab({
 
   const dayKey = getDayKey(selectedDate);
   const isSelectedWeekend = isWeekendKey(dayKey);
-  const todaysSlots = isSelectedWeekend ? [] : safeTimetable[dayKey] || [];
+  const todaysSlots = isSelectedWeekend
+  ? []
+  : (safeTimetable[dayKey] || []).filter((s) => Boolean(courseMap[s.courseCode]));
   const dayLog = logs[selectedDate] || {};
   const collegeHolidayTitle = collegeHolidayMap[selectedDate] || "";
   const isCollegeHoliday = Boolean(collegeHolidayTitle);
@@ -896,7 +894,9 @@ export default function AttendanceTab({
         continue;
       }
 
-      const hasClasses = (safeTimetable[dk] || []).length > 0;
+     const hasClasses = (safeTimetable[dk] || []).some((s) =>
+  Boolean(courseMap[s.courseCode])
+);
       if (cursor === todayISO || !hasClasses) {
         cursor = addDaysISO(cursor, -1);
         continue;
@@ -930,7 +930,6 @@ export default function AttendanceTab({
     };
   };
 
-  const courseMap = Object.fromEntries(subjects.map((s) => [s.code, s]));
   const selectedSubjectObj = courseMap[newCourse] || subjects[0] || null;
   const activeSubTabIdx = SUB_TABS.findIndex((t) => t.id === subTab);
   const weekDays = useMemo(() => getWeekDates(selectedDate), [selectedDate]);
@@ -1602,7 +1601,11 @@ export default function AttendanceTab({
         {subTab === "timetable" && (
           <div className="space-y-3">
             <div className="grid grid-cols-6 gap-1" data-no-swipe>
-              {DAYS.map((d) => (
+              {DAYS.map((d) => {
+              const count = (safeTimetable[d] || []).filter((s) =>
+                Boolean(courseMap[s.courseCode])
+              ).length;
+              return (
                 <button
                   key={d}
                   type="button"
@@ -1610,15 +1613,15 @@ export default function AttendanceTab({
                     onVibrate?.();
                     setEditDay(d);
                   }}
-                  className={`h-9 rounded-full text-[11px] font-semibold whitespace-nowrap cursor-pointer active:scale-95 transition-all duration-200 ${editDay === d ? "btn-primary" : "glass-card text-theme-sub"
-                    }`}
+                  className={`h-9 rounded-full text-[11px] font-semibold whitespace-nowrap cursor-pointer active:scale-95 transition-all duration-200 ${
+                    editDay === d ? "btn-primary" : "glass-card text-theme-sub"
+                  }`}
                 >
                   {d}
-                  {(safeTimetable[d] || []).length > 0
-                    ? `·${(safeTimetable[d] || []).length}`
-                    : ""}
+                  {count > 0 ? `·${count}` : ""}
                 </button>
-              ))}
+              );
+            })}
             </div>
 
             <form onSubmit={addSlot} className="glass-card rounded-2xl p-4 space-y-3">
@@ -1696,12 +1699,12 @@ export default function AttendanceTab({
             </form>
 
             <div className="space-y-2">
-              {(safeTimetable[editDay] || []).length === 0 ? (
+              {(safeTimetable[editDay] || []).filter((s) => Boolean(courseMap[s.courseCode])).length === 0 ? (
                 <p className="text-xs text-theme-sub p-6 text-center glass-card rounded-2xl">
                   No classes added for {editDay} yet. Set once — stays saved all semester.
                 </p>
               ) : (
-                (safeTimetable[editDay] || []).map((slot, idx) => (
+               (safeTimetable[editDay] || []).filter((s) => Boolean(courseMap[s.courseCode])).map((slot, idx) => (
                   <div
                     key={`${editDay}-${slot.id}`}
                     style={{ "--k-i": Math.min(idx, 7) }}

@@ -107,7 +107,9 @@ function getSlotDurationMin(mode) {
 }
 
 function enrichDaySlots(rawSlots, courseMap) {
-  const sorted = [...(rawSlots || [])].sort((a, b) => a.time.localeCompare(b.time));
+  const sorted = [...(rawSlots || [])]
+  .filter((slot) => Boolean(courseMap[slot.courseCode]))
+  .sort((a, b) => a.time.localeCompare(b.time));
   return sorted.map((slot, idx) => {
     const meta = courseMap[slot.courseCode];
     const startMin = timeToMinutes(slot.time);

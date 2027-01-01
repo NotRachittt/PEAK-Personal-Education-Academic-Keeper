@@ -1068,6 +1068,19 @@ export default function App() {
       mergeFields: pending.mergeFields,
     }).catch(handleSyncError);
   };
+  useEffect(() => {
+    const flushOnLeave = () => flushPendingMarks();
+    const onVis = () => {
+      if (document.visibilityState === "hidden") flushPendingMarks();
+    };
+    document.addEventListener("visibilitychange", onVis);
+    window.addEventListener("pagehide", flushOnLeave);
+    return () => {
+      document.removeEventListener("visibilitychange", onVis);
+      window.removeEventListener("pagehide", flushOnLeave);
+    };
+  }, [user?.uid]);
+  
   const flushMarksRef = useRef(null);
   flushMarksRef.current = flushPendingMarks;
 
