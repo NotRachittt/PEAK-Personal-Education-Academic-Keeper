@@ -2002,8 +2002,18 @@ export default function App() {
     const nextKey = String(nextSem);
     const nextSemesters = { ...(cur.semesters || {}) };
     const branchChanged = nextBranch !== normalizeBranch(cur.branch);
-    const semNeedsInit =
-      !nextSemesters[nextKey] || editForm.resetSubjects || branchChanged;
+    const semNeedsInit = !nextSemesters[nextKey] || editForm.resetSubjects;
+
+    if (branchChanged) {
+      Object.keys(nextSemesters).forEach((k) => {
+        const sNum = Number(k);
+        if (!Number.isFinite(sNum) || sNum < 1 || sNum > 8) return;
+        nextSemesters[k] = {
+          ...(nextSemesters[k] || emptySemBucket(nextBranch, sNum)),
+          subjects: buildBranchSemSubjects(nextBranch, sNum),
+        };
+      });
+    }
 
     if (semNeedsInit) {
       nextSemesters[nextKey] = {
@@ -2022,12 +2032,16 @@ export default function App() {
     };
 
     const nextProfile = { ...cur, ...baseFields, semesters: nextSemesters };
-    const cloudPatch = semNeedsInit
-      ? { ...baseFields, semesters: { [nextKey]: nextSemesters[nextKey] } }
-      : baseFields;
-    const mergeFields = semNeedsInit
-      ? [...Object.keys(baseFields), `semesters.${nextKey}`]
-      : Object.keys(baseFields);
+    const cloudPatch = branchChanged
+      ? { ...baseFields, semesters: nextSemesters }
+      : semNeedsInit
+        ? { ...baseFields, semesters: { [nextKey]: nextSemesters[nextKey] } }
+        : baseFields;
+    const mergeFields = branchChanged
+      ? [...Object.keys(baseFields), "semesters"]
+      : semNeedsInit
+        ? [...Object.keys(baseFields), `semesters.${nextKey}`]
+        : Object.keys(baseFields);
 
     profileRef.current = nextProfile;
     setProfile(nextProfile);
