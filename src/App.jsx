@@ -937,9 +937,9 @@ export default function App() {
       }
       lastPingAt = now;
 
-      setDoc(doc(db, "users", user.uid), payload, {
-        mergeFields: Object.keys(payload),
-      }).catch(() => {});
+      setDoc(doc(db, "users", user.uid), payload, { merge: true }).catch(
+        () => {}
+      );
     };
 
     if (document.visibilityState === "visible") {
