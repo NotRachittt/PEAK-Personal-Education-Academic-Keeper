@@ -112,6 +112,31 @@ function formatUsageTime(sec) {
   return h > 0 ? `${h}h ${m}m` : `${m}m`;
 }
 
+const ONLINE_WINDOW_MS = 3.5 * 60 * 1000;
+
+function isUserOnline(u, nowMs = Date.now()) {
+  const ts = Number(u?.lastSeen);
+  if (!ts || Number.isNaN(ts)) return false;
+  if (u?.isOnline === false) return false;
+  return nowMs - ts <= ONLINE_WINDOW_MS;
+}
+
+function formatLastSeen(u, nowMs = Date.now()) {
+  const ts = Number(u?.lastSeen);
+  if (!ts || Number.isNaN(ts)) return "";
+  const diffMin = Math.max(0, Math.floor((nowMs - ts) / 60000));
+  if (diffMin < 1) return "Active just now";
+  if (diffMin < 60) return `Active ${diffMin}m ago`;
+  const diffHr = Math.floor(diffMin / 60);
+  if (diffHr < 24) return `Active ${diffHr}h ago`;
+  const diffDay = Math.floor(diffHr / 24);
+  if (diffDay < 7) return `Active ${diffDay}d ago`;
+  return `Active ${new Date(ts).toLocaleDateString("en-IN", {
+    day: "numeric",
+    month: "short",
+  })}`;
+}
+
 function getSemBucket(u, semNum) {
   const stored = u.semesters?.[String(semNum)];
   if (stored) return stored;
@@ -324,6 +349,13 @@ export default function AdminConsole({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [toast, setToast] = useState("");
+  const [nowTick, setNowTick] = useState(() => Date.now());
+  useEffect(() => {
+    if (!open) return;
+    setNowTick(Date.now());
+    const id = setInterval(() => setNowTick(Date.now()), 30000);
+    return () => clearInterval(id);
+  }, [open]);
 
   // Data
   const [users, setUsers] = useState([]);
@@ -386,9 +418,17 @@ export default function AdminConsole({
         const raw = { id: d.id, ...d.data() };
         return { ...raw, metrics: computeStudentMetrics(raw, holidayMap) };
       });
+      const nowMs = Date.now();
+      setNowTick(nowMs);
       userList.sort((a, b) => {
+        const aOn = isUserOnline(a, nowMs) ? 1 : 0;
+        const bOn = isUserOnline(b, nowMs) ? 1 : 0;
+        if (aOn !== bOn) return bOn - aOn;
         if (a.role === "admin" && b.role !== "admin") return -1;
         if (b.role === "admin" && a.role !== "admin") return 1;
+        const aSeen = Number(a.lastSeen) || 0;
+        const bSeen = Number(b.lastSeen) || 0;
+        if (aSeen !== bSeen) return bSeen - aSeen;
         return String(a.name || "").localeCompare(String(b.name || ""));
       });
       setUsers(userList);
@@ -468,6 +508,7 @@ export default function AdminConsole({
   // Actionable Overview Telemetry (Replaces useless Avg CGPA)
   const overviewStats = useMemo(() => {
     let activeUsers = 0;
+    let onlineUsers = 0;
     let atRiskAtt = 0;
     let withTimetable = 0;
     let totalUsageSec = 0;
@@ -476,6 +517,7 @@ export default function AdminConsole({
     users.forEach((u) => {
       if (u.branch) branchSet.add(u.branch);
       if (u.metrics?.isActive) activeUsers += 1;
+      if (isUserOnline(u, nowTick)) onlineUsers += 1;
       if (u.metrics?.hasTimetable) withTimetable += 1;
       if (u.metrics?.attPct !== null && u.metrics.attPct < 75) {
         atRiskAtt += 1;
@@ -485,12 +527,13 @@ export default function AdminConsole({
 
     return {
       activeUsers,
+      onlineUsers,
       atRiskAtt,
       withTimetable,
       totalUsageSec,
       branchesActive: branchSet.size,
     };
-  }, [users]);
+  }, [users, nowTick]);
 
   const branchCounts = useMemo(() => {
     const counts = { All: users.length };
@@ -812,11 +855,16 @@ export default function AdminConsole({
                 </p>
               </div>
               <div className="glass-input rounded-2xl py-3 px-2">
-                <p className="font-display text-2xl font-bold tabular-nums text-emerald-500">
-                  {overviewStats.activeUsers}
-                </p>
+                <div className="inline-flex items-center justify-center gap-1.5">
+                  {overviewStats.onlineUsers > 0 && (
+                    <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+                  )}
+                  <p className="font-display text-2xl font-bold tabular-nums text-emerald-500">
+                    {overviewStats.onlineUsers}
+                  </p>
+                </div>
                 <p className="text-[10px] font-mono text-theme-sub mt-0.5">
-                  Active
+                  Online
                 </p>
               </div>
               <div className="glass-input rounded-2xl py-3 px-2">
@@ -941,8 +989,8 @@ export default function AdminConsole({
                       setBranchFilter(b);
                     }}
                     className={`px-3 h-8 rounded-full text-[11px] font-semibold shrink-0 cursor-pointer transition ${branchFilter === b
-                        ? "btn-primary"
-                        : "glass-card text-theme-sub"
+                      ? "btn-primary"
+                      : "glass-card text-theme-sub"
                       }`}
                   >
                     {b} · {branchCounts[b] || 0}
@@ -965,6 +1013,8 @@ export default function AdminConsole({
                     const isOpen = expandedUid === u.id;
                     const isSelf = u.id === currentUid;
                     const m = u.metrics;
+                    const online = isUserOnline(u, nowTick);
+                    const lastSeenText = !online ? formatLastSeen(u, nowTick) : "";
                     const activeSemInfo =
                       m.semList.find((s) => s.sem === inspectSem) || m.curSemData;
 
@@ -981,15 +1031,20 @@ export default function AdminConsole({
                           className="w-full flex items-center justify-between gap-3 text-left cursor-pointer"
                         >
                           <div className="flex items-center gap-3 min-w-0">
-                            <div className="w-10 h-10 rounded-full overflow-hidden glass-input flex items-center justify-center text-xs font-bold text-theme shrink-0">
-                              {u.photoURL ? (
-                                <img
-                                  src={u.photoURL}
-                                  alt=""
-                                  className="w-full h-full object-cover"
-                                />
-                              ) : (
-                                (u.name || "S")[0].toUpperCase()
+                            <div className="relative shrink-0">
+                              <div className="w-10 h-10 rounded-full overflow-hidden glass-input flex items-center justify-center text-xs font-bold text-theme">
+                                {u.photoURL ? (
+                                  <img
+                                    src={u.photoURL}
+                                    alt=""
+                                    className="w-full h-full object-cover"
+                                  />
+                                ) : (
+                                  (u.name || "S")[0].toUpperCase()
+                                )}
+                              </div>
+                              {online && (
+                                <span className="absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full bg-emerald-500 border-2 border-[var(--bg-app)]" />
                               )}
                             </div>
 
@@ -1003,10 +1058,17 @@ export default function AdminConsole({
                                     Admin
                                   </span>
                                 )}
+                                {online && (
+                                  <span className="inline-flex items-center gap-1 text-[9px] font-mono uppercase px-1.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400 border border-emerald-500/25 shrink-0">
+                                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
+                                    Online
+                                  </span>
+                                )}
                               </div>
                               <p className="text-[11px] font-mono text-theme-sub truncate mt-0.5">
                                 {u.rollNo || "No Roll"} · {u.branch || "?"} S
-                                {u.currentSem || "?"} {" "}· {formatUsageTime(u.usageSeconds)}
+                                {u.currentSem || "?"} · {formatUsageTime(u.usageSeconds)}
+                                {lastSeenText ? ` · ${lastSeenText}` : ""}
                               </p>
                             </div>
                           </div>
@@ -1018,10 +1080,10 @@ export default function AdminConsole({
                               </p>
                               <p
                                 className={`text-[10px] font-mono tabular-nums ${m.attPct === null
-                                    ? "text-theme-muted"
-                                    : m.attPct >= 75
-                                      ? "text-emerald-500"
-                                      : "text-rose-500"
+                                  ? "text-theme-muted"
+                                  : m.attPct >= 75
+                                    ? "text-emerald-500"
+                                    : "text-rose-500"
                                   }`}
                               >
                                 {m.attPct === null ? "No att" : `${m.attPct}% att`}
@@ -1090,10 +1152,10 @@ export default function AdminConsole({
                                             setInspectSem(s.sem);
                                           }}
                                           className={`rounded-xl px-2 py-1.5 text-center transition cursor-pointer ${selected
-                                              ? "btn-primary"
-                                              : s.hasAnyData
-                                                ? "glass-input text-theme"
-                                                : "glass-input text-theme-muted opacity-55"
+                                            ? "btn-primary"
+                                            : s.hasAnyData
+                                              ? "glass-input text-theme"
+                                              : "glass-input text-theme-muted opacity-55"
                                             }`}
                                         >
                                           <div className="flex items-center justify-center gap-1">
@@ -1103,8 +1165,8 @@ export default function AdminConsole({
                                             {isCur && (
                                               <span
                                                 className={`w-1.5 h-1.5 rounded-full ${selected
-                                                    ? "bg-current"
-                                                    : "bg-emerald-500"
+                                                  ? "bg-current"
+                                                  : "bg-emerald-500"
                                                   }`}
                                               />
                                             )}
@@ -1156,10 +1218,10 @@ export default function AdminConsole({
                                     </p>
                                     <p
                                       className={`text-xs font-mono font-bold mt-0.5 ${activeSemInfo.att.attPct === null
-                                          ? "text-theme"
-                                          : activeSemInfo.att.attPct >= 75
-                                            ? "text-emerald-500"
-                                            : "text-rose-500"
+                                        ? "text-theme"
+                                        : activeSemInfo.att.attPct >= 75
+                                          ? "text-emerald-500"
+                                          : "text-rose-500"
                                         }`}
                                     >
                                       {activeSemInfo.att.attPct !== null
@@ -1187,8 +1249,8 @@ export default function AdminConsole({
                                           setInspectSection(sec.id);
                                         }}
                                         className={`h-8 rounded-xl text-[11px] font-semibold inline-flex items-center justify-center gap-1 cursor-pointer transition ${active
-                                            ? "btn-primary"
-                                            : "glass-input text-theme-sub"
+                                          ? "btn-primary"
+                                          : "glass-input text-theme-sub"
                                           }`}
                                       >
                                         <Icon size={11} />
@@ -1247,12 +1309,12 @@ export default function AdminConsole({
                                             </div>
                                             <span
                                               className={`text-[10px] font-mono font-bold px-2 py-0.5 rounded-full shrink-0 ${st.grade === "O"
-                                                  ? "bg-emerald-500/15 text-emerald-500"
-                                                  : st.grade === "A"
-                                                    ? "bg-sky-500/15 text-sky-400"
-                                                    : st.grade !== "-"
-                                                      ? "bg-amber-500/15 text-amber-500"
-                                                      : "text-theme-muted"
+                                                ? "bg-emerald-500/15 text-emerald-500"
+                                                : st.grade === "A"
+                                                  ? "bg-sky-500/15 text-sky-400"
+                                                  : st.grade !== "-"
+                                                    ? "bg-amber-500/15 text-amber-500"
+                                                    : "text-theme-muted"
                                                 }`}
                                             >
                                               {st.grade !== "-"
@@ -1303,8 +1365,8 @@ export default function AdminConsole({
                                           </div>
                                           <span
                                             className={`text-xs font-mono font-bold tabular-nums shrink-0 ${item.pct >= 75
-                                                ? "text-emerald-500"
-                                                : "text-rose-500"
+                                              ? "text-emerald-500"
+                                              : "text-rose-500"
                                               }`}
                                           >
                                             {item.pct}%
@@ -1380,8 +1442,8 @@ export default function AdminConsole({
                                             >
                                               <span
                                                 className={`truncate ${r.done
-                                                    ? "line-through text-theme-muted"
-                                                    : "text-theme font-medium"
+                                                  ? "line-through text-theme-muted"
+                                                  : "text-theme font-medium"
                                                   }`}
                                               >
                                                 {r.title}
@@ -1410,8 +1472,8 @@ export default function AdminConsole({
                                       type="button"
                                       onClick={() => handleDeleteUserDoc(u.id)}
                                       className={`px-3 h-8 rounded-full text-[10px] font-semibold inline-flex items-center gap-1 cursor-pointer transition ${confirmDeleteUid === u.id
-                                          ? "bg-rose-500 text-white"
-                                          : "bg-rose-500/12 border border-rose-500/25 text-rose-500"
+                                        ? "bg-rose-500 text-white"
+                                        : "bg-rose-500/12 border border-rose-500/25 text-rose-500"
                                         }`}
                                     >
                                       <Trash2 size={11} />
@@ -1520,8 +1582,8 @@ export default function AdminConsole({
                             type="button"
                             onClick={() => toggleBugResolved(bug)}
                             className={`px-3 h-8 rounded-full text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer transition ${bug.resolved
-                                ? "glass-input text-theme-sub"
-                                : "bg-emerald-500/15 border border-emerald-500/25 text-emerald-500"
+                              ? "glass-input text-theme-sub"
+                              : "bg-emerald-500/15 border border-emerald-500/25 text-emerald-500"
                               }`}
                           >
                             {bug.resolved ? (
@@ -1660,8 +1722,8 @@ export default function AdminConsole({
                           setNoticeTone(t.id);
                         }}
                         className={`h-9 rounded-xl text-[11px] font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer transition ${noticeTone === t.id
-                            ? "btn-primary"
-                            : "glass-input text-theme-sub"
+                          ? "btn-primary"
+                          : "glass-input text-theme-sub"
                           }`}
                       >
                         <Icon size={12} />

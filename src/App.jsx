@@ -902,12 +902,13 @@ export default function App() {
     };
   }, []);
 
-  // Silent Foreground Usage Tracker (Admin-only metric, 60s batched)
+  // Silent Foreground Usage + Live Presence Tracker (quota-safe, mergeFields only)
   const hasProfile = Boolean(profile);
   useEffect(() => {
     if (!user?.uid || !hasProfile) return;
     let pendingMs = 0;
     let lastTick = Date.now();
+    let lastPingAt = 0;
 
     const collect = () => {
       if (document.visibilityState === "visible") {
@@ -917,35 +918,60 @@ export default function App() {
       }
     };
 
-    const flush = () => {
+    const syncPresenceAndUsage = (onlineFlag, forcePing = false) => {
       collect();
+      const now = Date.now();
       const sec = Math.floor(pendingMs / 1000);
-      if (sec < 15) return;
-      pendingMs -= sec * 1000;
-      setDoc(
-        doc(db, "users", user.uid),
-        { usageSeconds: increment(sec) },
-        { merge: true }
-      ).catch(() => { });
+      const shouldFlushTime = sec >= 15;
+      const shouldPing = forcePing || now - lastPingAt >= 120000;
+
+      if (!shouldFlushTime && !shouldPing) return;
+
+      const payload = {
+        lastSeen: now,
+        isOnline: onlineFlag,
+      };
+      if (shouldFlushTime) {
+        pendingMs -= sec * 1000;
+        payload.usageSeconds = increment(sec);
+      }
+      lastPingAt = now;
+
+      setDoc(doc(db, "users", user.uid), payload, {
+        mergeFields: Object.keys(payload),
+      }).catch(() => {});
     };
+
+    if (document.visibilityState === "visible") {
+      syncPresenceAndUsage(true, true);
+    }
 
     const onVisibility = () => {
-      if (document.visibilityState === "hidden") flush();
-      else lastTick = Date.now();
+      if (document.visibilityState === "hidden") {
+        syncPresenceAndUsage(false, true);
+      } else {
+        lastTick = Date.now();
+        syncPresenceAndUsage(true, true);
+      }
     };
 
+    const onPageHide = () => syncPresenceAndUsage(false, true);
+
     const timer = setInterval(() => {
+      if (document.visibilityState !== "visible") return;
       collect();
-      if (pendingMs >= 180000) flush();
+      if (pendingMs >= 180000 || Date.now() - lastPingAt >= 120000) {
+        syncPresenceAndUsage(true, false);
+      }
     }, 15000);
 
     document.addEventListener("visibilitychange", onVisibility);
-    window.addEventListener("pagehide", flush);
+    window.addEventListener("pagehide", onPageHide);
     return () => {
       clearInterval(timer);
       document.removeEventListener("visibilitychange", onVisibility);
-      window.removeEventListener("pagehide", flush);
-      flush();
+      window.removeEventListener("pagehide", onPageHide);
+      syncPresenceAndUsage(false, true);
     };
   }, [user?.uid, hasProfile]);
 

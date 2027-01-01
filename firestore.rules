@@ -12,10 +12,13 @@ service cloud.firestore {
     }
 
     function isAdmin() {
-      return isSignedIn()
-        && request.auth.token.email_verified == true
-        && request.auth.token.email == "shriramerachit@gmail.com";
-    }
+  return isSignedIn()
+    && request.auth.token.email_verified == true
+    && request.auth.token.email in [
+      "shriramerachit@gmail.com", 
+      "patelrakesh5147@gmail.com"
+    ];
+}
 
     function isValidUserFields(data) {
       return (!('name' in data) || (data.name is string && data.name.size() <= 80))
@@ -48,8 +51,9 @@ service cloud.firestore {
         && request.resource.data.get('uid', userId) == resource.data.get('uid', userId)
         && request.resource.data.get('email', request.auth.token.email) == resource.data.get('email', request.auth.token.email)
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
-          'name', 'photoURL', 'rollNo', 'branch', 'currentSem','usageSeconds',
-          'targetPointer', 'subjects', 'semesters', 'timetable', 'attendanceLogs','fcmToken'
+          'name', 'photoURL', 'rollNo', 'branch', 'currentSem',
+          'targetPointer', 'subjects', 'semesters', 'timetable', 'attendanceLogs',
+          'usageSeconds', 'fcmToken', 'lastSeen', 'isOnline'
         ])
         && isValidUserFields(request.resource.data)
       );
